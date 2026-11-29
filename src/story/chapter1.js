@@ -425,7 +425,7 @@ function corridor(points, width) {
 }
 
 export const MOOD = {
-  outdoor: { fog: [0xa59d8e, 70, 520], sun: [0xffdcb8, 3.0], sunDir: [-0.5, 0.62, 0.6], env: 0.6, bg: 0.7, exposure: 0.92, saturation: 0.8, contrast: 1.06, vignette: 0.38, bloom: 0.2, lift: [0.012, 0.01, 0.008], gain: [1.03, 1.0, 0.95] },
+  outdoor: { fog: [0xa59d8e, 90, 760], sun: [0xffdcb8, 3.0], sunDir: [-0.5, 0.62, 0.6], env: 0.6, bg: 0.7, exposure: 0.92, saturation: 0.8, contrast: 1.06, vignette: 0.38, bloom: 0.2, lift: [0.012, 0.01, 0.008], gain: [1.03, 1.0, 0.95] },
   indoor: { fog: [0x6b6152, 20, 200], sun: [0xffdcb0, 2.6], sunDir: [0.75, 0.45, -0.45], env: 0.22, bg: 0.85, exposure: 1.25, saturation: 0.78, contrast: 1.08, vignette: 0.5, bloom: 0.35, lift: [0.01, 0.008, 0.006], gain: [1.06, 1.0, 0.92] },
   hall: { fog: [0x3d3530, 20, 200], sun: [0xffe2c0, 1.6], env: 0.28, exposure: 1.15, saturation: 0.72, contrast: 1.1, vignette: 0.55, bloom: 0.3, lift: [0.008, 0.006, 0.006], gain: [1.05, 0.98, 0.92] },
 };
