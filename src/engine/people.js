@@ -108,7 +108,7 @@ export async function buildPerson(spec) {
     if (/Regular/.test(mat.name)) { mat.map = null; mat.color = new THREE.Color(spec.skin ?? SKIN[1]); return mat; }
     // tint cloth: multiply the base texture toward the chosen colour, keeping its detail
     const col = /Legs|Feet/.test(name) ? (spec.cloth2 ?? spec.cloth) : spec.cloth;
-    if (col !== undefined) { mat.map = greyMap(mat.map); mat.color = new THREE.Color(col).multiplyScalar(spec.uniform ? 1.0 : 1.25); }
+    if (col !== undefined) { mat.map = greyMap(mat.map); mat.color = new THREE.Color(col).multiplyScalar(spec.uniform ? 1.05 : 1.75); }
     mat.roughness = 0.95; mat.metalness = 0;
     return mat;
   });

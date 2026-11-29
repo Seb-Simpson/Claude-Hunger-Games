@@ -81,3 +81,4 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .hint { display: none; }
   .subtitle { font-size: 18px; }
 }
+.letterbox .hint, .letterbox .objective { opacity: 0 !important; }

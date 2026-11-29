@@ -187,7 +187,7 @@ export async function chapterOne(game, { skipTo } = {}) {
     await d.say('Mayor', '“Then came the Dark Days. The uprising. Thirteen was destroyed. And from the Treaty of Treason, the Hunger Games.”', { duration: 5.5 });
     await d.say('Mayor', '“A time for repentance, and a time for thanks.”', { duration: 3.2 });
     // the past victors' chair is empty except for one man who doesn't look up
-    await d.shot({ from: [5.5, 3.0, -18.8], look: [6.5, 2.2, -21.6], duration: 3.5, fov: 32, handheld: 0.15 });
+    await d.shot({ from: [4.6, 3.1, -19.6], look: [6.5, 2.3, -21.5], duration: 3.5, fov: 34, handheld: 0.15 });
     await d.say('', 'District 12 has had two victors in seventy years. Only one is alive. He hasn\'t looked up once.', { duration: 4.2 });
     st.mayor.walkTo([[0.4, -19], [2.2, -20.8], [2.2, -21.3]]).then(() => { st.mayor.setYaw(0); st.mayor.play('idle'); });
     st.escort.walkTo([[-2.2, -20.4], [0, -17.3]]).then(() => { st.escort.setYaw(0); st.escort.play('talk'); });
@@ -343,16 +343,16 @@ export async function chapterOne(game, { skipTo } = {}) {
     for (const a of [mother, wren]) { a.path = null; game.unfollow(a); }
     mother.position.set(hall.door.x, 0.9, hall.door.z + 3); wren.position.set(hall.door.x + 0.4, 0.9, hall.door.z + 3.2);
     d.begin({ letterbox: true });
-    await d.shot({ from: [-3.6, 2.4, -36.8], look: [0.4, 1.6, -33.4], duration: 0, fov: 40 });
+    await d.shot({ from: [-3.6, 3.30, -36.8], look: [0.4, 2.50, -33.4], duration: 0, fov: 40 });
     await d.fade(0, 1.5);
     await d.say('', 'The Justice Building. Velvet chairs. A carpet worn through in a path from the door. They give you three minutes with each visitor.', { duration: 5 });
     audio.step('wood', 1); audio.step('wood', 0.8);
     wren.walkTo([[hall.door.x, hall.door.z], [0.4, -32.4]], { speed: 2.4 }).then(() => wren.face(me.position.x, me.position.z));
     mother.walkTo([[hall.door.x, hall.door.z], [1.2, -32.6]], { speed: 1.2 }).then(() => mother.face(me.position.x, me.position.z));
-    await d.shot({ from: [-1.6, 1.5, -34.6], look: [0.5, 1.2, -32.6], duration: 3.5, fov: 34, handheld: 0.4 });
+    await d.shot({ from: [-1.6, 2.40, -34.6], look: [0.5, 2.10, -32.6], duration: 3.5, fov: 34, handheld: 0.4 });
     await d.say(SISTER, `“${first}—”`, { duration: 1.6 });
     await d.say('', 'Wren reaches you first and holds on with her whole body. Your mother puts her arms around both of you.', { duration: 4.5 });
-    await d.shot({ from: [1.9, 1.5, -34.2], look: [0.5, 1.4, -33.0], duration: 0, fov: 30, handheld: 0.4 });
+    await d.shot({ from: [1.9, 2.40, -34.2], look: [0.5, 2.30, -33.0], duration: 0, fov: 30, handheld: 0.4 });
     await d.say(MOTHER, '“Something for the road, or something for when the road feels long.” She unwraps her faded scarf: a heel of bread, and a folded paper bird.');
     const t = await d.choose('Choose one to carry into the arena.', [
       { label: 'The bread', detail: 'One more supply when it matters.', fx: () => { S.supplies++; S.token = 'bread'; } },
@@ -369,7 +369,7 @@ export async function chapterOne(game, { skipTo } = {}) {
     await d.say('Peacekeeper', '“Time.”', { duration: 1.6 });
     mother.walkTo([[hall.door.x, hall.door.z], [hall.door.x, hall.door.z + 3]], { speed: 1 });
     wren.walkTo([[hall.door.x + 0.3, hall.door.z], [hall.door.x + 0.3, hall.door.z + 3]], { speed: 0.9 });
-    await d.shot({ from: [-1.0, 1.55, -34.0], look: [hall.door.x, 1.4, hall.door.z], duration: 5, fov: 34, handheld: 0.5 });
+    await d.shot({ from: [-1.0, 2.45, -34.0], look: [hall.door.x, 2.3, hall.door.z], duration: 5, fov: 34, handheld: 0.5 });
     await d.say('', 'Wren looks back at the door. Then it closes.', { duration: 3.5 });
     await d.fade(1, 2);
     d.end();
