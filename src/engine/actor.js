@@ -1,5 +1,14 @@
 import * as THREE from 'three';
 import { buildPerson, CLIPS } from './people.js';
+import { noAO } from './renderer.js';
+
+/** A soft dark disc under the feet that grounds people where AO and shadows can't. */
+let blobTex;
+function blob() {
+  if (!blobTex) { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const r = g.createRadialGradient(32, 32, 2, 32, 32, 31); r.addColorStop(0, 'rgba(0,0,0,0.55)'); r.addColorStop(0.6, 'rgba(0,0,0,0.22)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); blobTex = new THREE.CanvasTexture(c); }
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.95).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, toneMapped: false }));
+  m.position.y = 0.015; m.renderOrder = 1; noAO.add(m); return m;
+}
 
 const tmp = new THREE.Vector3();
 
@@ -24,6 +33,7 @@ export class Actor {
     this.additive = {};
     this.yaw = 0; this.targetYaw = null;
     this.solid = null;
+    object.add(blob());
     this.play(look.anim || 'idle', 0);
     this.mixer.update(Math.random() * 3);
     this.timeScale = 0.9 + Math.random() * 0.2;

@@ -89,6 +89,7 @@ function step(dt) {
   if (input.take('pause') && started) setPause(!paused);
   if (paused) return;
   director.update(dt);
+  renderer.update(dt);
   if (game.player?.actor) {
     game.player.update(dt, director.active);
     if (!director.active) renderer.focus.copy(game.player.position);

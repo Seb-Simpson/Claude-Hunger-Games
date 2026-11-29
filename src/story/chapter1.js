@@ -3,7 +3,7 @@ import { prop, box, flat, seat } from '../engine/assets.js';
 import { L, penZ } from '../world/district12.js';
 import { scatter } from '../world/builders.js';
 import { SKIN, HAIR } from '../engine/people.js';
-import { smoke, motes } from '../engine/atmosphere.js';
+import { smoke, motes, lightShaft } from '../engine/atmosphere.js';
 
 /**
  * Chapter I — The Reaping.
@@ -32,10 +32,18 @@ export async function chapterOne(game, { skipTo } = {}) {
   await furnishHome(game);
   // chimney smoke over the Seam and the mine stack; dust in the light at home
   const smk = smoke(game.scene, [...game.d12.chimneys, new THREE.Vector3(83, 22, 66)], { perSource: 12 });
-  const dust = motes(game.scene, new THREE.Vector3(L.home.x + 1.6, 1.4, L.home.z - 0.6), new THREE.Vector3(3, 1.8, 2.4));
+  const dust = motes(game.scene, new THREE.Vector3(L.home.x + 2.2, 1.3, L.home.z - 1.0), new THREE.Vector3(2.2, 1.6, 1.4), 90);
   game.tickers.add(smk.update); game.tickers.add(dust.update);
   game.renderer.noAO?.push(smk.group, dust.points);
-  game.d12Atmos = { smk, dust };
+  // sunlight through the east and north windows, and the glow it throws back off the floor
+  const sunTravel = new THREE.Vector3(-0.75, -0.45, 0.45).normalize();
+  const shafts = [
+    lightShaft(game.scene, new THREE.Vector3(L.home.x + 3.5, 1.8, L.home.z - 1.6), sunTravel, { length: 3.4, width: 0.9, height: 0.9, strength: 0.26 }),
+    lightShaft(game.scene, new THREE.Vector3(L.home.x + 1.6, 1.8, L.home.z - 2.85), sunTravel, { length: 3.0, width: 0.9, height: 0.9, strength: 0.2 }),
+  ];
+  for (const sh of shafts) game.tickers.add(sh.update);
+  const bounce = new THREE.PointLight(0xffc890, 1.2, 4.5, 2); bounce.position.set(L.home.x + 1.5, 1.1, L.home.z - 0.4); game.scene.add(bounce);
+  game.d12Atmos = { smk, dust, shafts };
   const crowd = await populateSquare(game, rnd);
   game.loading = false; game.onLoaded?.();
   ui.hint('<span class="key">WASD</span> Move <span class="key">Shift</span> Jog <span class="key">E</span> Interact');
@@ -198,7 +206,7 @@ export async function chapterOne(game, { skipTo } = {}) {
     await d.say('Mayor', '“Then came the Dark Days. The uprising. Thirteen was destroyed. And from the Treaty of Treason, the Hunger Games.”', { duration: 5.5 });
     await d.say('Mayor', '“A time for repentance, and a time for thanks.”', { duration: 3.2 });
     // the past victors' chair is empty except for one man who doesn't look up
-    await d.shot({ from: [4.6, 3.1, -19.6], look: [6.5, 2.3, -21.5], duration: 3.5, fov: 34, handheld: 0.15 });
+    await d.shot({ from: [8.4, 3.05, -18.0], look: [6.5, 2.3, -21.5], duration: 3.5, fov: 32, handheld: 0.15 });
     await d.say('', 'District 12 has had two victors in seventy years. Only one is alive. He hasn\'t looked up once.', { duration: 4.2 });
     st.mayor.walkTo([[0.4, -19], [2.2, -20.8], [2.2, -21.3]]).then(() => { st.mayor.setYaw(0); st.mayor.play('idle'); });
     st.escort.walkTo([[-2.2, -20.4], [0, -17.3]]).then(() => { st.escort.setYaw(0); st.escort.play('talk'); });
@@ -350,6 +358,9 @@ export async function chapterOne(game, { skipTo } = {}) {
     audio.setBeds({ crowd: 0, wind: 0.08, hum: 0, room: 1, birds: 0, mine: 0, clanks: 0 }, 0.5);
     audio.heartbeat(false); d.shock(0, 0.5);
     renderer.setMood(MOOD.hall);
+    const hs = lightShaft(game.scene, new THREE.Vector3(4.75, 3.7, -34), new THREE.Vector3(-0.8, -0.5, 0.25).normalize(), { length: 4.8, width: 1.3, height: 2.2, strength: 0.18 });
+    game.tickers.add(hs.update);
+    const hb = new THREE.PointLight(0xffcfa0, 2.2, 4, 2); hb.position.set(1.8, 1.2, -33.4); game.scene.add(hb);
     me.path = null; me.position.copy(hall.spawn); me.setYaw(Math.PI * 0.85);
     for (const a of [mother, wren]) { a.path = null; game.unfollow(a); }
     mother.position.set(hall.door.x, 0.9, hall.door.z + 3); wren.position.set(hall.door.x + 0.4, 0.9, hall.door.z + 3.2);
@@ -425,9 +436,16 @@ function corridor(points, width) {
 }
 
 export const MOOD = {
-  outdoor: { fog: [0xa59d8e, 90, 760], sun: [0xffdcb8, 3.0], sunDir: [-0.5, 0.62, 0.6], env: 0.6, bg: 0.7, exposure: 0.92, saturation: 0.8, contrast: 1.06, vignette: 0.38, bloom: 0.2, lift: [0.012, 0.01, 0.008], gain: [1.03, 1.0, 0.95] },
-  indoor: { fog: [0x6b6152, 20, 200], sun: [0xffdcb0, 2.6], sunDir: [0.75, 0.45, -0.45], env: 0.22, bg: 0.85, exposure: 1.25, saturation: 0.78, contrast: 1.08, vignette: 0.5, bloom: 0.35, lift: [0.01, 0.008, 0.006], gain: [1.06, 1.0, 0.92] },
-  hall: { fog: [0x3d3530, 20, 200], sun: [0xffe2c0, 1.6], env: 0.28, exposure: 1.15, saturation: 0.72, contrast: 1.1, vignette: 0.55, bloom: 0.3, lift: [0.008, 0.006, 0.006], gain: [1.05, 0.98, 0.92] },
+  // District 12: drained, coal-toned, teal in the shadows and a weak gold in the light, haze lying low
+  outdoor: { fog: [0xa59d8e, 90, 760], sun: [0xffdcb8, 3.0], sunDir: [-0.5, 0.62, 0.6], env: 0.6, bg: 0.85, exposure: 0.95, saturation: 0.78, contrast: 1.08, vignette: 0.38, bloom: 0.22,
+    lift: [0.010, 0.010, 0.010], gain: [1.03, 1.0, 0.96], shadowTint: [-0.004, 0.004, 0.012], highlightTint: [0.022, 0.012, -0.004], bleach: 0.16,
+    haze: 0xb4aa98, hazeDensity: 0.0015, hazeHeight: -2, hazeFalloff: 0.05, rays: 0.45, scatter: 0.9 },
+  indoor: { fog: [0x6b6152, 20, 200], sun: [0xffdcb0, 2.6], sunDir: [0.75, 0.45, -0.45], env: 0.2, bg: 0.85, exposure: 1.2, saturation: 0.8, contrast: 1.1, vignette: 0.5, bloom: 0.38,
+    lift: [0.008, 0.007, 0.006], gain: [1.07, 1.0, 0.92], shadowTint: [0.0, 0.004, 0.01], highlightTint: [0.03, 0.016, 0.0], bleach: 0.1,
+    haze: 0x8a7a64, hazeDensity: 0.002, hazeHeight: 0, hazeFalloff: 0.1, rays: 0.7, scatter: 1.2 },
+  hall: { fog: [0x3d3530, 20, 200], sun: [0xffe2c0, 1.6], env: 0.24, exposure: 1.15, saturation: 0.74, contrast: 1.12, vignette: 0.55, bloom: 0.32,
+    lift: [0.006, 0.005, 0.006], gain: [1.05, 0.98, 0.92], shadowTint: [0.004, 0.0, 0.006], highlightTint: [0.03, 0.014, 0.0], bleach: 0.14,
+    haze: 0x5a4a40, hazeDensity: 0.003, hazeHeight: 0, hazeFalloff: 0.1, rays: 0.5, scatter: 1.0 },
 };
 
 /** Height of whatever furniture is under (x,z): cast a ray straight down onto the scene's props. */

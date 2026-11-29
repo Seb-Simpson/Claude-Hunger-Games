@@ -65,6 +65,15 @@ function greyMap(tex) {
   return t;
 }
 
+function toPhysical(m, kind) {
+  const p = new THREE.MeshPhysicalMaterial({ map: m.map, normalMap: m.normalMap, roughnessMap: m.roughnessMap, metalnessMap: m.metalnessMap, aoMap: m.aoMap, color: m.color.clone(), metalness: 0 });
+  if (m.normalScale) p.normalScale.copy(m.normalScale);
+  if (kind === 'skin') { p.roughness = 0.5; p.sheen = 0.45; p.sheenRoughness = 0.45; p.sheenColor = new THREE.Color(1.0, 0.55, 0.42); }
+  if (kind === 'cloth') { p.roughness = 0.92; p.sheen = 0.7; p.sheenRoughness = 0.8; p.sheenColor = m.color.clone().lerp(new THREE.Color(1, 1, 1), 0.35).multiplyScalar(0.6); }
+  if (kind === 'hair') { p.roughness = 0.42; p.sheen = 0.8; p.sheenRoughness = 0.3; p.sheenColor = m.color.clone().multiplyScalar(1.6); p.clearcoat = 0.25; p.clearcoatRoughness = 0.4; }
+  return p;
+}
+
 const partCache = new Map();
 async function part(path) {
   if (!partCache.has(path)) partCache.set(path, loadGLTF(Q + path));
@@ -114,7 +123,14 @@ export async function buildPerson(spec) {
   });
   if (spec.hair) await attach(`hair/${spec.hair}.gltf`, mat => { mat.color = new THREE.Color(spec.hairColor ?? HAIR[0]).multiplyScalar(1.5); return mat; });
 
-  root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+  // physical materials: skin glows faintly where light grazes it, cloth has a soft sheen, hair a highlight
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+    const m = o.material, name = o.name + ' ' + (m.name || '');
+    const kind = /Eyes/i.test(name) ? null : /Hair|Eyebrow/i.test(name) ? 'hair' : (/superhero/i.test(o.name) || /Regular/.test(m.name || '')) ? 'skin' : 'cloth';
+    if (kind) o.material = toPhysical(m, kind);
+  });
   const s = spec.scale ?? 1;
   root.scale.set(s, s * (spec.height ?? 1), s);
   return { object: root, skeleton: baseSkeleton };

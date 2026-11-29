@@ -395,7 +395,12 @@ function buildHome(mats, statics, world) {
   const dr = door(mats, 1.0, 2.05, mats.plankDirt); dr.position.set(x1 + 0.12, 0.3, (dz0 + dz1) / 2 - 0.55); dr.rotation.y = Math.PI / 2 - 1.2; dr.children[0].position.x = 0.5; dr.userData.keep = true; g.add(dr);
   // partition for the sleeping corner, with a curtain doorway
   g.add(box(t, h, 2.2, mats.planks, { x: -1.0, y: 0.3 + h / 2, z: z0 + 1.1 })); world.solid(H.x - 1.0, H.z + z0 + 1.1, t, 2.2, { h: 3 });
-  const curtain = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.0, 8, 4), flat(0x6d6352, { side: THREE.DoubleSide })); curtain.position.set(-1.0, 1.35, z0 + 2.9); curtain.rotation.y = Math.PI / 2; g.add(curtain);
+  // a faded curtain on a wire across the sleeping corner, with real folds
+  const cg = new THREE.PlaneGeometry(1.25, 2.05, 24, 6), cp = cg.attributes.position;
+  for (let i = 0; i < cp.count; i++) { const x = cp.getX(i), y = cp.getY(i); cp.setZ(i, Math.sin(x * 16) * 0.035 * (0.6 + (1 - y) * 0.25) + Math.sin(x * 5.3) * 0.02); }
+  cg.computeVertexNormals();
+  const curtain = new THREE.Mesh(cg, pbr('quatrefoil_jacquard_fabric', { size: 0.7, color: 0x7d6d58, side: THREE.DoubleSide })); curtain.position.set(-1.0, 1.36, z0 + 2.9); curtain.rotation.y = Math.PI / 2; curtain.castShadow = true; g.add(curtain);
+  g.add(box(0.02, 0.02, 1.4, flat(0x2a2a2a, { metalness: 0.6 }), { x: -1.0, y: 2.42, z: z0 + 2.9 }));
   // ceiling and roof
   g.add(box(H.w, 0.06, H.d, mats.plankDirt, { y: 0.3 + h }));
   const roof = gableRoof(H.w, H.d, 1.2, mats.tin, 0.45); roof.position.y = 0.3 + h; g.add(roof);

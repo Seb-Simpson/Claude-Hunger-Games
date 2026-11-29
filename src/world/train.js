@@ -160,7 +160,7 @@ export async function buildTrain(scene, world) {
   // ── Observation car ──────────────────────────────────────────────────────
   const [oz0, oz1] = CAR.obs;
   const screenMat = new THREE.MeshBasicMaterial({ color: 0x050505 });
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.18), screenMat); screen.position.set(0, 1.45, oz0 + 0.07); root.add(screen);
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.18), screenMat); screen.position.set(0, 1.45, oz0 + 0.095); root.add(screen);
   statics.add(box(2.24, 1.32, 0.06, m.dark, { y: 1.45, z: oz0 + 0.04 }));
   statics.add(box(1.8, 0.5, 0.45, m.wood, { y: 0.25, z: oz0 + 0.3 })); S(0, oz0 + 0.3, 1.8, 0.5, { h: 0.6 });
   for (const z of [oz0 + 6, oz0 + 13]) { const l = new THREE.PointLight(0xffd6a0, 1.4, 5, 2); l.position.set(0, 2.25, z); root.add(l); }

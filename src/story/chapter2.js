@@ -7,6 +7,8 @@ import { SKIN, HAIR } from '../engine/people.js';
 import { scatter } from '../world/builders.js';
 import { bakedCrowd, placards } from '../engine/crowd.js';
 import { flat } from '../engine/assets.js';
+import { lightShaft } from '../engine/atmosphere.js';
+import { openingsFor } from '../world/train.js';
 import { MOOD } from './chapter1.js';
 
 /**
@@ -18,11 +20,16 @@ const MENTOR = 'Corwin Ashby', ESCORT = 'Livia Sheen';
 const T = (x, z) => [TX + x, z];
 
 export const TRAIN_MOOD = {
-  day: { fog: [0xb8b6ad, 120, 900], sun: [0xfff0d8, 3.2], sunDir: [-0.75, 0.55, 0.3], env: 0.38, bg: 1, exposure: 0.95, saturation: 0.85, contrast: 1.05, vignette: 0.35, bloom: 0.2, lift: [0.01, 0.01, 0.01], gain: [1.02, 1, 0.97] },
-  dusk: { fog: [0x9a7b66, 80, 700], sun: [0xffa860, 2.8], sunDir: [-0.85, 0.2, 0.2], env: 0.3, bg: 0.9, exposure: 1.05, saturation: 0.9, contrast: 1.08, vignette: 0.42, bloom: 0.35, lift: [0.014, 0.008, 0.006], gain: [1.08, 0.98, 0.9] },
-  night: { fog: [0x0c1018, 40, 500], sun: [0x8fa6d8, 0.35], sunDir: [0.3, 0.6, -0.4], env: 0.12, bg: 0, exposure: 1.45, saturation: 0.8, contrast: 1.1, vignette: 0.5, bloom: 0.5, lift: [0.006, 0.008, 0.014], gain: [0.98, 1.0, 1.08] },
-  tunnel: { fog: [0x0a0908, 5, 80], sun: [0xffffff, 0], env: 0.05, bg: 0, exposure: 1.2, vignette: 0.55, bloom: 0.45 },
-  capitol: { fog: [0xc9d6e4, 300, 2600], sun: [0xfff6e6, 3.4], sunDir: [-0.4, 0.75, 0.5], env: 0.9, bg: 1.1, exposure: 1.0, saturation: 1.12, contrast: 1.06, vignette: 0.28, bloom: 0.32, lift: [0.01, 0.01, 0.012], gain: [1.02, 1.0, 1.02] },
+  day: { fog: [0xb8b6ad, 120, 900], sun: [0xfff0d8, 3.2], sunDir: [-0.75, 0.55, 0.3], env: 0.38, bg: 1, exposure: 0.95, saturation: 0.86, contrast: 1.06, vignette: 0.35, bloom: 0.22,
+    lift: [0.01, 0.01, 0.01], gain: [1.02, 1, 0.97], shadowTint: [0, 0.003, 0.008], highlightTint: [0.015, 0.01, 0], bleach: 0.06, haze: 0xbfc4c0, hazeDensity: 0.0012, hazeHeight: -5, hazeFalloff: 0.012, rays: 0.3, scatter: 0.8 },
+  dusk: { fog: [0x9a7b66, 80, 700], sun: [0xffa860, 2.8], sunDir: [-0.85, 0.2, 0.2], env: 0.3, bg: 0.9, exposure: 1.05, saturation: 0.92, contrast: 1.1, vignette: 0.42, bloom: 0.4,
+    lift: [0.014, 0.008, 0.006], gain: [1.08, 0.98, 0.9], shadowTint: [-0.006, 0.0, 0.014], highlightTint: [0.04, 0.016, -0.01], bleach: 0.04, haze: 0xb07a55, hazeDensity: 0.0018, hazeHeight: -5, hazeFalloff: 0.012, rays: 0.65, scatter: 1.6 },
+  night: { fog: [0x0c1018, 40, 500], sun: [0x8fa6d8, 0.35], sunDir: [0.3, 0.6, -0.4], env: 0.12, bg: 0, exposure: 1.45, saturation: 0.8, contrast: 1.12, vignette: 0.5, bloom: 0.5,
+    lift: [0.006, 0.008, 0.014], gain: [0.98, 1.0, 1.08], shadowTint: [-0.004, 0.0, 0.012], highlightTint: [0.02, 0.012, 0.0], bleach: 0.05, haze: 0x101624, hazeDensity: 0.002, hazeHeight: -5, hazeFalloff: 0.02, rays: 0, scatter: 0.2 },
+  tunnel: { fog: [0x0a0908, 5, 80], sun: [0xffffff, 0], env: 0.05, bg: 0, exposure: 1.3, vignette: 0.6, bloom: 0.5, rays: 0, haze: 0x0a0908, hazeDensity: 0.004 },
+  // the Capitol: saturated, clean, gold in the highlights, almost no haze
+  capitol: { fog: [0xc9d6e4, 300, 2600], sun: [0xfff6e6, 3.4], sunDir: [-0.4, 0.75, 0.5], env: 0.9, bg: 1.1, exposure: 1.0, saturation: 1.14, contrast: 1.07, vignette: 0.28, bloom: 0.34,
+    lift: [0.01, 0.01, 0.012], gain: [1.02, 1.0, 1.02], shadowTint: [0.0, 0.002, 0.01], highlightTint: [0.02, 0.014, 0.0], bleach: 0, haze: 0xd6e0ea, hazeDensity: 0.0003, hazeHeight: -10, hazeFalloff: 0.006, rays: 0.25, scatter: 0.5 },
 };
 
 export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
@@ -127,7 +134,11 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
   async function dinner() {
     // Dinner. The whole team at one table; more food than the Hob sees in a week; a mentor who’s already drinking.
     ui.objective('', ''); ui.hint('');
-    setTime('dusk');
+    setTime('dusk', 0);
+    // the low sun pours through the dining car's left windows, across the table
+    const duskShafts = openingsFor(...CAR.dining, false).map(([a, b]) => lightShaft(game.scene, new THREE.Vector3(TX - 1.45, 1.75, (a + b) / 2), new THREE.Vector3(0.85, -0.28, -0.2).normalize(), { length: 2.8, width: 1.3, height: 0.75, strength: 0.16, color: 0xffb070 }));
+    for (const sh of duskShafts) game.tickers.add(sh.update);
+    d.setRig({ key: 4, rim: 10, keyColor: 0xffd8b0, rimColor: 0xffa860 });
     const seats = SPOTS.diningSeats;
     const sit = (a, k) => { const [x, z, ry] = seats[k]; a.path = null; a.position.set(TX + x * 1.25, 0, z); a.setYaw(ry); a.play('sitTalk'); a.rest = 'sit'; };
     player.setMode('locked');
@@ -164,6 +175,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     await d.say(MENTOR, '“Three days to learn what the Careers learned in ten years. So don’t. Learn one thing they never bothered with. And keep your best skill to yourself until the private session.”', { duration: 7 });
     await d.say(MENTOR, '“The recaps start at nine. Last car. Watch every face.”', { duration: 3.6 });
     await d.fade(1, 1.2);
+    for (const sh of duskShafts) { game.tickers.delete(sh.update); game.scene.remove(sh.group); }
     await d.end();
   }
 
@@ -178,6 +190,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     escort.position.set(TX - 0.5, 0, CAR.obs[0] + 3.0); escort.setYaw(Math.PI); escort.play('sit');
     void sofa;
     train.obsLight.intensity = 2.5;
+    d.setRig({ key: 2.5, rim: 7, keyColor: 0xffd0a0, rimColor: 0x9ab6ff });
     const studio = await buildStudio();
     game.tv.on = true;
     d.begin({ letterbox: true });
@@ -251,13 +264,15 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     await d.fade(0, 1);
     await d.say('', 'Morning. Mountains, close enough to touch. The Capitol is on the other side of them.', { duration: 4.5 });
     // the tunnel: darkness, lamps flicking past, the roar
-    train.outside.setPhase('tunnel'); setTime('tunnel');
+    train.outside.setPhase('tunnel'); setTime('tunnel', 0.6);
     rumble(true, 1.8);
     await d.shot({ from: [TX - 0.2, 1.55, CAR.obs[0] + 9.6], look: [TX - 4, 1.5, CAR.obs[0] + 9.6], duration: 5, fov: 46, handheld: 1.0 });
     await d.say('', 'The world goes black. Lamps strobe past the window. The noise is a hand pressed over your ears.', { duration: 5 });
     // and out: the city
     skyline.position.set(-470, -2.2, -260); skyline.rotation.y = Math.PI / 2;
-    setTime('capitol'); train.outside.setPhase('city');
+    renderer.setMood({ exposure: 2.6, bloom: 0.9 }, 0); // stepping out of the dark: dazzled first
+    setTime('capitol', 3.5); train.outside.setPhase('city');
+    d.setRig({ key: 4, rim: 8, keyColor: 0xfff0e0, rimColor: 0xfff6e6 });
     train.outside.state.target = 22;
     rumble(true, 0.6);
     audio.swell(10, [65.4, 98, 130.8, 164.8], 0.06);
@@ -320,12 +335,12 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     train.outside.state.speed = train.outside.state.target = 46;
   }
 
-  async function setTime(t) {
+  async function setTime(t, ease = 1.5) {
     if (!t) return;
     const sky = { day: 'kloofendal_48d_partly_cloudy_puresky_2k.hdr', dusk: 'aarfontein_dawn_2_2k.hdr', capitol: 'kloofendal_48d_partly_cloudy_puresky_2k.hdr' }[t];
     if (sky) await renderer.setSky(ASSET + 'hdri/' + sky, { intensity: TRAIN_MOOD[t].env, rotation: t === 'dusk' ? 2.4 : 0.6 });
     if (t === 'night' || t === 'tunnel') { game.scene.background = new THREE.Color(t === 'night' ? 0x070a12 : 0x050404); }
-    renderer.setMood(TRAIN_MOOD[t]);
+    renderer.setMood(TRAIN_MOOD[t], ease);
     if (t === 'night') train.outside.setPhase('night'); else if (t !== 'tunnel' && t !== 'capitol') train.outside.setPhase('country');
   }
 
@@ -411,8 +426,8 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     const SX = 5000, g = new THREE.Group(); g.position.set(SX, 0, 0); game.scene.add(g);
     const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(14, 8), new THREE.MeshStandardMaterial({ color: 0x3a3f4a, roughness: 0.9 })); backdrop.position.set(0, 4, -3); g.add(backdrop);
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 10).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2a2a2e, roughness: 0.8 })); g.add(floor);
-    const key = new THREE.SpotLight(0xfff0dc, 80, 20, 0.5, 0.5, 1.5); key.position.set(3, 5, 5); key.target.position.set(0, 1.4, 0); g.add(key, key.target);
-    const rim = new THREE.SpotLight(0xa8c4ff, 50, 20, 0.6, 0.5, 1.5); rim.position.set(-3, 4, -2.5); rim.target.position.set(0, 1.5, 0); g.add(rim, rim.target);
+    const key = new THREE.SpotLight(0xfff0dc, 28, 20, 0.5, 0.5, 1.5); key.position.set(3, 5, 5); key.target.position.set(0, 1.4, 0); g.add(key, key.target);
+    const rim = new THREE.SpotLight(0xa8c4ff, 22, 20, 0.6, 0.5, 1.5); rim.position.set(-3, 4, -2.5); rim.target.position.set(0, 1.5, 0); g.add(rim, rim.target);
     const tributes = [
       { district: 1, spec: { sex: 'm', outfit: 'Ranger', hair: 'Hair_SimpleParted', cloth: 0xc8c2b4, skin: SKIN[0], hairColor: HAIR[6], scale: 1.08 }, bg: 0x6a5a3a, anim: 'foldArms', line: 'Marcus Vey, eighteen. He volunteers before the escort finishes reading the name. He’s grinning.', mentor: '“Careers. One, Two and Four. Trained since they could walk. They volunteer, they team up, and they hunt.”' },
       { district: 2, spec: { sex: 'f', outfit: 'Ranger', hair: 'Hair_BuzzedFemale', cloth: 0x6b6f75, skin: SKIN[1], hairColor: HAIR[0], scale: 1.04 }, bg: 0x4a4e58, anim: 'idle', line: 'Cassia Rhen, eighteen. A volunteer. She doesn’t smile at the crowd. She looks at the camera like it owes her something.', mentor: '“That one. Watch that one.”' },
