@@ -38,6 +38,7 @@ export async function chapterOne(game, { skipTo } = {}) {
   let i = Math.max(0, order.indexOf(skipTo || 'home'));
   if (i > 0) await prepareSkip(order[i]);
   for (; i < order.length; i++) await scenes[order[i]]();
+  return { me, tam: crowd.partner, mentor: crowd.stage.victor, escort: crowd.stage.escort };
 
   // ══════════════════════════════════════════════════════════════════════════
   async function home() {
@@ -373,10 +374,7 @@ export async function chapterOne(game, { skipTo } = {}) {
     await d.say('', 'Wren looks back at the door. Then it closes.', { duration: 3.5 });
     await d.fade(1, 2);
     d.end();
-    await ui.card('Chapter II', 'The Journey', 'The train leaves at four. The Capitol is a day and a night away.', 4);
-    ui.screen(`<div class="kicker"><span class="tag">End of the vertical slice</span></div><h1 class="title" style="font-size:64px">Thank you for playing</h1>
-      <p class="lede">Choices so far: ${S.flags.reassured ? 'reassured Wren' : 'taught Wren how to get through it'} · ${S.flags.salute ? 'gave the three-finger farewell' : S.flags.defiant ? 'stared down the Capitol camera' : 'looked for your family'} · carrying ${S.token === 'bread' ? 'the bread' : 'the paper bird'}.</p>
-      <div class="row"><button class="btn primary" onclick="location.reload()">Play again</button></div>`, null).style.opacity = 1;
+    await ui.card('Chapter II', 'The Journey', 'The train leaves at four. The Capitol is a day and a night away.', 3);
   }
 
   // ── helpers ───────────────────────────────────────────────────────────────
@@ -516,7 +514,7 @@ async function populateSquare(game, rnd) {
   const stage = {
     mayor: await game.spawn({ sex: 'm', outfit: 'Peasant', hair: 'Hair_Beard', cloth: 0x2a2f3a, cloth2: 0x22262e, skin: SKIN[0], hairColor: 0x8c8378 }, 2.2, -21.3, 0),
     escort: await game.spawn({ sex: 'f', outfit: 'Peasant', hair: 'Hair_Buns', cloth: 0xd23d8e, cloth2: 0xb02d78, skin: SKIN[0], hairColor: 0xe07ab8 }, -2.2, -21.3, 0),
-    victor: await game.spawn({ sex: 'm', outfit: 'Ranger', hair: 'Hair_Beard', cloth: 0x4a4640, cloth2: 0x3a3632, skin: SKIN[1], hairColor: HAIR[3] }, 6.5, -21.5, 0),
+    victor: await game.spawn({ sex: 'm', outfit: 'Peasant', hair: 'Hair_Beard', cloth: 0x3e3a34, cloth2: 0x2c2a27, skin: SKIN[1], hairColor: HAIR[3] }, 6.5, -21.5, 0),
   };
   for (const a of Object.values(stage)) a.position.y = 1.6;
   stage.victor.play('sit'); stage.victor.position.y = 1.6; stage.escort.formal = true;

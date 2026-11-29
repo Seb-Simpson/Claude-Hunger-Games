@@ -10,6 +10,7 @@ import { UI, esc } from './ui/ui.js';
 import { Game } from './game.js';
 import { buildDistrict12 } from './world/district12.js';
 import { chapterOne } from './story/chapter1.js';
+import { chapterTwo } from './story/chapter2.js';
 
 const ASSET = import.meta.env.BASE_URL + 'assets/';
 const canvas = document.getElementById('view');
@@ -64,7 +65,12 @@ async function start() {
   title.querySelector('#begin').textContent = 'Preparing the square…';
   game.onLoaded = () => { title.style.opacity = 0; setTimeout(() => title.remove(), 900); };
   input.allowLock = !matchMedia('(pointer: coarse)').matches;
-  chapterOne(game, { skipTo: params.get('scene') }).catch(e => { console.error(e); });
+  const run = async () => {
+    const ch = params.get('chapter') || '1', scene = params.get('scene');
+    const cast = ch === '1' ? await chapterOne(game, { skipTo: scene }) : {};
+    await chapterTwo(game, cast, { skipTo: ch === '2' ? scene : null });
+  };
+  run().catch(e => { console.error(e); });
 }
 
 // pause
@@ -93,14 +99,14 @@ renderer.renderer.setAnimationLoop(() => {
   const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (simOnly) return;
   step(dt);
-  if (started && !game.loading) { if (d12) game.renderFeed(renderer, d12.screens); renderer.render(dt, now / 1000); }
+  if (started && !game.loading) { if (d12) game.renderFeed(renderer, game.tvScreens || d12.screens); renderer.render(dt, now / 1000); }
   input.endFrame();
 });
 // test hook: advance the simulation without rendering every frame (used by automated playtests)
 window.__advance = async (seconds, fps = 20) => {
   simOnly = true;
   for (let t = 0, n = 0; t < seconds; t += 1 / fps, n++) { step(1 / fps); input.endFrame(); for (let k = 0; k < 4; k++) await Promise.resolve(); if (n % 40 === 0) await new Promise(r => setTimeout(r, 0)); }
-  game.frame = 0; if (d12) game.renderFeed(renderer, d12.screens);
+  game.frame = 0; if (d12) game.renderFeed(renderer, game.tvScreens || d12.screens);
   const t0 = performance.now();
   renderer.render(1 / fps, performance.now() / 1000);
   return performance.now() - t0; // stays paused until __resume()

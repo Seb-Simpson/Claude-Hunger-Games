@@ -313,11 +313,14 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
     flags.castShadow = true; dyn.add(flags);
   }
 
+  // ── The railway station, behind the east side of the square ─────────────
+  const station = buildStation(mats, statics, world);
+
   mergeStatic(statics);
   // collisions with walls also stop the camera
   world.occluders = statics.children.filter(c => c.name === 'merged').flatMap(g => g.children);
   progress(1);
-  return { root, balls, screens, home, hall, mats };
+  return { root, balls, screens, home, hall, mats, station };
 }
 
 function ledgerTexture() {
@@ -340,6 +343,29 @@ export function standbyTexture() {
   g.font = '600 26px "Barlow Condensed", Arial'; g.fillText('THE REAPING · DISTRICT 12', 320, 280);
   g.font = '500 18px "Barlow Condensed", Arial'; g.fillStyle = '#d8c79f'; g.fillText('BROADCAST BEGINS AT 2:00', 320, 312);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+export const STATION = { railX: 60, platform: { x0: 51.5, x1: 58.1, z0: -30, z1: 40, top: 0.9 } };
+function buildStation(mats, statics, world) {
+  const P = STATION.platform, cx = (P.x0 + P.x1) / 2, cz = (P.z0 + P.z1) / 2;
+  // ballast and rails running north toward the mountains
+  statics.add(plane(5, 400, mats.gravel, { x: STATION.railX, z: 0, y: 0.02 }));
+  for (const dx of [-0.72, 0.72]) statics.add(box(0.07, 0.14, 400, flat(0x5a5652, { metalness: 0.7, roughness: 0.4 }), { x: STATION.railX + dx, y: 0.09, z: 0, cast: false }));
+  for (let z = -200; z < 200; z += 1.2) statics.add(box(2.4, 0.08, 0.22, mats.darkWood, { x: STATION.railX, y: 0.04, z, cast: false }));
+  // the platform: worn concrete, a painted edge line, a tin canopy on cast-iron posts
+  statics.add(box(P.x1 - P.x0, P.top, P.z1 - P.z0, mats.concrete, { x: cx, y: P.top / 2, z: cz }));
+  statics.add(box(0.25, 0.01, P.z1 - P.z0, flat(0xc8b15a), { x: P.x1 - 0.2, y: P.top + 0.005, z: cz, cast: false }));
+  world.floor(cx, cz, P.x1 - P.x0, P.z1 - P.z0, P.top);
+  world.floor(cx - 4, cz, 2.5, 6, P.top, { ry: -Math.PI / 2, rise: P.top });
+  for (let z = P.z0 + 4; z < P.z1; z += 6) statics.add(box(0.16, 3.6, 0.16, mats.rust, { x: cx - 1.4, y: P.top + 1.8, z }));
+  const awn = box(4.4, 0.06, P.z1 - P.z0 - 6, mats.tin, { x: cx - 0.2, y: P.top + 3.65, z: cz }); awn.rotation.z = -0.08; statics.add(awn);
+  // station house
+  statics.add(box(7, 4.2, 12, mats.brickDark, { x: P.x0 - 3.5, y: 2.1, z: cz })); world.solid(P.x0 - 3.5, cz, 7, 12, { h: 5 });
+  const roof = gableRoof(12, 7, 1.6, mats.tin, 0.4); roof.rotation.y = Math.PI / 2; roof.position.set(P.x0 - 3.5, 4.2, cz); statics.add(roof);
+  const name = new THREE.Mesh(new THREE.PlaneGeometry(5, 0.7), new THREE.MeshStandardMaterial({ map: signTexture(['DISTRICT 12', 'CAPITOL RAIL · PLATFORM 1'], { w: 1024, h: 150, size: 70 }), roughness: 0.8 }));
+  name.position.set(P.x0 + 0.02, 3.2, cz); name.rotation.y = Math.PI / 2; statics.add(name);
+  for (const z of [cz - 3, cz + 3]) { const w = windowUnit(mats, 1.1, 1.4, { lit: true }); w.position.set(P.x0 + 0.01, 1.9, z); w.rotation.y = Math.PI / 2; statics.add(w); }
+  return { platform: P, railX: STATION.railX };
 }
 
 function clockTexture() {
