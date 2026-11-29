@@ -398,7 +398,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
       if (rnd() < (near ? 0.9 : 0.4)) add(x, 0, z);
     }
     for (let x = -15.9; x > -17.8; x -= spacing) for (let z = -12; z < 72; z += spacing) if (rnd() < 0.7) add(x, 4.0, z);
-    const baked = await bakedCrowd(templates, people, { detail: low ? 0.08 : 0.14 });
+    const baked = await bakedCrowd(templates, people, { detail: low ? 0.05 : 0.09 });
     game.scene.add(baked.group);
     // Capitol plumes and tall hats on a third of the heads
     const plumeItems = people.filter(() => rnd() < 0.33);

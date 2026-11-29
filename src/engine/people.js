@@ -154,10 +154,20 @@ async function mergedParts(sex, outfit, hair, lod) {
     if (lod < 1) {
       await MeshoptSimplifier.ready;
       const P = new Float32Array(pos), out = [], ng = [];
+      // weld by position so texture seams don't look like holes to the simplifier
+      const canon = new Uint32Array(P.length / 3), seen = new Map();
+      for (let i = 0; i < canon.length; i++) { const k = `${Math.round(P[i * 3] * 1e4)},${Math.round(P[i * 3 + 1] * 1e4)},${Math.round(P[i * 3 + 2] * 1e4)}`; let c = seen.get(k); if (c === undefined) { c = i; seen.set(k, i); } canon[i] = c; }
       for (const gr of groups) {
-        const idx = new Uint32Array(index.slice(gr.start, gr.start + gr.count));
-        const target = Math.max(3, Math.floor(gr.count * lod / 3) * 3);
-        const [res] = gr.count > 300 ? MeshoptSimplifier.simplify(idx, P, 3, target, 0.01, ['LockBorder']) : [idx];
+        const welded = index.slice(gr.start, gr.start + gr.count).map(i => canon[i]);
+        let res = welded;
+        if (gr.count > 300) {
+          // the simplifier needs a buffer of unique positions: compact, simplify, then map back
+          const local = new Map(), back = [], uniq = [];
+          const cidx = new Uint32Array(welded.map(i => { let l = local.get(i); if (l === undefined) { l = back.length; local.set(i, l); back.push(i); uniq.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); } return l; }));
+          const target = Math.max(3, Math.floor(gr.count * lod / 3) * 3);
+          const [r] = MeshoptSimplifier.simplify(cidx, new Float32Array(uniq), 3, target, lod < 0.2 ? 0.08 : 0.03, []);
+          res = Array.from(r, l => back[l]);
+        }
         ng.push({ slot: gr.slot, start: out.length, count: res.length }); for (const x of res) out.push(x);
       }
       geo.setIndex(out); groups.length = 0; groups.push(...ng);

@@ -57,7 +57,7 @@ export async function bakedCrowd(templates, people, { cast = false, detail = 0.1
   };
   const batches = [];
   for (let ti = 0; ti < templates.length; ti++) {
-    const t = templates[ti], geos = await bake(t.spec, t.clip, t.t, Math.max(0.15, detail * 1.6));
+    const t = templates[ti], geos = await bake(t.spec, t.clip, t.t, detail);
     const mine = people.filter(p => p.template === ti);
     if (!mine.length) continue;
     const meshes = {};

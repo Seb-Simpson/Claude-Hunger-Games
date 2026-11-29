@@ -98,10 +98,17 @@ function step(dt) {
   audio.update(dt);
   game.onFrame?.(dt);
 }
+// press F for a frame counter (handy for reporting performance)
+const fpsEl = document.createElement('div'); fpsEl.style.cssText = 'position:fixed;left:8px;top:8px;font:600 12px monospace;color:#fff;background:#0009;padding:4px 7px;z-index:9;display:none;pointer-events:none';
+document.body.appendChild(fpsEl);
+addEventListener('keydown', e => { if (e.code === 'KeyF' && e.target.tagName !== 'INPUT') fpsEl.style.display = fpsEl.style.display === 'none' ? 'block' : 'none'; });
+let fpsShowT = 0, fpsShowN = 0;
 let last = performance.now(), simOnly = false, fpsFrames = 0, fpsTime = 0, fpsLast = performance.now();
 renderer.renderer.setAnimationLoop(() => {
-  const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000), rawDt = (now - last) / 1000; last = now;
   if (simOnly) return;
+  fpsShowT += rawDt; fpsShowN++;
+  if (fpsShowT > 0.5) { const i = renderer.renderer.info.render; fpsEl.textContent = `${(fpsShowN / fpsShowT).toFixed(0)} fps · ${renderer.quality}${renderer.adaptLevel ? ' −' + renderer.adaptLevel : ''} · ${(i.triangles / 1e6).toFixed(1)}M tris`; fpsShowT = fpsShowN = 0; }
   step(dt);
   if (started && !game.loading) {
     if (d12) game.renderFeed(renderer, game.tvScreens || d12.screens);
