@@ -1,0 +1,104 @@
+import * as THREE from 'three';
+import { Actor } from './engine/actor.js';
+import { SEAM, MERCHANT, SKIN, HAIR } from './engine/people.js';
+
+/** Shared runtime: actors, interactables, follow behaviour, the broadcast feed on the big screens. */
+export class Game {
+  constructor(ctx) {
+    Object.assign(this, ctx);
+    this.actors = [];
+    this.interactables = [];
+    this.frame = 0;
+    this.tv = { cam: new THREE.PerspectiveCamera(38, 16 / 9, 0.1, 600), rt: null, on: false };
+    this.tv.cam.position.set(0, 4.5, -4); this.tv.cam.lookAt(0, 2.6, -17);
+    this.state = { name: 'Lia Hollis', flags: {}, trust: 0, sponsors: 0, supplies: 0 };
+  }
+
+  async spawn(spec, x, z, yaw = 0) {
+    const a = await Actor.create(spec, this.scene);
+    a.position.set(x, this.world.heightAt(x, z), z); a.setYaw(yaw);
+    this.actors.push(a);
+    return a;
+  }
+  despawn(a) { this.scene.remove(a.object); this.actors = this.actors.filter(x => x !== a); }
+
+  /** Random District 12 resident. */
+  resident(rnd, { sex = rnd() < 0.5 ? 'f' : 'm', kid = false, merchant = false } = {}) {
+    const pal = merchant ? MERCHANT : SEAM;
+    const hairs = sex === 'f' ? ['Hair_Long', 'Hair_Buns', 'Hair_BuzzedFemale', 'Hair_Long'] : ['Hair_SimpleParted', 'Hair_Buzzed', kid ? 'Hair_SimpleParted' : 'Hair_Beard'];
+    const seam = !merchant && rnd() < 0.75;
+    return {
+      sex, outfit: rnd() < (kid ? 0.85 : 0.7) ? 'Peasant' : 'Ranger',
+      hair: hairs[(rnd() * hairs.length) | 0],
+      cloth: pal[(rnd() * pal.length) | 0], cloth2: pal[(rnd() * pal.length) | 0],
+      skin: seam ? SKIN[2 + ((rnd() * 3) | 0)] : SKIN[[0, 1, 5][(rnd() * 3) | 0]],
+      hairColor: seam ? HAIR[(rnd() * 3) | 0] : HAIR[3 + ((rnd() * 4) | 0)],
+      scale: kid ? 0.84 + rnd() * 0.12 : 0.96 + rnd() * 0.08,
+    };
+  }
+  peacekeeper(rnd, sex = rnd() < 0.75 ? 'm' : 'f') {
+    return { sex, outfit: 'Ranger', uniform: true, hair: sex === 'm' ? 'Hair_Buzzed' : 'Hair_BuzzedFemale', cloth: 0xf4f2ee, cloth2: 0xdedbd4, skin: SKIN[(rnd() * 6) | 0], hairColor: HAIR[0], scale: 1.0 + rnd() * 0.05 };
+  }
+
+  interactable(pos, label, onUse, radius = 1.6) {
+    const it = { pos: pos.isVector3 ? pos : new THREE.Vector3(...pos), label, onUse, radius, enabled: true };
+    this.interactables.push(it); return it;
+  }
+
+  /** Family members and escorts keep pace with someone. */
+  follow(actor, target, offset, speed = 1.6) { actor.followSpec = { target, offset: new THREE.Vector3(...offset), speed }; }
+  unfollow(actor) { actor.followSpec = null; }
+
+  setFeed(pos, look, fov = 38) { this.tv.cam.position.set(...pos); this.tv.cam.lookAt(...look); this.tv.cam.fov = fov; this.tv.cam.updateProjectionMatrix(); }
+  feedOnActorFace(a, dist = 1.6) {
+    const p = a.position, y = a.yaw;
+    this.tv.cam.position.set(p.x + Math.sin(y) * dist, p.y + 1.55, p.z + Math.cos(y) * dist);
+    this.tv.cam.lookAt(p.x, p.y + 1.5, p.z); this.tv.cam.fov = 30; this.tv.cam.updateProjectionMatrix();
+  }
+
+  update(dt) {
+    this.frame++;
+    const pp = this.player.position;
+    for (const a of this.actors) {
+      if (a.followSpec) {
+        const f = a.followSpec, t = f.target, yaw = t.yaw ?? 0;
+        const off = f.offset.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+        const want = t.position.clone().add(off);
+        const d = Math.hypot(want.x - a.position.x, want.z - a.position.z);
+        if (d > 0.9) { if (!a.path || a.path.length === 0 || Math.hypot(a.path.at(-1).x - want.x, a.path.at(-1).z - want.z) > 0.5) a.walkTo([want.x, want.z], { speed: d > 3 ? f.speed * 1.6 : f.speed }); }
+        else if (a.path?.length && d < 0.4) a.stop();
+        if (!a.path?.length) a.targetYaw = yaw;
+      }
+      // far actors animate at a lower rate
+      const far = Math.hypot(a.position.x - pp.x, a.position.z - pp.z) > 40;
+      if (far && !a.path?.length) { a.acc = (a.acc || 0) + dt; if ((this.frame + a.timeScale * 100 | 0) % 4) continue; a.update(a.acc, this.world); a.acc = 0; }
+      else a.update(dt, this.world);
+      if (a.solidR && !a.path?.length) this.world.resolve(a.position, a.solidR, a.position.y);
+    }
+    // interact prompt
+    if (this.player.mode === 'free' || this.player.mode === 'guided') {
+      let best = null, bd = 1e9;
+      for (const it of this.interactables) {
+        if (!it.enabled) continue;
+        const d = Math.hypot(it.pos.x - pp.x, it.pos.z - pp.z);
+        if (d < it.radius && d < bd) { best = it; bd = d; }
+      }
+      this.ui.prompt(best?.label);
+      if (best && (this.input.take('interact'))) { best.enabled = false; this.ui.prompt(null); best.onUse(best); }
+    } else this.ui.prompt(null);
+  }
+
+  /** The big screens in the square relay the Capitol feed (rendered every few frames at low res). */
+  renderFeed(renderer, screens) {
+    if (!screens?.length || !this.tv.on) return;
+    if (!this.tv.rt) {
+      this.tv.rt = new THREE.WebGLRenderTarget(512, 288, { type: THREE.HalfFloatType });
+      for (const s of screens) { s.userData.standby = s.material; s.material = new THREE.MeshBasicMaterial({ map: this.tv.rt.texture }); }
+    }
+    if (this.frame % 3) return;
+    for (const s of screens) s.visible = false;
+    const r = renderer.renderer, prev = r.getRenderTarget();
+    r.setRenderTarget(this.tv.rt); r.render(this.scene, this.tv.cam); r.setRenderTarget(prev);
+    for (const s of screens) s.visible = true;
+  }
+}
