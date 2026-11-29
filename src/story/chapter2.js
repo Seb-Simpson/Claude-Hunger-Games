@@ -5,6 +5,8 @@ import { STATION } from '../world/district12.js';
 import { prop } from '../engine/assets.js';
 import { SKIN, HAIR } from '../engine/people.js';
 import { scatter } from '../world/builders.js';
+import { bakedCrowd, placards } from '../engine/crowd.js';
+import { flat } from '../engine/assets.js';
 import { MOOD } from './chapter1.js';
 
 /**
@@ -70,7 +72,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     mentor.position.set(x - 0.4, P.top, -14.5); mentor.setYaw(Math.PI / 2); mentor.play('idle');
     d.begin({ letterbox: true, broadcast: true });
     d.setBroadcast(true, { tag: 'Departure', title: 'District 12', sub: 'The tributes board the train to the Capitol' });
-    await d.shot({ from: [STATION.railX - 9, 6.5, 22], to: [STATION.railX - 7, 4.2, 10], look: [STATION.railX - 1, 2, -12], duration: 6, fov: 38 });
+    await d.shot({ from: [STATION.railX + 3.5, 1.6, 16], to: [STATION.railX + 3.2, 1.9, 8], look: [STATION.railX - 2.5, 1.8, -10], duration: 6, fov: 42 });
     await d.fade(0, 1.2);
     await d.say('', 'They drive you round the back of the square in a car with dark windows. Twelve has one train platform. Today it has thirty cameras.', { duration: 5.5 });
     audio.ripple(0.4, 2);
@@ -242,6 +244,8 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     player.setMode('locked');
     me.path = null; me.play('idle'); me.position.set(TX - 1.0, 0, CAR.obs[0] + 9); me.setYaw(-Math.PI / 2);
     tam.path = null; tam.play('idle'); tam.position.set(TX - 1.0, 0, CAR.obs[0] + 10.2); tam.setYaw(-Math.PI / 2);
+    const fans = await capitolCrowd();          // built now, revealed at the platform
+    fans.show(false);
     d.begin({ letterbox: true });
     await d.shot({ from: [TX + 0.8, 1.6, CAR.obs[0] + 6.5], look: [TX - 3, 1.5, CAR.obs[0] + 11], duration: 4, fov: 40 });
     await d.fade(0, 1);
@@ -260,16 +264,15 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     await d.shot({ from: [TX + 0.6, 1.6, CAR.obs[0] + 8.0], to: [TX + 0.2, 1.62, CAR.obs[0] + 8.6], look: [TX - 30, 6, CAR.obs[0] + 2], lookTo: [TX - 30, 9, CAR.obs[0] - 4], duration: 9, fov: 40, handheld: 0.3 });
     await d.say('', 'Light. Then glass, and gold, and towers so tall the clouds catch on them. Colours you don’t have names for. Every building looks like it was made yesterday.', { duration: 7 });
     // exterior: the train small against the city
-    exterior.visible = true; exterior.position.set(TX, -1.05, 0); exterior.scale.set(1, 1.02, 1);
+    exterior.visible = true; exterior.position.set(TX, -1.11, 0);
     const flyStart = [TX + 14, 5, -60], flyEnd = [TX + 9, 3.5, -20];
     await d.shot({ from: flyStart, to: flyEnd, look: [TX - 400, 60, -300], lookTo: [TX - 2, 1.5, 12], duration: 7, fov: 44 });
     await d.say('Tam', '“Look at them. They’re waving.”', { duration: 3 });
-    exterior.visible = false;
     // the platform: they press against the glass to see you
     train.outside.state.target = 0; train.outside.state.speed = 0; rumble(false);
     skyline.position.set(-420, -2.2, -120);
-    platform.group.visible = true; platform.confetti(true);
-    const fans = await capitolCrowd();
+    platform.group.visible = true; platform.confetti(true); fans.show(true);
+    exterior.visible = false;
     audio.setBeds({ crowd: 1, hum: 0.2, room: 0.2 }, 1.5);
     audio.ripple(0.9, 4);
     flashes(10);
@@ -290,6 +293,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     platform.confetti(false);
     d.end();
     for (const f of fans) game.despawn(f);
+    fans.cleanup?.();
     await ui.card('Chapter III', 'The Capitol', 'The prep team is waiting. They have a lot of work to do on you.', 4);
     ui.screen(`<div class="kicker"><span class="tag">End of Chapter II</span></div><h1 class="title" style="font-size:64px">To be continued</h1>
       <p class="lede">Choices so far: ${S.flags.askedSurvival ? 'asked how to survive' : S.flags.askedSponsors ? 'asked how to win sponsors' : 'made your mentor put the glass down'} · ${S.flags.tamTrust ? 'trusted Tam' : S.flags.guarded ? 'kept Tam at arm\'s length' : 'listened to Tam'} · ${S.flags.charmedCapitol ? 'charmed the Capitol' : S.flags.refusedCapitol ? 'refused to perform' : 'showed them your token'}. Sponsor interest: ${S.sponsors}. Trust: ${S.trust}.</p>
@@ -348,16 +352,55 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     return out;
   }
 
+  /**
+   * The Capitol platform crowd. The most-watched broadcast in Panem: the platform is packed wall to wall,
+   * the gallery above is full, and they have made signs. The front rows are fully animated people;
+   * everyone behind them is a baked crowd so there can be hundreds.
+   */
   async function capitolCrowd() {
-    const out = [];
-    for (let k = 0; k < (renderer.quality === 'low' ? 24 : 52); k++) {
-      const z = CAR.obs[0] - 14 + rnd() * 30, x = -6.0 - rnd() ** 1.5 * 9;
-      const sex = rnd() < 0.55 ? 'f' : 'm';
-      const a = await game.spawn({ sex, outfit: rnd() < 0.7 ? 'Peasant' : 'Ranger', hair: sex === 'f' ? ['Hair_Buns', 'Hair_Long', 'Hair_BuzzedFemale'][(rnd() * 3) | 0] : ['Hair_Buzzed', 'Hair_SimpleParted', 'Hair_Beard'][(rnd() * 3) | 0],
-        cloth: CAPITOL_CLOTH[(rnd() * 10) | 0], cloth2: CAPITOL_CLOTH[(rnd() * 10) | 0], skin: SKIN[[0, 1, 5, 2][(rnd() * 4) | 0]], hairColor: CAPITOL_HAIR[(rnd() * 8) | 0], scale: 0.95 + rnd() * 0.1 }, TX + x, z, Math.PI / 2);
-      a.play(rnd() < 0.5 ? 'railCall' : 'yes', 0.2); a.timeScale = 0.9 + rnd() * 0.4; a.mixer.timeScale = a.timeScale;
+    const out = [], focusZ = CAR.obs[0] + 9, low = renderer.quality === 'low';
+    const capitolSpec = (sex, k) => ({ sex, outfit: rnd() < 0.65 ? 'Peasant' : 'Ranger', hair: sex === 'f' ? ['Hair_Buns', 'Hair_Long', 'Hair_BuzzedFemale'][(rnd() * 3) | 0] : ['Hair_Buzzed', 'Hair_SimpleParted', 'Hair_Beard'][(rnd() * 3) | 0],
+      cloth: CAPITOL_CLOTH[(rnd() * 10) | 0], cloth2: CAPITOL_CLOTH[(rnd() * 10) | 0], skin: SKIN[[0, 1, 5, 2][(rnd() * 4) | 0]], hairColor: CAPITOL_HAIR[(rnd() * 8) | 0], scale: 0.95 + rnd() * 0.1 });
+    // front row: real people pressed against the barrier along the observation car
+    for (let k = 0; k < (low ? 16 : 36); k++) {
+      const z = focusZ - 16 + k * (32 / (low ? 16 : 36)) + (rnd() - 0.5) * 0.5, x = -4.85 - rnd() * 0.7;
+      const a = await game.spawn(capitolSpec(rnd() < 0.55 ? 'f' : 'm', k), TX + x, z, Math.PI / 2);
+      a.play(['railCall', 'yes', 'rail', 'railCall'][(rnd() * 4) | 0], 0.2); a.timeScale = 0.85 + rnd() * 0.5; a.mixer.timeScale = a.timeScale;
       out.push(a);
     }
+    // everyone else: packed in behind, densest where the tributes are, and up in the gallery
+    const templates = [];
+    for (const sex of ['f', 'm']) for (const outfit of ['Peasant', 'Ranger']) for (const [clip, t] of [['railCall', 0.25], ['yes', 0.45], ['idle', 0.3]]) {
+      templates.push({ spec: { sex, outfit, hair: sex === 'f' ? (outfit === 'Peasant' ? 'Hair_Buns' : 'Hair_Long') : (outfit === 'Peasant' ? 'Hair_SimpleParted' : 'Hair_Buzzed'), cloth: 0xffffff }, clip, t });
+    }
+    const people = [], spacing = low ? 0.75 : 0.58;
+    const add = (x, y, z) => people.push({ x: TX + x + (rnd() - 0.5) * 0.22, y, z: z + (rnd() - 0.5) * 0.22, yaw: Math.PI / 2 + (rnd() - 0.5) * 0.6,
+      template: (rnd() * templates.length) | 0, cloth: CAPITOL_CLOTH[(rnd() * 10) | 0], skin: SKIN[[0, 1, 5, 2, 3][(rnd() * 5) | 0]], hair: CAPITOL_HAIR[(rnd() * 8) | 0], scale: 0.93 + rnd() * 0.12, energy: 0.6 + rnd() * 0.8 });
+    for (let x = -6.2; x > -15.3; x -= spacing) for (let z = -14; z < 74; z += spacing) {
+      const near = Math.abs(z - focusZ) < 26;
+      if (rnd() < (near ? 0.9 : 0.4)) add(x, 0, z);
+    }
+    for (let x = -15.9; x > -17.8; x -= spacing) for (let z = -12; z < 72; z += spacing) if (rnd() < 0.7) add(x, 4.0, z);
+    const baked = await bakedCrowd(templates, people, { detail: low ? 0.08 : 0.14 });
+    game.scene.add(baked.group);
+    // Capitol plumes and tall hats on a third of the heads
+    const plumeItems = people.filter(() => rnd() < 0.33);
+    const plumes = new THREE.InstancedMesh(new THREE.ConeGeometry(0.09, 0.55, 6).translate(0, 0.27, 0), flat(0xffffff, { roughness: 0.7 }), plumeItems.length);
+    plumeItems.forEach((p, i) => plumes.setColorAt(i, new THREE.Color(CAPITOL_HAIR[(rnd() * 8) | 0])));
+    game.scene.add(plumes);
+    // signs
+    const texts = [`WE ♥\n${first.toUpperCase()}`, 'TAM!!!', 'DISTRICT\n12', 'MAY THE ODDS\n♥ ♥ ♥', `${first.toUpperCase()}\n+ TAM`, '♥ ♥ ♥', 'TWELVE\nTWELVE!', 'WELCOME\nTRIBUTES'];
+    const signItems = people.filter(p => p.y === 0 && rnd() < 0.12).map(p => ({ x: p.x + 0.12, y: 2.15 * p.scale, z: p.z, yaw: Math.PI / 2, sign: (rnd() * texts.length) | 0 }));
+    const signs = placards(texts, signItems); game.scene.add(signs.group);
+    const m4 = new THREE.Matrix4(); let time = 0;
+    const tick = dt => {
+      time += dt; baked.update(dt, 1);
+      plumeItems.forEach((p, i) => { const b = Math.max(0, Math.sin(time * (5 + (p.phase % 2)) + p.phase)) * 0.09 * p.energy; m4.makeTranslation(p.x, p.y + 1.72 * p.scale + b, p.z); plumes.setMatrixAt(i, m4); });
+      plumes.instanceMatrix.needsUpdate = true; signs.update(dt);
+    };
+    platform.tickers.push(tick);
+    out.cleanup = () => { game.scene.remove(baked.group, plumes, signs.group); platform.tickers.length = 0; };
+    out.show = on => { for (const a of out) a.object.visible = on; baked.group.visible = plumes.visible = signs.group.visible = on; };
     return out;
   }
 

@@ -44,6 +44,10 @@ Before building or changing any scene, answer all of these in the scene's spec. 
 7. **What connects this scene to the next?** Every exit has a transition and an emotional handoff.
 8. **What carries forward?** Which choices, items or relationships affect later scenes?
 9. **Polish sweep:** no clipping, no floating props, closed walls, lit interiors, every object grounded with contact shadow or AO.
+10. **Physical truth of objects:** props rest *on* real surfaces and inside their edges (measure the model, don't guess a height). Parts of one construction never overlap: walls, posts, trims, drapes each get their own space.
+11. **Materials read as what they are:** glass must be visibly glass (tint, reflection, smudges) and still clear to look through; polished wood must look polished; nothing defaults to a flat colour.
+12. **Scale of response matches the importance of the event:** the most-watched broadcast in Panem draws hundreds to a platform, a gallery, signs and noise, not a dozen people. Crowds, cameras and decoration scale with what is at stake.
+13. **Contrast is the story:** every location after District 12 should be visibly richer, louder and more crowded than the one before, so the player feels the change without being told.
 
 Examples are illustrative, not specs. Apply the *reasoning* everywhere.
 

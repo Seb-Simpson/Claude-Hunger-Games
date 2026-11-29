@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { prop, box, flat } from '../engine/assets.js';
+import { prop, box, flat, seat } from '../engine/assets.js';
 import { L, penZ } from '../world/district12.js';
 import { scatter } from '../world/builders.js';
 import { SKIN, HAIR } from '../engine/people.js';
@@ -420,11 +420,20 @@ export const MOOD = {
   hall: { fog: [0x3d3530, 20, 200], sun: [0xffe2c0, 1.6], env: 0.28, exposure: 1.15, saturation: 0.72, contrast: 1.1, vignette: 0.55, bloom: 0.3, lift: [0.008, 0.006, 0.006], gain: [1.05, 0.98, 0.92] },
 };
 
+/** Height of whatever furniture is under (x,z): cast a ray straight down onto the scene's props. */
+function surfaceTop(game, x, z, self) {
+  const rc = new THREE.Raycaster(new THREE.Vector3(x, 3, z), new THREE.Vector3(0, -1, 0), 0, 3);
+  const inSelf = o => { while (o) { if (o === self) return true; o = o.parent; } return false; };
+  const hits = rc.intersectObjects(game.homeProps || [], true).filter(h => !inSelf(h.object));
+  return hits.length ? hits[0].point.y : 0.31;
+}
+
 /** Home furniture, placed where a family of three would put it in a two-room shack. */
 async function furnishHome(game) {
   const H = L.home, y = 0.31;
   const put = async (name, x, z, ry = 0, solid = [0.6, 0.6], scale = 1) => {
     const o = await prop(name, { scale }); o.position.set(H.x + x, y, H.z + z); o.rotation.y = ry; game.scene.add(o);
+    (game.homeProps ||= []).push(o); o.updateMatrixWorld(true);
     if (solid) game.world.solid(H.x + x, H.z + z, solid[0], solid[1], { h: 1, y, ry });
     return o;
   };
@@ -434,13 +443,13 @@ async function furnishHome(game) {
   await put('wooden_stool_02', 2.2, 1.5, -0.4, null);
   await put('folding_wooden_stool', 1.3, 2.55, 0.1, null);
   await put('barrel_stove', -3.0, 2.4, 0, [0.7, 0.7]);
-  await put('pot_enamel_01', -3.0, 2.4, 0.5, null).then(o => (o.position.y = y + 0.92));
+  await put('pot_enamel_01', -3.0, 2.4, 0.5, null).then(o => seat(o, surfaceTop(game, H.x - 3.0, H.z + 2.4, o)));
   await put('painted_wooden_cabinet', 0.4, -2.75, 0, [1.0, 0.5]);
   await put('wooden_bucket_01', -2.2, 2.7, 0, [0.4, 0.4]);
   await put('Rockingchair_01', -2.6, 0.9, 2.2, [0.8, 0.8]);
-  await put('Lantern_01', 1.2, 1.6, 0.4, null).then(o => (o.position.y = y + 0.78));
-  await put('jug_01', 0.9, 1.7, 0, null).then(o => (o.position.y = y + 0.78));
-  await put('wooden_bowl_01', 1.5, 1.4, 0, null).then(o => (o.position.y = y + 0.78));
+  await put('Lantern_01', 1.2, 1.6, 0.4, null).then(o => seat(o, surfaceTop(game, H.x + 1.2, H.z + 1.6, o)));
+  await put('jug_01', 0.9, 1.7, 0, null).then(o => seat(o, surfaceTop(game, H.x + 0.9, H.z + 1.7, o)));
+  await put('wooden_bowl_01', 1.5, 1.4, 0, null).then(o => seat(o, surfaceTop(game, H.x + 1.5, H.z + 1.4, o)));
   await put('wicker_basket_01', 2.9, -2.3, 0, [0.5, 0.5]);
   // the folded dress on the bed
   const dress = box(0.55, 0.06, 0.42, flat(0x4f6f99, { roughness: 1 }), { x: H.x - 2.3, y: y + 0.62, z: H.z - 1.5, ry: 0.3 });

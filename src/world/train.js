@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { prop, box, plane, flat, pbr } from '../engine/assets.js';
+import { prop, box, plane, flat, pbr, seat, hang } from '../engine/assets.js';
 import { mergeStatic } from '../engine/merge.js';
+import { buildLandscape } from './landscape.js';
 
 /**
  * The tribute train. Interior built at TX along the z axis; the train "moves" toward -z by scrolling
@@ -19,6 +20,17 @@ export const SPOTS = {
   obsSofa: [0, 47.6], screen: [0, 43.4], rearWindow: [0, 61.8], obsWindow: [-1.1, 56],
 };
 
+/** Window glass you can see: a faint green-grey tint, sky reflections, and the odd smear. */
+export function glassMaterial({ opacity = 0.16, tint = 0xdbe6e4 } = {}) {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  g.fillStyle = '#3a3a3a'; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(255,255,255,${Math.random() * 0.09})`; g.beginPath(); g.ellipse(Math.random() * 256, Math.random() * 256, 4 + Math.random() * 30, 1 + Math.random() * 6, Math.random() * 3, 0, 7); g.fill(); }
+  const grd = g.createLinearGradient(0, 0, 0, 256); grd.addColorStop(0, 'rgba(255,255,255,0)'); grd.addColorStop(1, 'rgba(255,255,255,0.1)'); g.fillStyle = grd; g.fillRect(0, 0, 256, 256);
+  const t = new THREE.CanvasTexture(c);
+  return new THREE.MeshPhysicalMaterial({ color: tint, roughness: 0.03, metalness: 0, ior: 1.5, specularIntensity: 0.35, clearcoat: 0.1, clearcoatRoughness: 0.02,
+    transparent: true, opacity: opacity * 2.0, alphaMap: t, envMapIntensity: 0.22, depthWrite: false, side: THREE.DoubleSide });
+}
+
 export async function buildTrain(scene, world) {
   const root = new THREE.Group(); root.name = 'train'; root.position.x = TX; scene.add(root);
   const statics = new THREE.Group(); root.add(statics);
@@ -34,47 +46,54 @@ export async function buildTrain(scene, world) {
     velvetGreen: pbr('velour_velvet', { size: 1, color: 0x1f4a3e }),
     ceiling: flat(0xe8dcc0, { roughness: 0.55 }),
     brass: flat(0xc49a5a, { metalness: 1, roughness: 0.28 }),
-    glass: new THREE.MeshPhysicalMaterial({ color: 0xd8e4ea, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.12, envMapIntensity: 1.2, depthWrite: false }),
+    glass: glassMaterial(),
     lightStrip: flat(0xfff1d6, { emissive: 0xffe2b0, emissiveIntensity: 2.2 }),
     linen: flat(0xf4efe4, { roughness: 0.85 }),
     dark: flat(0x1b1714, { roughness: 0.6 }),
   };
 
   // ── Car shells: floor, ceiling, walls with real window openings ─────────
+  /**
+   * Car shell. Each side wall is assembled from parts that never overlap:
+   * lower wood panel | posts and window openings | upper fabric panel. Trims sit on the room side of the wall,
+   * drapes a little further in, so nothing passes through anything else.
+   */
   const shell = (z0, z1, { winH = [1.0, 1.9], panoramic = false } = {}) => {
-    const L = z1 - z0, cz = (z0 + z1) / 2;
+    const L = z1 - z0, cz = (z0 + z1) / 2, [y0, y1] = winH, wh = y1 - y0;
     statics.add(box(CAR.w, 0.05, L, m.carpet, { y: -0.025, z: cz, cast: false }));
     statics.add(box(CAR.w, 0.08, L, m.ceiling, { y: H + 0.04, z: cz }));
+    const step = panoramic ? 3.2 : 2.5, ww = panoramic ? 2.8 : 1.5, pw = step - ww;
+    // window openings: centred in the car, whole windows only
+    const openings = openingsFor(z0, z1, panoramic);
     for (const sx of [-1, 1]) {
-      const x = sx * (W + 0.05);
-      const [y0, y1] = winH;
-      // polished walnut below the windows, green jacquard above, brass between
-      statics.add(box(0.1, y0, L, m.wood, { x, y: y0 / 2, z: cz }));
-      statics.add(box(0.1, H - y1, L, m.fabric, { x, y: (y1 + H) / 2, z: cz }));
-      statics.add(box(0.06, 0.08, L, m.wood, { x: sx * (W - 0.02), y: H - 0.12, z: cz })); // cornice
-      // posts between windows, each with a pair of tied-back velvet drapes
-      const step = panoramic ? 3.2 : 2.5, ww = panoramic ? 2.8 : 1.5, pw = step - ww;
-      for (let z = z0; z < z1 - 0.3; z += step) {
-        const pz = z + pw / 2;
-        statics.add(box(0.12, y1 - y0, pw, m.wood, { x, y: (y0 + y1) / 2, z: pz }));
-        for (const dz of [-1, 1]) {
-          const dzp = pz + dz * (pw / 2 + 0.09);
-          if (dzp < z0 + 0.1 || dzp > z1 - 0.1) continue;
-          statics.add(box(0.07, y1 - y0 + 0.15, 0.2, m.drape, { x: sx * (W - 0.06), y: (y0 + y1) / 2 + 0.05, z: dzp }));
-          statics.add(box(0.09, 0.05, 0.22, m.brass, { x: sx * (W - 0.07), y: y0 + 0.45, z: dzp }));
+      const wx = sx * (W + 0.05), inner = sx * W;
+      statics.add(box(0.1, y0, L, m.wood, { x: wx, y: y0 / 2, z: cz }));
+      statics.add(box(0.1, H - y1, L, m.fabric, { x: wx, y: (y1 + H) / 2, z: cz }));
+      // solid wall between and around openings (posts)
+      let prev = z0;
+      for (const [a, b] of [...openings, [z1, z1]]) { if (a - prev > 0.005) statics.add(box(0.1, wh, a - prev, m.wood, { x: wx, y: (y0 + y1) / 2, z: (prev + a) / 2 })); prev = b; }
+      for (const [a, b] of openings) {
+        const oc = (a + b) / 2;
+        // glass in the middle of the wall's thickness
+        const glass = new THREE.Mesh(new THREE.PlaneGeometry(ww, wh), m.glass); glass.rotation.y = -sx * Math.PI / 2; glass.position.set(wx, (y0 + y1) / 2, oc); glass.userData.keep = true; glass.renderOrder = 2; root.add(glass);
+        // sill, head and side trims on the room side
+        statics.add(box(0.14, 0.04, ww + 0.1, m.wood, { x: inner - sx * 0.07, y: y0 + 0.02, z: oc }));
+        statics.add(box(0.03, 0.04, ww + 0.06, m.brass, { x: inner - sx * 0.015, y: y1 - 0.02, z: oc }));
+        for (const ez of [a, b]) statics.add(box(0.03, wh, 0.04, m.brass, { x: inner - sx * 0.015, y: (y0 + y1) / 2, z: ez }));
+        // a pair of drapes tied back at each side, hanging in front of the trims
+        for (const [dz, dir] of [[a, 1], [b, -1]]) {
+          const dw = panoramic ? 0.3 : 0.24;
+          statics.add(box(0.05, wh + 0.04, dw, m.drape, { x: inner - sx * 0.1, y: (y0 + y1) / 2 + 0.06, z: dz + dir * dw / 2 }));
+          statics.add(box(0.07, 0.035, dw + 0.02, m.brass, { x: inner - sx * 0.1, y: y0 + wh * 0.38, z: dz + dir * dw / 2 }));
         }
       }
-      // pelmet over the windows
-      statics.add(box(0.1, 0.14, L, m.drape, { x: sx * (W - 0.06), y: y1 + 0.08, z: cz }));
-      const glass = new THREE.Mesh(new THREE.PlaneGeometry(L, y1 - y0), m.glass); glass.rotation.y = sx * Math.PI / 2; glass.position.set(sx * W, (y0 + y1) / 2, cz); glass.userData.keep = true; glass.renderOrder = 2;
-      root.add(glass);
-      // brass rail under the windows, light strip along the ceiling edge
-      statics.add(box(0.05, 0.05, L, m.brass, { x: sx * (W - 0.03), y: y0 - 0.06, z: cz }));
-      statics.add(box(0.12, 0.03, L, m.lightStrip, { x: sx * (W - 0.14), y: H - 0.03, z: cz, cast: false }));
-      S(x, cz, 0.12, L, { h: 3 });
+      // pelmet above the windows hides the drape tops; a light strip runs under the ceiling
+      statics.add(box(0.12, 0.16, L, m.drape, { x: inner - sx * 0.07, y: y1 + 0.13, z: cz }));
+      statics.add(box(0.06, 0.08, L, m.wood, { x: inner - sx * 0.03, y: H - 0.04, z: cz }));
+      statics.add(box(0.1, 0.02, L, m.lightStrip, { x: inner - sx * 0.2, y: H - 0.01, z: cz, cast: false }));
+      S(wx, cz, 0.12, L, { h: 3 });
     }
-    // ceiling: coffered with brass ribs
-    for (let z = z0 + 1; z < z1; z += 2) statics.add(box(CAR.w, 0.04, 0.06, m.brass, { y: H - 0.01, z }));
+    for (let z = z0 + 1; z < z1; z += 2) statics.add(box(CAR.w, 0.03, 0.06, m.brass, { y: H - 0.005, z }));
   };
   shell(...CAR.sleeper); shell(...CAR.dining); shell(...CAR.obs, { winH: [0.55, 2.2], panoramic: true });
 
@@ -155,18 +174,22 @@ export async function buildTrain(scene, world) {
     return o;
   };
   // compartments: pillows, a mirror on the partition wall of yours
-  for (let c = 0; c < 4; c++) await put('throw_pillows_01', -W + 0.45, 0.56, c * 5 + 1.4, Math.PI / 2);
-  await put('vintage_suitcase', -0.2, 0, 18.9, 0.4, { solid: [0.6, 0.4] });
-  await put('brass_candleholders', -0.25, 0.72, 19.55, 0);
+  for (let c = 0; c < 4; c++) seat(await put('throw_pillows_01', -W + 0.45, 0.56, c * 5 + 1.4, Math.PI / 2), 0.56);
+  seat(await put('vintage_suitcase', -0.2, 0, 18.9, 0.4, { solid: [0.6, 0.4] }), 0);
+  seat(await put('brass_candleholders', -0.25, 0.72, 19.55, 0, { scale: 0.6 }), 0.72, { x0: -0.5, x1: 0, z0: 19.3, z1: 19.8 });
   // dining: chairs around the table, a chandelier, the food
   for (const [k, [x, z, ry]] of Object.entries(SPOTS.diningSeats)) { const c = await put('dining_chair_02', x * 1.25, 0, z, ry); c.userData.seat = k; }
   for (const [x, z, ry] of [[-0.78, 29.0, Math.PI / 2], [0.78, 33.6, -Math.PI / 2]]) await put('dining_chair_02', x, 0, z, ry);
-  await put('Chandelier_01', 0, 1.82, tz, 0, { scale: 0.45 });
+  hang(await put('Chandelier_01', 0, 2.4, tz, 0, { scale: 0.5 }), H - 0.03);
   const table = 0.8;
   const food = [['strawberry_chocolate_cake', 0, tz - 1.1], ['carrot_cake', 0.1, tz + 1.3], ['tea_set_01', -0.15, tz + 0.4], ['wine_bottles_01', 0.25, tz - 0.3], ['brass_goblets', -0.25, tz - 0.4],
     ['food_pomegranate_01', 0.15, tz + 0.1], ['food_lychee_01', -0.1, tz + 0.9], ['food_kiwi_01', 0.3, tz + 0.75], ['bananas', -0.3, tz + 1.4], ['croissant', 0.0, tz - 0.6]];
-  for (const [n, x, z] of food) await put(n, x, table, z, Math.random() * 6);
-  for (const [n, x, z] of [['croissant', -W + 0.3, dz1 - 2.8], ['food_apple_01', -W + 0.3, dz1 - 2.2], ['wine_bottles_01', -W + 0.3, dz1 - 1.2], ['brass_vase_01', W - 0.3, dz0 + 1.4], ['potted_plant_01', W - 0.3, dz0 + 3.2]]) await put(n, x, 0.9, z, 0);
+  const tableTop = { x0: -0.48, x1: 0.48, z0: tz - 1.68, z1: tz + 1.68 };
+  for (const [n, x, z] of food) seat(await put(n, x, table, z, Math.random() * 6), 0.805, tableTop);
+  for (const [n, x, z] of [['croissant', -W + 0.3, dz1 - 2.8], ['food_apple_01', -W + 0.3, dz1 - 2.2], ['wine_bottles_01', -W + 0.32, dz1 - 1.2], ['wine_bottles_01', -W + 0.28, dz1 - 1.05], ['brass_vase_01', W - 0.3, dz0 + 1.4], ['potted_plant_01', W - 0.3, dz0 + 3.2]]) {
+    const bx = x < 0 ? { x0: -W + 0.05, x1: -W + 0.55 } : { x0: W - 0.55, x1: W - 0.05 };
+    seat(await put(n, x, 0.9, z, 0), 0.9, { ...bx, z0: -1e9, z1: 1e9 });
+  }
   // observation car: sofas facing the screen, a coffee table, plants
   await put('Sofa_01', -0.55, 0, oz0 + 3.6, Math.PI, { solid: [1.0, 2.0] }).then(o => (o.rotation.y = Math.PI / 2 + Math.PI));
   await put('sofa_03', 0.85, 0, oz0 + 5.2, -Math.PI / 2, { solid: [0.9, 2.0] });
@@ -185,107 +208,119 @@ export async function buildTrain(scene, world) {
   return { root, outside, screen, screenMat, obsLight, diningLight, occluders, spots: SPOTS };
 }
 
-/**
- * The world outside the windows. Nothing actually moves the train: the landscape scrolls past at `speed`.
- * Phases: 'country' (fields and forest), 'night' (dark, distant district lights), 'tunnel', 'capitol'.
- */
-function buildLandscape(root) {
-  const g = new THREE.Group(); root.add(g);
-  const state = { speed: 0, target: 0, phase: 'country' };
-  // ground: a long strip whose textures scroll
-  const groundMat = pbr('forest_floor', { size: 6, color: 0x6c7a4a }).clone();
-  for (const k of ['map', 'normalMap', 'roughnessMap', 'aoMap']) { groundMat[k] = groundMat[k].clone(); }
-  const ground = plane(900, 2400, groundMat, { y: -1.3, z: 0 }); g.add(ground);
-  const ballastMat = pbr('gravel_road', { size: 2.5, color: 0x6f6a62 }).clone();
-  for (const k of ['map', 'normalMap', 'roughnessMap', 'aoMap']) { ballastMat[k] = ballastMat[k].clone(); }
-  g.add(plane(5, 2400, ballastMat, { y: -1.27, z: 0 }));
-  // rails (continuous, so they can stay still)
-  for (const x of [-0.72, 0.72]) g.add(box(0.07, 0.12, 2400, flat(0x6d6a66, { metalness: 0.8, roughness: 0.35 }), { x, y: -1.17, z: 0, cast: false }));
-  // things that pass: sleepers, catenary poles, trees, shacks; all instanced and wrapped
-  const movers = [];
-  const addMover = (geo, mat, n, place, { span = 1600, cast = false } = {}) => {
-    const im = new THREE.InstancedMesh(geo, mat, n); im.castShadow = cast; im.frustumCulled = false;
-    const items = []; for (let i = 0; i < n; i++) { const it = place(i); items.push(it); }
-    movers.push({ im, items, span }); g.add(im); return im;
-  };
-  addMover(new THREE.BoxGeometry(2.4, 0.12, 0.25), flat(0x3b322a), 400, i => ({ x: 0, y: -1.22, z: -800 + i * 4, s: 1, r: 0 }));
-  addMover(new THREE.CylinderGeometry(0.1, 0.12, 7, 6).translate(0, 3.5, 0), flat(0x4a443c, { metalness: 0.5 }), 40, i => ({ x: 3.6, y: -1.3, z: -800 + i * 40, s: 1, r: 0 }), { cast: true });
-  const trunk = new THREE.CylinderGeometry(0.18, 0.3, 3, 6).translate(0, 1.5, 0), crown = new THREE.ConeGeometry(2.3, 8, 7).translate(0, 6.5, 0);
-  let seed = 9; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const treeItems = []; for (let i = 0; i < 900; i++) { const side = rnd() < 0.5 ? -1 : 1; treeItems.push({ x: side * (10 + rnd() ** 1.6 * 260), y: -1.3, z: -800 + rnd() * 1600, s: 0.7 + rnd() * 1.1, r: rnd() * 6 }); }
-  const tTrunk = addMover(trunk, flat(0x3a2d22), 900, i => treeItems[i], { cast: false });
-  const tCrown = addMover(crown, flat(0x34402e, { roughness: 1 }), 900, i => treeItems[i], { cast: true });
-  for (let i = 0; i < 900; i++) tCrown.setColorAt(i, new THREE.Color().setHSL(0.24 + rnd() * 0.06, 0.2 + rnd() * 0.15, 0.14 + rnd() * 0.08));
-  // distant hills: big soft cones that drift slowly (they're far away)
-  const hillItems = []; for (let i = 0; i < 40; i++) { const side = rnd() < 0.5 ? -1 : 1; hillItems.push({ x: side * (380 + rnd() * 300), y: -10, z: -800 + i * 40, s: 1 + rnd() * 1.5, r: rnd() * 6, slow: 0.08 }); }
-  addMover(new THREE.ConeGeometry(120, 70, 14).translate(0, 35, 0), flat(0x4d5644, { roughness: 1 }), 40, i => hillItems[i]);
-  // night: distant district lights, little clusters near the horizon
-  const lightItems = []; for (let i = 0; i < 300; i++) { const side = rnd() < 0.5 ? -1 : 1, cz = -800 + ((i / 25) | 0) * 140; lightItems.push({ x: side * (150 + rnd() * 120), y: -1 + rnd() * 2, z: cz + rnd() * 30, s: 1, r: 0, slow: 0.4 }); }
-  const lights = addMover(new THREE.SphereGeometry(0.6, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffc070 }), 300, i => lightItems[i]);
-  lights.visible = false;
-  // tunnel: rings and lamps around the train
-  const tunnel = new THREE.Group(); tunnel.visible = false; g.add(tunnel);
-  const tunnelMat = pbr('brushed_concrete', { size: 3, color: 0x55524d, side: THREE.BackSide });
-  const tube = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.2, 2400, 20, 1, true, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(-Math.PI / 2), tunnelMat); tube.position.y = -1.3; tunnel.add(tube);
-  const lampItems = []; for (let i = 0; i < 60; i++) lampItems.push({ x: -3.6, y: 1.6, z: -800 + i * 26.6, s: 1, r: 0 });
-  const lamps = addMover(new THREE.BoxGeometry(0.15, 0.15, 1.2), flat(0xffd9a0, { emissive: 0xffc070, emissiveIntensity: 4 }), 60, i => lampItems[i]);
-  lamps.visible = false;
-  const tunnelLight = new THREE.PointLight(0xffc070, 0, 9, 2); tunnelLight.position.set(-2.5, 1.6, 0); g.add(tunnelLight);
-
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-  const write = () => { for (const mv of movers) { mv.items.forEach((it, i) => mv.im.setMatrixAt(i, m4.compose(pv.set(it.x, it.y, it.z), q.setFromAxisAngle(up, it.r), sv.setScalar(it.s)))); mv.im.instanceMatrix.needsUpdate = true; } };
-  write();
-  let off = 0, flick = 0;
-  return {
-    group: g, state, tunnel,
-    setPhase(p) {
-      state.phase = p;
-      const night = p === 'night', inTunnel = p === 'tunnel', city = p === 'city';
-      lights.visible = night; tunnel.visible = inTunnel; lamps.visible = inTunnel;
-      ground.visible = !inTunnel && !city;
-      // the city: a causeway over the lake, so only the track furniture keeps passing
-      for (const mv of movers) if (mv.im !== lamps && mv.im !== lights) mv.im.visible = mv.items === movers[0].items || mv.items === movers[1].items || (!inTunnel && !city);
-      tunnelLight.intensity = inTunnel ? 4 : 0;
-      if (state.skyline) state.skyline.visible = city;
-    },
-    update(dt) {
-      state.speed += (state.target - state.speed) * Math.min(1, dt * 0.35);
-      const d = state.speed * dt; off += d;
-      for (const k of ['map', 'normalMap', 'roughnessMap', 'aoMap']) { groundMat[k].offset.y = -off / 6; ballastMat[k].offset.y = -off / 2.5; }
-      for (const mv of movers) for (const it of mv.items) { it.z += d * (it.slow ?? 1); if (it.z > 800) it.z -= mv.span; }
-      write();
-      if (state.phase === 'city' && state.skyline) { state.skyline.position.z += d * 0.22; state.skyline.position.x += d * 0.04; }
-      if (state.phase === 'tunnel') { flick += d; tunnelLight.intensity = 2 + 3 * Math.abs(Math.sin(flick / 26.6 * Math.PI)); }
-    },
-  };
+/** Window openings for a car, shared by the interior shell and the exterior body so they line up. */
+export function openingsFor(z0, z1, panoramic) {
+  const L = z1 - z0, step = panoramic ? 3.2 : 2.5, ww = panoramic ? 2.8 : 1.5, pw = step - ww;
+  const n = Math.floor((L - pw) / step), start = z0 + (L - (n * step - pw)) / 2;
+  return Array.from({ length: n }, (_, k) => [start + k * step, start + k * step + ww]);
 }
 
-/** The train seen from outside, for station shots: a long pearl-white body, gold stripe, a dark window band. */
+/**
+ * The train seen from outside: a pearl body with a lofted streamlined nose, a dark glazed window band that
+ * matches the interior windows, doors, gold trim, bogies with wheels, bellows between cars and roof gear.
+ * Local frame: rail top at y = 0, interior floor at y = 1.05; front at z = 0, rear at z = 63.
+ */
 export function trainExterior() {
   const g = new THREE.Group();
-  const body = flat(0xe8e6e1, { metalness: 0.6, roughness: 0.25 });
-  const band = flat(0x1a1c22, { metalness: 0.3, roughness: 0.15 });
-  const gold = flat(0xc9a35a, { metalness: 1, roughness: 0.3 });
-  const lit = flat(0xffe1b0, { emissive: 0xffc985, emissiveIntensity: 1.4 });
-  const shape = new THREE.Shape(); const w = 1.75, h = 3.6, r = 0.6;
-  shape.moveTo(-w, 0); shape.lineTo(w, 0); shape.lineTo(w, h - r); shape.quadraticCurveTo(w, h, w - r, h); shape.lineTo(-w + r, h); shape.quadraticCurveTo(-w, h, -w, h - r); shape.closePath();
-  const cars = [[0, 20], [21.5, 41.5], [43, 63]];
-  for (const [z0, z1] of cars) {
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: z1 - z0, bevelEnabled: false }); geo.translate(0, 0, z0);
+  const body = new THREE.MeshPhysicalMaterial({ color: 0xf1efe9, metalness: 0.35, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08 });
+  const roofMat = flat(0xb9b6b0, { metalness: 0.6, roughness: 0.4 });
+  const band = new THREE.MeshPhysicalMaterial({ color: 0x14171c, metalness: 0.2, roughness: 0.05, clearcoat: 1 });
+  const winTex = windowView();
+  const win = new THREE.MeshPhysicalMaterial({ map: winTex, emissiveMap: winTex, emissive: 0xffffff, emissiveIntensity: 0.55, color: 0xffffff, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.02, metalness: 0.0 });
+  const gold = flat(0xd0a75a, { metalness: 1, roughness: 0.28 });
+  const dark = flat(0x1b1c1f, { roughness: 0.7, metalness: 0.4 });
+  const steel = flat(0x55575b, { metalness: 0.9, roughness: 0.4 });
+  const FLOOR = 1.05, w = 1.72, h = 3.75; // body half-width, height from rail
+  // body cross-section: slight tumblehome, rounded roof
+  const section = (sx = 1, sy = 1, dy = 0) => {
+    const sh = new THREE.Shape(), W = w * sx, top = (h - 0.55) * sy + 0.55 + dy, base = 0.55 + dy;
+    sh.moveTo(-W * 0.92, base); sh.lineTo(W * 0.92, base);
+    sh.quadraticCurveTo(W, base + 0.3, W, base + 1.0); sh.lineTo(W, top - 0.7);
+    sh.quadraticCurveTo(W * 0.98, top - 0.05, W * 0.55, top); sh.lineTo(-W * 0.55, top);
+    sh.quadraticCurveTo(-W * 0.98, top - 0.05, -W, top - 0.7); sh.lineTo(-W, base + 1.0);
+    sh.quadraticCurveTo(-W, base + 0.3, -W * 0.92, base);
+    return sh;
+  };
+  const cars = [[0, 20, false], [21.5, 41.5, false], [43, 63, true]];
+  for (const [z0, z1, pano] of cars) {
+    const len = z1 - z0;
+    const geo = new THREE.ExtrudeGeometry(section(), { depth: len, bevelEnabled: false, curveSegments: 10 }); geo.translate(0, 0, z0);
     const c = new THREE.Mesh(geo, body); c.castShadow = c.receiveShadow = true; g.add(c);
+    // roof panel and gear
+    g.add(box(w * 1.0, 0.06, len - 0.4, roofMat, { y: h + 0.01, z: (z0 + z1) / 2 }));
+    for (let z = z0 + 3; z < z1 - 2; z += 5) g.add(box(0.9, 0.25, 1.4, roofMat, { y: h + 0.15, z }));
+    // window band, then the actual windows lined up with the interior
+    const [y0, y1] = pano ? [0.55, 2.2] : [1.0, 1.9];
     for (const sx of [-1, 1]) {
-      g.add(box(0.04, 0.95, z1 - z0 - 0.6, band, { x: sx * (w + 0.01), y: 2.1, z: (z0 + z1) / 2 }));
-      for (let z = z0 + 1.6; z < z1 - 1; z += 2.5) g.add(box(0.05, 0.7, 1.3, lit, { x: sx * (w + 0.015), y: 2.1, z, cast: false }));
-      g.add(box(0.05, 0.08, z1 - z0, gold, { x: sx * (w + 0.02), y: 1.35, z: (z0 + z1) / 2 }));
+      const x = sx * (w + 0.004);
+      g.add(box(0.02, (y1 - y0) + 0.3, len - 0.8, band, { x, y: FLOOR + (y0 + y1) / 2, z: (z0 + z1) / 2, cast: false }));
+      for (const [a, b] of openingsFor(z0, z1, pano)) {
+        const wm = new THREE.Mesh(new THREE.PlaneGeometry(b - a - 0.06, y1 - y0 - 0.06), win); // 0..1 UVs so the painted view fits
+        wm.position.set(x + sx * 0.016, FLOOR + (y0 + y1) / 2, (a + b) / 2); wm.rotation.y = sx * Math.PI / 2; g.add(wm);
+      }
+      g.add(box(0.025, 0.07, len, gold, { x: x + sx * 0.002, y: FLOOR + y0 - 0.28, z: (z0 + z1) / 2, cast: false }));
+      g.add(box(0.02, 0.03, len, gold, { x: x + sx * 0.002, y: FLOOR + y1 + 0.3, z: (z0 + z1) / 2, cast: false }));
+      // doors at each car end, with panel seams and a gold handle
+      for (const dz of [z0 + 0.9, z1 - 0.9]) {
+        g.add(box(0.02, 2.1, 0.95, dark, { x: x + sx * 0.002, y: FLOOR + 1.05, z: dz, cast: false }));
+        g.add(box(0.03, 1.9, 0.86, body, { x: x + sx * 0.008, y: FLOOR + 1.05, z: dz, cast: false }));
+        g.add(box(0.03, 0.5, 0.42, win, { x: x + sx * 0.012, y: FLOOR + 1.55, z: dz, cast: false }));
+        g.add(box(0.05, 0.04, 0.2, gold, { x: x + sx * 0.02, y: FLOOR + 1.0, z: dz + 0.25, cast: false }));
+      }
+      // skirt
+      g.add(box(0.04, 0.4, len - 5.5, dark, { x: sx * (w * 0.9), y: 0.55, z: (z0 + z1) / 2 }));
     }
-    for (const z of [z0 + 3, z1 - 3]) g.add(box(2.6, 0.7, 2.4, flat(0x1d1d1f), { y: 0.0, z }));
+    // bogies: frame plus four wheels each
+    for (const bz of [z0 + 3, z1 - 3]) {
+      g.add(box(2.3, 0.35, 2.8, dark, { y: 0.45, z: bz }));
+      for (const [wx, wz] of [[-0.72, -0.95], [0.72, -0.95], [-0.72, 0.95], [0.72, 0.95]]) {
+        const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 20).rotateZ(Math.PI / 2), steel); wh.position.set(wx, 0.42, bz + wz); g.add(wh);
+      }
+    }
+    // name in gold along the middle car
+    if (z0 === 21.5) for (const sx of [-1, 1]) {
+      const t = lettering('PANEM  ·  TRIBUTE  EXPRESS');
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(8, 0.34), new THREE.MeshStandardMaterial({ map: t, transparent: true, metalness: 1, roughness: 0.3, color: 0xe0b866 }));
+      p.position.set(sx * (w + 0.03), FLOOR + 2.55, 31.5); p.rotation.y = sx * Math.PI / 2; g.add(p);
+    }
   }
-  // streamlined nose (front at z=0, pointing -z)
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(-Math.PI / 2), body);
-  nose.scale.set(1.75, 3.2, 7.5); nose.position.set(0, 0.25, 0); nose.castShadow = true;
-  const cut = new THREE.Group(); cut.add(nose); g.add(cut);
-  const windscreen = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12, Math.PI * 0.75, Math.PI * 0.5, Math.PI * 0.25, Math.PI * 0.18).rotateX(-Math.PI / 2), band);
-  windscreen.scale.set(1.77, 3.22, 7.52); windscreen.position.set(0, 0.25, 0); g.add(windscreen);
-  const seal = new THREE.Mesh(new THREE.CircleGeometry(0.45, 32), gold); seal.position.set(0, 1.6, -6.9); seal.rotation.y = Math.PI; g.add(seal);
+  // bellows between cars
+  for (const [a, b] of [[20, 21.5], [41.5, 43]]) g.add(box(2.6, 2.9, b - a, dark, { y: FLOOR + 1.35, z: (a + b) / 2 }));
+  // lofted nose: the car section shrinks and drops toward a point 9 m ahead
+  const steps = 18, ring = section().getPoints(14), verts = [], idx = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps, k = Math.sqrt(1 - t * t * 0.985), z = -t * 9, drop = t * t * 1.6;
+    for (const p of ring) verts.push(p.x * k, 0.55 + (p.y - 0.55) * (0.25 + 0.75 * k) - drop * ((p.y - 0.55) / (h - 0.55)) * 0.2 + t * 0.15, z);
+  }
+  const R = ring.length;
+  for (let i = 0; i < steps; i++) for (let j = 0; j < R; j++) { const a = i * R + j, b = i * R + (j + 1) % R, c2 = a + R, d2 = b + R; idx.push(a, c2, b, b, c2, d2); }
+  const ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3)); ng.setIndex(idx); ng.computeVertexNormals();
+  const nose = new THREE.Mesh(ng, body); nose.castShadow = true; g.add(nose);
+  // wraparound windscreen: a dark strip following the nose top
+  const ws = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.55, 2.6, 24, 1, true, -Math.PI * 0.42, Math.PI * 0.84).rotateX(Math.PI / 2 - 0.42), band);
+  ws.position.set(0, 3.05, -2.4); ws.scale.set(1, 0.55, 1); g.add(ws);
+  const lamp = flat(0xffffff, { emissive: 0xfff2d6, emissiveIntensity: 3 });
+  for (const sx of [-1, 1]) g.add(box(0.3, 0.1, 0.12, lamp, { x: sx * 0.55, y: 1.1, z: -7.6, cast: false }));
+  const seal = new THREE.Mesh(new THREE.CircleGeometry(0.42, 32), gold); seal.position.set(0, 1.7, -7.15); seal.rotation.set(-0.5, Math.PI, 0); g.add(seal);
+  for (const sx of [-1, 1]) g.add(box(0.03, 0.07, 9, gold, { x: sx * 1.5, y: FLOOR + 0.72, z: -4.2 })).rotation;
   return g;
+}
+
+/** What you see through a carriage window from outside: a warm lamplit room, drapes at the sides, panelling below. */
+function windowView() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 160; const g = c.getContext('2d');
+  const bg = g.createLinearGradient(0, 0, 0, 160); bg.addColorStop(0, '#2a1c14'); bg.addColorStop(0.55, '#4a2e1c'); bg.addColorStop(1, '#1c120c'); g.fillStyle = bg; g.fillRect(0, 0, 256, 160);
+  const lamp = g.createRadialGradient(150, 30, 4, 150, 30, 120); lamp.addColorStop(0, 'rgba(255,214,150,0.85)'); lamp.addColorStop(1, 'rgba(255,190,120,0)'); g.fillStyle = lamp; g.fillRect(0, 0, 256, 160);
+  g.fillStyle = '#5a1420'; g.fillRect(0, 0, 34, 160); g.fillRect(222, 0, 34, 160); // drapes
+  g.fillStyle = '#3c0e16'; for (let x = 4; x < 34; x += 8) { g.fillRect(x, 0, 3, 160); g.fillRect(222 + x, 0, 3, 160); }
+  g.fillStyle = '#c49a5a'; g.fillRect(0, 62, 34, 6); g.fillRect(222, 62, 34, 6); // tie-backs
+  g.fillStyle = '#5a3a26'; g.fillRect(34, 128, 188, 32); // panelling beyond
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+function lettering(text) {
+  const c = document.createElement('canvas'); c.width = 2048; c.height = 88; const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.font = '600 64px "Cormorant Garamond", Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, 1024, 46);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }

@@ -122,3 +122,27 @@ export function signTexture(lines, { w = 1024, h = 256, bg = '#2a2219', fg = '#e
 }
 
 export { THREE };
+
+const _b = new THREE.Box3(), _inv = new THREE.Matrix4();
+/**
+ * Rest an object on a surface: its lowest point goes to `y` (in its parent's space), and if `bounds`
+ * {x0,x1,z0,z1} is given it's nudged so its footprint stays inside them. Call after adding to a parent.
+ */
+export function seat(o, y, bounds) {
+  const parent = o.parent; parent?.updateMatrixWorld(true); o.updateMatrixWorld(true);
+  _b.setFromObject(o);
+  if (parent) _b.applyMatrix4(_inv.copy(parent.matrixWorld).invert());
+  o.position.y += y - _b.min.y;
+  if (bounds) {
+    const m = 0.02;
+    if (_b.min.x < bounds.x0 + m) o.position.x += bounds.x0 + m - _b.min.x; else if (_b.max.x > bounds.x1 - m) o.position.x -= _b.max.x - (bounds.x1 - m);
+    if (_b.min.z < bounds.z0 + m) o.position.z += bounds.z0 + m - _b.min.z; else if (_b.max.z > bounds.z1 - m) o.position.z -= _b.max.z - (bounds.z1 - m);
+  }
+  return o;
+}
+/** Hang an object so its highest point touches `y` (ceilings). */
+export function hang(o, y) {
+  const parent = o.parent; parent?.updateMatrixWorld(true); o.updateMatrixWorld(true);
+  _b.setFromObject(o); if (parent) _b.applyMatrix4(_inv.copy(parent.matrixWorld).invert());
+  o.position.y += y - _b.max.y; return o;
+}
