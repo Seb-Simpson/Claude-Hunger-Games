@@ -3,6 +3,8 @@ import { Actor } from './engine/actor.js';
 import { SEAM, MERCHANT, SKIN, HAIR } from './engine/people.js';
 
 /** Shared runtime: actors, interactables, follow behaviour, the broadcast feed on the big screens. */
+const inRect = (r, p) => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1;
+
 export class Game {
   constructor(ctx) {
     Object.assign(this, ctx);
@@ -57,8 +59,45 @@ export class Game {
     this.tv.cam.lookAt(p.x, p.y + 1.5, p.z); this.tv.cam.fov = 30; this.tv.cam.updateProjectionMatrix();
   }
 
+  /**
+   * Keep a prop in someone's hand (a glass, a slip of paper): it follows the hand and stays upright.
+   * Returns release(to): stop following, optionally gliding the prop to rest at a point.
+   */
+  holdProp(actor, obj, { side = 'r', offset = [0, -0.02, 0] } = {}) {
+    const v = new THREE.Vector3(), off = new THREE.Vector3(...offset);
+    const f = () => { actor.handPosition(side, v); obj.position.copy(v).add(off); obj.rotation.set(0, actor.yaw, 0); };
+    this.tickers.add(f); f();
+    return (to) => {
+      this.tickers.delete(f);
+      if (!to) return;
+      const from = obj.position.clone(), end = to.isVector3 ? to : new THREE.Vector3(...to); let t = 0;
+      const g = dt => { t += dt / 0.6; const k = Math.min(1, t); obj.position.lerpVectors(from, end, k * k * (3 - 2 * k)); if (k >= 1) this.tickers.delete(g); };
+      this.tickers.add(g);
+    };
+  }
+
+  /** A hinged leaf that swings open when anyone in `who` comes within reach, and stays open while they pass. */
+  autoDoor(leaf, at, open = 1.5, who = [], reach = 2.3) {
+    const closed = leaf.rotation.y; let target = closed, sounded = false;
+    const f = dt => {
+      const near = who.some(a => a && Math.hypot(a.position.x - at.x, a.position.z - at.z) < reach);
+      target = near ? open : target;
+      if (near && !sounded) { sounded = true; this.audio?.step?.('wood', 0.6); }
+      leaf.rotation.y += (target - leaf.rotation.y) * Math.min(1, dt * 3.5);
+    };
+    this.tickers.add(f); return () => this.tickers.delete(f);
+  }
+
+  /** Register lights that belong to an area; they're only switched on while the camera is inside it. */
+
+  zoneLights(lights, centre, radius) { (this.lightZones ||= []).push({ lights, centre, radius }); for (const l of lights) l.visible = false; }
+
   update(dt) {
     this.frame++;
+    if (this.lightZones && this.frame % 10 === 0) {
+      const c = this.camera.position;
+      for (const z of this.lightZones) { const on = Math.hypot(c.x - z.centre.x, c.z - z.centre.z) < z.radius; for (const l of z.lights) l.visible = on; }
+    }
     for (const t of this.tickers) t(dt);
     const pp = this.player.position;
     for (const a of this.actors) {
@@ -67,7 +106,22 @@ export class Game {
         const off = f.offset.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
         const want = t.position.clone().add(off);
         const d = Math.hypot(want.x - a.position.x, want.z - a.position.z);
-        if (d > 0.9) { if (!a.path || a.path.length === 0 || Math.hypot(a.path.at(-1).x - want.x, a.path.at(-1).z - want.z) > 0.5) a.walkTo([want.x, want.z], { speed: d > 3 ? f.speed * 1.6 : f.speed }); }
+        // rooms have one way out: someone inside heading outside walks to the door first
+        const room = (this.rooms || []).find(r => inRect(r, a.position) && !inRect(r, want));
+        const route = room ? [[room.door.x, room.door.z], [room.out.x, room.out.z], [want.x, want.z]] : [[want.x, want.z]];
+        // never step into a wall, rope or post to keep formation: hold position until the spot is clear again
+        const wantFree = !this.world.blocked(want.x, want.z, 0.22, t.position.y);
+        if (d > 0.9 && wantFree) { if (!a.path || a.path.length === 0 || Math.hypot(a.path.at(-1).x - want.x, a.path.at(-1).z - want.z) > 0.5) a.walkTo(route, { speed: d > 3 ? f.speed * 1.6 : f.speed }); }
+        // stuck (pinned against something) or left far behind: catch up while nobody is looking
+        if (d < (f.best ?? 1e9) - 0.3) { f.best = d; f.stuck = 0; } else f.stuck = (f.stuck || 0) + dt;
+        if (d < 1.5) f.best = d;
+        if ((f.stuck > 2.5 && d > 2) || d > 30) {
+          const seen = p => { this._v ??= new THREE.Vector3(); this._v.set(p.x, p.y + 1, p.z).project(this.camera); return Math.abs(this._v.x) < 1.1 && Math.abs(this._v.y) < 1.1 && this._v.z < 1; };
+          if (!seen(a.position) || !seen(want) || d > 30) {
+            const back = t.position.clone().add(off.clone().multiplyScalar(1.6));
+            a.halt(); a.position.set(back.x, this.world.heightAt(back.x, back.z, t.position.y + 0.5), back.z); f.best = 1e9; f.stuck = 0;
+          }
+        }
         else if (a.path?.length && d < 0.4) a.stop();
         if (!a.path?.length) a.targetYaw = yaw;
       }
@@ -94,13 +148,16 @@ export class Game {
   renderFeed(renderer, screens) {
     if (!screens?.length || !this.tv.on) return;
     if (!this.tv.rt) {
-      this.tv.rt = new THREE.WebGLRenderTarget(512, 288, { type: THREE.HalfFloatType });
+      const hi = renderer.quality === 'high';
+      this.tv.rt = new THREE.WebGLRenderTarget(hi ? 512 : 384, hi ? 288 : 216, { type: THREE.HalfFloatType });
       for (const s of screens) { s.userData.standby = s.material; s.material = new THREE.MeshBasicMaterial({ map: this.tv.rt.texture }); }
     }
-    if (this.frame % 3) return;
+    if (this.frame % (renderer.quality === 'high' ? 6 : 12)) return;
     for (const s of screens) s.visible = false;
-    const r = renderer.renderer, prev = r.getRenderTarget();
+    const r = renderer.renderer, prev = r.getRenderTarget(), auto = r.shadowMap.autoUpdate;
+    r.shadowMap.autoUpdate = false; // reuse this frame's shadows rather than rendering them again for the screen
     r.setRenderTarget(this.tv.rt); r.render(this.scene, this.tv.cam); r.setRenderTarget(prev);
+    r.shadowMap.autoUpdate = auto;
     for (const s of screens) s.visible = true;
   }
 }

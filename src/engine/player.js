@@ -36,7 +36,7 @@ export class Player {
     this.leash = opts.leash ?? null;
     this.speedScale = opts.speed ?? 1;
     this.lookLimit = opts.lookLimit ?? null;
-    if (m !== 'free' && m !== 'guided') { this.vel.set(0, 0, 0); this.actor.play('idle'); }
+    if (m !== 'free' && m !== 'guided') { this.vel.set(0, 0, 0); if (!this.actor.path?.length) this.actor.play(this.actor.rest || 'idle'); }
   }
 
   /** Point the camera behind the player facing a direction. */
@@ -76,6 +76,7 @@ export class Player {
       }
       if (this.leash) this.leash(p);
       if (moving) a.targetYaw = Math.atan2(this.vel.x, this.vel.z);
+      a.externalMotion = moving;
       const fast = this.vel.length() > this.walkSpeed * 1.25;
       a.play(moving ? (fast ? 'jog' : 'walk') : 'idle', 0.25, { speed: moving ? (fast ? this.vel.length() / 2.6 : Math.max(0.6, this.vel.length() / 1.3)) : 1 });
       if (moving) {

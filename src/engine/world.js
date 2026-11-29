@@ -73,6 +73,95 @@ export class World {
     }
   }
 
+  /** True if a circle of radius r at (x,z) overlaps any solid that stands at this foot height. */
+  /** Solids bucketed on a 4 m grid (rebuilt when the set changes), so path queries stay cheap. */
+  near(x, z) {
+    if (this._idxN !== this.solids.length) {
+      this._idxN = this.solids.length; this._idx = new Map();
+      for (const s of this.solids) {
+        const R = Math.hypot(s.hw, s.hd) + 0.6;
+        for (let i = Math.floor((s.x - R) / 4); i <= Math.floor((s.x + R) / 4); i++)
+          for (let j = Math.floor((s.z - R) / 4); j <= Math.floor((s.z + R) / 4); j++) {
+            const k = i * 100003 + j; if (!this._idx.has(k)) this._idx.set(k, []); this._idx.get(k).push(s);
+          }
+      }
+    }
+    return this._idx.get(Math.floor(x / 4) * 100003 + Math.floor(z / 4)) || [];
+  }
+
+  blocked(x, z, r = 0.25, footY = 0, ignore) {
+    for (const s of this.near(x, z)) {
+      if (s === ignore || s.disabled || s.walkThrough) continue;
+      if (footY + 0.4 < s.y0 || footY + 0.35 >= s.y1) continue;
+      const [lx, lz] = this.local(s, x, z);
+      if (Math.abs(lx) < s.hw + r && Math.abs(lz) < s.hd + r) return s;
+    }
+    return null;
+  }
+
+  /** Can a body of radius r walk straight from a to b? Samples the segment every 15 cm. */
+  clear(ax, az, bx, bz, r = 0.25, footY = 0) {
+    const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 0.15));
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
+      const s = this.blocked(x, z, r, footY === null ? this.heightAt(x, z) : footY); if (s) { this.lastBlock = s; return false; }
+    }
+    return true;
+  }
+
+  /**
+   * A* over a 0.3 m grid around the two points, avoiding solids (walls, ropes, furniture) at the walker's height,
+   * then string-pulled so people walk in natural straight runs. Returns [[x,z],...] ending at b, or null.
+   */
+  findPath(ax, az, bx, bz, r = 0.25) {
+    const C = 0.3, pad = 14;
+    const x0 = Math.min(ax, bx) - pad, z0 = Math.min(az, bz) - pad;
+    const W = Math.ceil((Math.abs(bx - ax) + pad * 2) / C) + 1, H = Math.ceil((Math.abs(bz - az) + pad * 2) / C) + 1;
+    if (W * H > 260000) return null;
+    const cell = (x, z) => [Math.round((x - x0) / C), Math.round((z - z0) / C)];
+    const pos = (i, j) => [x0 + i * C, z0 + j * C];
+    const blockedCache = new Int8Array(W * H); // 0 unknown, 1 free, 2 blocked
+    const isBlocked = (i, j) => {
+      const k = j * W + i; if (blockedCache[k]) return blockedCache[k] === 2;
+      const [x, z] = pos(i, j); const b = !!this.blocked(x, z, r, this.heightAt(x, z));
+      blockedCache[k] = b ? 2 : 1; return b;
+    };
+    let [si, sj] = cell(ax, az); const [gi, gj] = cell(bx, bz);
+    // if we start pinned against something, begin from the nearest free cell
+    if (isBlocked(si, sj)) { let best = null; for (let d = 1; d < 4 && !best; d++) for (let di = -d; di <= d; di++) for (let dj = -d; dj <= d; dj++) if (!best && si + di >= 0 && sj + dj >= 0 && si + di < W && sj + dj < H && !isBlocked(si + di, sj + dj)) best = [si + di, sj + dj]; if (best) [si, sj] = best; }
+    const g = new Float32Array(W * H).fill(Infinity), from = new Int32Array(W * H).fill(-1), closed = new Uint8Array(W * H);
+    const h = (i, j) => Math.hypot(i - gi, j - gj);
+    const open = [[h(si, sj), si, sj]]; g[sj * W + si] = 0;
+    const push = n => { open.push(n); let k = open.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (open[p][0] <= open[k][0]) break; [open[p], open[k]] = [open[k], open[p]]; k = p; } };
+    const pop = () => { const top = open[0], last = open.pop(); if (open.length) { open[0] = last; let k = 0; for (;;) { const l = k * 2 + 1, rr = l + 1; let m = k; if (l < open.length && open[l][0] < open[m][0]) m = l; if (rr < open.length && open[rr][0] < open[m][0]) m = rr; if (m === k) break; [open[m], open[k]] = [open[k], open[m]]; k = m; } } return top; };
+    let found = false, steps = 0;
+    while (open.length && steps++ < 60000) {
+      const [, i, j] = pop(); const k = j * W + i;
+      if (closed[k]) continue; closed[k] = 1;
+      if (i === gi && j === gj) { found = true; break; }
+      for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+        if (!di && !dj) continue;
+        const ni = i + di, nj = j + dj; if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
+        const nk = nj * W + ni; if (closed[nk] || (isBlocked(ni, nj) && !(ni === gi && nj === gj))) continue;
+        if (di && dj && (isBlocked(i + di, j) || isBlocked(i, j + dj))) continue; // no corner cutting
+        const ng = g[k] + (di && dj ? 1.4142 : 1);
+        if (ng < g[nk]) { g[nk] = ng; from[nk] = k; push([ng + h(ni, nj), ni, nj]); }
+      }
+    }
+    if (!found) return null;
+    const cells = []; for (let k = gj * W + gi; k !== -1; k = from[k]) cells.push(pos(k % W, (k / W) | 0));
+    cells.reverse(); cells[cells.length - 1] = [bx, bz];
+    // string pulling: keep only the corners we can't see past
+    const out = []; let anchor = [ax, az], k = 0;
+    while (k < cells.length - 1) {
+      let far = k + 1;
+      for (let m = cells.length - 1; m > k + 1; m--) if (this.clear(anchor[0], anchor[1], cells[m][0], cells[m][1], r * 0.9, null)) { far = m; break; }
+      out.push(cells[far]); anchor = cells[far]; k = far;
+    }
+    if (!out.length) out.push([bx, bz]);
+    return out;
+  }
+
   /** Debug: visualise solids. */
   debugMeshes() {
     const g = new THREE.Group();

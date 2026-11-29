@@ -94,6 +94,7 @@ class ScenePass extends Pass {
  *  - depth of field for close-up cutscene shots
  */
 const AtmosphereShader = {
+  defines: { RAY_STEPS: 32 },
   uniforms: {
     tDiffuse: { value: null }, tDepth: { value: null },
     projInv: { value: new THREE.Matrix4() }, camWorld: { value: new THREE.Matrix4() }, camPos: { value: new THREE.Vector3() },
@@ -133,11 +134,11 @@ const AtmosphereShader = {
       vec3 haze = hazeColor + sunColor * sunAmt * scatter;
       col = mix(col, haze, sky ? f * 0.35 : f);
       // god rays: march toward the sun on screen, accumulating sky that isn't blocked
-      if (rays > 0.0 && sunVis > 0.0) {
-        vec2 stp = (sunScreen - vUv) / 48.0; vec2 p = vUv; float illum = 0.0, w = 1.0;
-        for (int i = 0; i < 48; i++) { p += stp; if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) break; float s = texture2D(tDepth, p).x > 0.9999995 ? 1.0 : 0.0; illum += s * w; w *= rayDecay; }
+      if (RAY_STEPS > 0 && rays > 0.0 && sunVis > 0.0) {
+        vec2 stp = (sunScreen - vUv) / float(RAY_STEPS); vec2 p = vUv; float illum = 0.0, w = 1.0;
+        for (int i = 0; i < RAY_STEPS; i++) { p += stp; if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) break; float s = texture2D(tDepth, p).x > 0.9999995 ? 1.0 : 0.0; illum += s * w; w *= rayDecay; }
         float fall = 1.0 - smoothstep(0.0, 0.9, length((vUv - sunScreen) * vec2(texel.y / texel.x, 1.0)));
-        col += sunColor * illum / 48.0 * rays * sunVis * fall * 3.0;
+        col += sunColor * illum / float(RAY_STEPS) * rays * sunVis * fall * 3.0;
       }
       gl_FragColor = vec4(col, 1.0);
     }`,
@@ -150,7 +151,8 @@ export class Renderer {
   constructor(canvas) {
     this.quality = (new URLSearchParams(location.search).get('q')) || Renderer.guessQuality();
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-    r.setPixelRatio(Math.min(devicePixelRatio, this.quality === 'high' ? 1.5 : 1));
+    r.setPixelRatio(Math.min(devicePixelRatio, this.quality === 'ultra' ? 1.5 : this.quality === 'high' ? 1.25 : this.quality === 'medium' ? 1 : 0.85));
+    if (this.quality === 'ultra') this.quality = 'high';
     r.setSize(innerWidth, innerHeight);
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.AgXToneMapping;
@@ -165,7 +167,7 @@ export class Renderer {
     // Sun: a single shadow-casting light whose shadow box follows the camera's focus.
     const sun = this.sun = new THREE.DirectionalLight(0xffe2bd, 2.4);
     sun.castShadow = true;
-    sun.shadow.mapSize.setScalar(this.quality === 'high' ? 4096 : 2048);
+    sun.shadow.mapSize.setScalar(this.quality === 'high' ? 4096 : this.quality === 'medium' ? 2048 : 1024);
     const sc = sun.shadow.camera; sc.left = -30; sc.right = 30; sc.top = 30; sc.bottom = -30; sc.near = 1; sc.far = 260;
     sun.shadow.bias = -0.00025; sun.shadow.normalBias = 0.035; sun.shadow.radius = 3;
     this.sunDir = new THREE.Vector3(-0.55, 0.42, 0.72).normalize();
@@ -178,8 +180,9 @@ export class Renderer {
     this.scenePass = new ScenePass(this.scene, this.camera);
     this.composer.addPass(this.scenePass);
     if (this.quality === 'high') {
-      const ao = this.ao = new GTAOPass(this.scene, this.camera, innerWidth, innerHeight);
-      ao.blendIntensity = 0.9;
+      // reuse the scene pass's depth: normals are rebuilt from depth, so AO costs no extra scene render
+      const ao = this.ao = new GTAOPass(this.scene, this.camera, innerWidth, innerHeight, { depthTexture: this.scenePass.rt.depthTexture });
+      ao.blendIntensity = 0.75;
       ao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.4, thickness: 1.2, scale: 1.0 });
       this.composer.addPass(ao);
       // soft particles (smoke, dust, glass) must not be treated as solid surfaces by the occlusion pass
@@ -196,6 +199,8 @@ export class Renderer {
     this.grade = new ShaderPass(GradeShader);
     this.composer.addPass(this.grade);
     if (this.quality === 'high') this.composer.addPass(new SMAAPass());
+    // medium/low: fewer god-ray samples; low: no rays at all
+    this.atmos.material.defines.RAY_STEPS = this.quality === 'high' ? 32 : this.quality === 'medium' ? 14 : 0; this.atmos.material.needsUpdate = true;
 
     addEventListener('resize', () => this.resize());
   }
@@ -207,7 +212,10 @@ export class Renderer {
     try {
       const gl = document.createElement('canvas').getContext('webgl2'), ext = gl?.getExtension('WEBGL_debug_renderer_info');
       const name = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '';
-      if (/Intel|Mali|Adreno|PowerVR|SwiftShader|llvmpipe/i.test(name)) return 'low';
+      if (/SwiftShader|llvmpipe|Mali|Adreno|PowerVR/i.test(name)) return 'low';
+      // integrated graphics: Intel, AMD "Radeon(TM) Graphics" / Vega APUs (no RX/Pro model number), Apple GPUs are fine
+      if (/Intel/i.test(name)) return 'medium';
+      if (/Radeon/i.test(name) && !/RX\s?\d|Pro\s|W\d{4}|Vega\s?(56|64)|VII/i.test(name)) return 'medium';
     } catch { /* fall through */ }
     return 'high';
   }
@@ -228,10 +236,18 @@ export class Renderer {
     this.renderer.setSize(innerWidth, innerHeight); this.composer.setSize(innerWidth, innerHeight);
   }
 
+  /** Load and prefilter a sky once; later setSky calls with the same image are instant. */
+  preloadSky(url) {
+    this.skyCache ??= new Map();
+    if (!this.skyCache.has(url)) this.skyCache.set(url, new HDRLoader().loadAsync(url).then(hdr => {
+      hdr.mapping = THREE.EquirectangularReflectionMapping;
+      return { hdr, env: this.pmrem.fromEquirectangular(hdr).texture };
+    }));
+    return this.skyCache.get(url);
+  }
+
   async setSky(url, { intensity = 1, background = true, rotation = 0, blur = 0 } = {}) {
-    const hdr = await new HDRLoader().loadAsync(url);
-    hdr.mapping = THREE.EquirectangularReflectionMapping;
-    const env = this.pmrem.fromEquirectangular(hdr).texture;
+    const { hdr, env } = await this.preloadSky(url);
     this.scene.environment = env;
     this.scene.environmentIntensity = intensity;
     this.scene.environmentRotation.y = rotation;

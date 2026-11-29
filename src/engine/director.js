@@ -24,7 +24,7 @@ export class Director {
     this.skipping = false;
     // cinematic rig: a key light 45 degrees off the camera and a rim light behind the subject.
     // Always in the scene (intensity 0 when unused) so switching it on never recompiles shaders.
-    const mk = (c) => { const l = new THREE.SpotLight(c, 0, 7, 0.55, 0.85, 1.6); renderer.scene.add(l, l.target); return l; };
+    const mk = (c) => { const l = new THREE.SpotLight(c, 0, 7, 0.55, 0.85, 1.6); l.visible = false; renderer.scene.add(l, l.target); return l; };
     this.key = mk(0xffe6cc); this.rim = mk(0xcfe0ff);
     this.rigLevel = 0; this.rigTarget = 0;
     this.rigStyle = { key: 5, rim: 9, keyColor: 0xffe6cc, rimColor: 0xcfe0ff };
@@ -46,7 +46,7 @@ export class Director {
 
   async end({ fov = 55 } = {}) {
     this.ui.letterbox(false);
-    this.rigTarget = 0; this.renderer.setDOF(0, 0);
+    this.rigTarget = 0; this.rigLevel = 0; this.key.visible = this.rim.visible = false; this.renderer.setDOF(0, 0);
     this.setBroadcast(false);
     this.handheld = 0;
     this.camera.fov = fov; this.camera.updateProjectionMatrix();
@@ -56,6 +56,7 @@ export class Director {
   setBroadcast(on, info) {
     this.broadcastTarget = on ? 1 : 0;
     this.ui.broadcast(on, info);
+    document.body.classList.toggle('on-air', !!on); // subtitles lift above the lower-third caption
   }
 
   /** Run a per-frame task until it returns true. */
@@ -143,8 +144,9 @@ export class Director {
       this.key.target.position.copy(subj); this.rim.target.position.copy(subj);
     }
     this.key.intensity = this.rigStyle.key * this.rigLevel; this.rim.intensity = this.rigStyle.rim * this.rigLevel;
+    this.key.visible = this.rim.visible = this.rigLevel > 0.02 && this.renderer.quality !== 'low';
     const dof = this.shotDof ?? (c.fov <= 36 && dist < 8);
-    this.renderer.setDOF(dist, dof ? 0.75 : 0, Math.max(0.7, dist * 0.45));
+    this.renderer.setDOF(dist, dof && this.renderer.quality !== 'low' ? 0.75 : 0, Math.max(0.7, dist * 0.45));
     if (Math.abs(c.fov - this.base.fov) > 0.01) { c.fov = this.base.fov; c.updateProjectionMatrix(); }
     this.renderer.focus.copy(this.base.look);
   }

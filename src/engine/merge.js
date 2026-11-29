@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
  * Cuts thousands of draw calls down to a few dozen. Objects flagged userData.keep stay separate.
  */
 export function mergeStatic(root) {
+  if (globalThis.__noMerge) return new THREE.Group(); // QA runs keep objects separate so checks can name them
   root.updateMatrixWorld(true);
   const groups = new Map();
   const remove = [];
@@ -16,7 +17,14 @@ export function mergeStatic(root) {
     if (!groups.has(key)) groups.set(key, { mat: o.material, cast: o.castShadow, geos: [] });
     let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
     g.applyMatrix4(o.matrixWorld);
-    for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name);
+    const keep = ['position', 'normal', 'uv'];
+    if (o.material.vertexColors) { keep.push('color'); if (!g.attributes.color) g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3)); }
+    for (const name of Object.keys(g.attributes)) if (!keep.includes(name)) g.deleteAttribute(name);
+    if (g.attributes.color && g.attributes.color.itemSize === 4) { // glTF RGBA → RGB so every piece matches
+      const c = g.attributes.color, a = new Float32Array(c.count * 3);
+      for (let i = 0; i < c.count; i++) { a[i * 3] = c.getX(i); a[i * 3 + 1] = c.getY(i); a[i * 3 + 2] = c.getZ(i); }
+      g.setAttribute('color', new THREE.Float32BufferAttribute(a, 3));
+    }
     if (!g.attributes.normal) g.computeVertexNormals();
     if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
     g.morphAttributes = {};

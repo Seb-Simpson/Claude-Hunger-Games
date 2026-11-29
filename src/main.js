@@ -7,15 +7,18 @@ import { Director } from './engine/director.js';
 import { Player } from './engine/player.js';
 import { loadClips } from './engine/people.js';
 import { UI, esc } from './ui/ui.js';
+import { LoadingScreen } from './ui/loading.js';
 import { Game } from './game.js';
 import { buildDistrict12 } from './world/district12.js';
 import { chapterOne } from './story/chapter1.js';
-import { chapterTwo } from './story/chapter2.js';
+import { chapterTwo, prepareChapterTwo } from './story/chapter2.js';
 
 const ASSET = import.meta.env.BASE_URL + 'assets/';
 const canvas = document.getElementById('view');
 const ui = new UI(document.getElementById('ui'));
 const params = new URLSearchParams(location.search);
+if (params.has('qa')) globalThis.__noMerge = true;
+if (params.has('fast')) window.__fast = true;
 
 const title = ui.screen(`
   <div class="kicker"><span class="tag">Chapter I</span><span>District 12 · Reaping Day</span></div>
@@ -35,14 +38,21 @@ const director = new Director({ camera: renderer.camera, renderer, ui, input, au
 const game = new Game({ scene: renderer.scene, camera: renderer.camera, renderer, ui, input, audio, world, director });
 window.game = game; window.__B = THREE.Box3; window.__RC = THREE.Raycaster;
 
-let ready = false, started = false, d12;
+let ready = false, started = false, d12, loading = null, worldP = 0;
+const STAGES = [[0.2, 'Raising the Justice Building'], [0.3, 'Building the reaping stage'], [0.4, 'Opening the shops on the square'], [0.5, 'Building the Seam'],
+  [0.6, 'Roping off the pens'], [0.7, 'Setting up the Capitol cameras'], [0.8, 'Hanging the bunting'], [1.01, 'Clearing the station platform']];
+const worldProgress = p => { worldP = p; bar.style.width = `${20 + p * 70}%`; loading?.set(0.08 + p * 0.5, STAGES.find(s => p < s[0])[1]); };
 (async () => {
   await renderer.setSky(ASSET + 'hdri/bell_park_dawn_2k.hdr', { intensity: 0.75, rotation: 0.6 });
   bar.style.width = '10%';
   await loadClips();
   bar.style.width = '20%';
-  d12 = await buildDistrict12(renderer.scene, world, p => (bar.style.width = `${20 + p * 70}%`));
+  d12 = await buildDistrict12(renderer.scene, world, worldProgress);
   game.d12 = d12;
+  { // the home has one door: followers inside route through it
+    const dA = d12.home.doorAt, hx = dA.x - 3.6, hz = dA.z - 0.8;
+    game.rooms = [{ x0: hx - 3.6, x1: hx + 3.6, z0: hz - 3, z1: hz + 3, door: { x: dA.x - 0.5, z: dA.z }, out: { x: dA.x + 2.0, z: dA.z } }];
+  }
   // player: a sixteen-year-old girl from the Seam
   const player = new Player(null, renderer.camera, input, world);
   game.player = player;
@@ -60,14 +70,17 @@ title.querySelector('#name').addEventListener('keydown', e => { if (e.key === 'E
 
 async function start() {
   if (started) return;
+  if (!loading && !params.has('noload')) { loading = new LoadingScreen(ASSET); loading.show(); loading.set(0.08 + worldP * 0.5, ready ? 'Gathering District 12' : 'Loading District 12'); }
   if (!ready) { title.querySelector('#begin').textContent = 'Loading…'; const wait = () => (ready ? start() : setTimeout(wait, 200)); return wait(); }
   started = true;
   game.state.name = (title.querySelector('#name').value || 'Lia Hollis').trim().replace(/\s+/g, ' ').slice(0, 28);
   audio.unlock();
   game.loading = true;
   title.querySelector('#begin').textContent = 'Preparing the square…';
-  game.onLoaded = () => { title.style.opacity = 0; setTimeout(() => title.remove(), 900); };
+  game.loadProgress = (p, stage) => loading?.set(0.58 + p * 0.42, stage);
+  game.onLoaded = () => { title.style.opacity = 0; setTimeout(() => title.remove(), 900); loading?.hide(); loading = null; };
   input.allowLock = !matchMedia('(pointer: coarse)').matches;
+  game.onPrep = () => { game.prep ??= prepareChapterTwo(game); };
   const run = async () => {
     const ch = params.get('chapter') || '1', scene = params.get('scene');
     const cast = ch === '1' ? await chapterOne(game, { skipTo: scene }) : {};
@@ -98,17 +111,24 @@ function step(dt) {
   audio.update(dt);
   game.onFrame?.(dt);
 }
+// press F for a frame counter (handy for reporting performance)
+const fpsEl = document.createElement('div'); fpsEl.style.cssText = 'position:fixed;left:8px;top:8px;font:600 12px monospace;color:#fff;background:#0009;padding:4px 7px;z-index:9;display:none;pointer-events:none';
+document.body.appendChild(fpsEl);
+addEventListener('keydown', e => { if (e.code === 'KeyF' && e.target.tagName !== 'INPUT') fpsEl.style.display = fpsEl.style.display === 'none' ? 'block' : 'none'; });
+let fpsShowT = 0, fpsShowN = 0;
 let last = performance.now(), simOnly = false, fpsFrames = 0, fpsTime = 0, fpsLast = performance.now();
 renderer.renderer.setAnimationLoop(() => {
-  const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000), rawDt = (now - last) / 1000; last = now;
   if (simOnly) return;
+  fpsShowT += rawDt; fpsShowN++;
+  if (fpsShowT > 0.5) { const i = renderer.renderer.info.render; fpsEl.textContent = `${(fpsShowN / fpsShowT).toFixed(0)} fps · ${renderer.quality}${renderer.adaptLevel ? ' −' + renderer.adaptLevel : ''} · ${(i.triangles / 1e6).toFixed(1)}M tris`; fpsShowT = fpsShowN = 0; }
   step(dt);
   if (started && !game.loading) {
     if (d12) game.renderFeed(renderer, game.tvScreens || d12.screens);
     renderer.render(dt, now / 1000);
     // measure real frame rate in 4-second windows and step quality down if it's struggling
     const frameS = (now - fpsLast) / 1000; fpsLast = now;
-    if (frameS > 0.25) { fpsFrames = fpsTime = 0; } // a loading hitch, not steady slowness
+    if (frameS > 3) { fpsFrames = fpsTime = 0; } // a long loading stall, not steady slowness
     else { fpsFrames++; fpsTime += frameS; }
     if (fpsTime > 4) { if (renderer.adapt(fpsFrames / fpsTime)) fpsTime = fpsFrames = 0; else { fpsTime = 0; fpsFrames = 0; } }
   } else fpsLast = now;
@@ -118,10 +138,15 @@ renderer.renderer.setAnimationLoop(() => {
 window.__advance = async (seconds, fps = 20) => {
   simOnly = true;
   for (let t = 0, n = 0; t < seconds; t += 1 / fps, n++) { step(1 / fps); input.endFrame(); for (let k = 0; k < 4; k++) await Promise.resolve(); if (n % 40 === 0) await new Promise(r => setTimeout(r, 0)); }
+  if (window.__fast) return 0; // logic-only test runs: no drawing until a screenshot asks for it
+  return window.__render(fps); // stays paused until __resume()
+};
+window.__render = (fps = 20) => {
   game.frame = 0; if (d12) game.renderFeed(renderer, game.tvScreens || d12.screens);
   const t0 = performance.now();
   renderer.render(1 / fps, performance.now() / 1000);
-  return performance.now() - t0; // stays paused until __resume()
+  return performance.now() - t0;
 };
+if (params.has('qa')) import('./engine/qa.js').then(m => m.installQA(game, director, world));
 window.__resume = () => { simOnly = false; };
 export { esc, THREE };

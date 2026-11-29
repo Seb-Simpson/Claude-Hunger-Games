@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { loadGLTF } from './assets.js';
+import { MeshoptSimplifier } from 'meshoptimizer/meshopt_simplifier.module.js';
 
 /**
  * Builds people from Quaternius parts (CC0) that share one skeleton:
@@ -81,57 +82,155 @@ async function part(path) {
 }
 
 /**
- * spec: { sex:'f'|'m', outfit:'Peasant'|'Ranger', hair:'Hair_Long'|..., cloth, cloth2, skin, hairColor, scale, height }
- * Returns an Object3D whose skinned meshes all share the base skeleton.
+ * spec: { sex:'f'|'m', outfit:'Peasant'|'Ranger', hair:'Hair_Long'|..., cloth, cloth2, skin, hairColor, scale, height,
+ *         hero (full detail + physical materials), lod (0..1 triangle ratio for crowd members) }
+ *
+ * Performance: each person is ONE skinned mesh with five material groups (skin, cloth, hair, brows, eyes) on one
+ * skeleton. Parts are merged once per body/outfit/hair combination and the geometry is shared by everyone with
+ * that combination; only a small colour attribute (cloth tints) is per person.
  */
+const mergedCache = new Map();
+const SLOTS = ['skin', 'cloth', 'hair', 'brows', 'eyes'];
+
+async function mergedParts(sex, outfit, hair, lod) {
+  const key = [sex, outfit, hair, lod].join('|');
+  if (mergedCache.has(key)) return mergedCache.get(key);
+  const promise = (async () => {
+    const base = await part(`base/Superhero_${sex}_FullBody.gltf`);
+    const parts = [{ g: base }, { g: await part(`outfits/${sex}_${outfit}.gltf`) }];
+    if (hair) parts.push({ g: await part(`hair/${hair}.gltf`) });
+    let baseMesh; base.scene.traverse(o => { if (o.isSkinnedMesh && /superhero/i.test(o.name)) baseMesh = o; });
+    base.scene.updateMatrixWorld(true);
+    const baseBones = baseMesh.skeleton.bones, byName = new Map(baseBones.map((b, i) => [b.name, i]));
+    const baseBindInv = baseMesh.bindMatrix.clone().invert();
+    const pieces = { skin: [], cloth: [], hair: [], brows: [], eyes: [] }, maps = {};
+    for (const { g } of parts) {
+      g.scene.updateMatrixWorld(true);
+      g.scene.traverse(m => {
+        if (!m.isSkinnedMesh) return;
+        const name = m.name + ' ' + (m.material.name || '');
+        const slot = /Eyes/i.test(name) ? 'eyes' : /Eyebrow/i.test(name) ? 'brows' : /Hair/i.test(name) ? 'hair' : (/superhero/i.test(m.name) || /Regular/.test(m.material.name || '')) ? 'skin' : 'cloth';
+        const geo = /superhero/i.test(m.name) ? headOnly(m) : m.geometry;
+        if (slot === 'cloth' && !maps.cloth) maps.cloth = { map: m.material.map, normalMap: m.material.normalMap };
+        if (slot === 'hair' && !maps.hair) maps.hair = { map: m.material.map, normalMap: m.material.normalMap };
+        if (slot === 'eyes' && !maps.eyes) maps.eyes = { map: m.material.map };
+        const legs = /Legs|Feet/.test(m.name);
+        pieces[slot].push({ geo, mesh: m, legs, M: baseBindInv.clone().multiply(m.bindMatrix), remap: m.skeleton.bones.map(b => byName.get(b.name) ?? 0) });
+      });
+    }
+    // build one geometry: compacted vertices, transformed into the base body's bind space, groups by slot
+    const pos = [], nor = [], uv = [], si = [], sw = [], legs = [], index = [], groups = [];
+    const v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3();
+    for (const slot of SLOTS) {
+      const start = index.length;
+      for (const pc of pieces[slot]) {
+        const g = pc.geo, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight;
+        const src = g.index ? g.index.array : [...Array(P.count).keys()];
+        nm.getNormalMatrix(pc.M);
+        const map = new Map(); // old vertex -> new vertex (drop anything no triangle uses)
+        for (const old of src) {
+          let nv = map.get(old);
+          if (nv === undefined) {
+            nv = pos.length / 3; map.set(old, nv);
+            v.fromBufferAttribute(P, old).applyMatrix4(pc.M); pos.push(v.x, v.y, v.z);
+            if (N) { n.fromBufferAttribute(N, old).applyMatrix3(nm).normalize(); nor.push(n.x, n.y, n.z); } else nor.push(0, 1, 0);
+            uv.push(U ? U.getX(old) : 0, U ? U.getY(old) : 0);
+            for (let k = 0; k < 4; k++) { si.push(pc.remap[SI.getComponent(old, k)]); sw.push(SW.getComponent(old, k)); }
+            legs.push(pc.legs ? 1 : 0);
+          }
+          index.push(nv);
+        }
+      }
+      groups.push({ slot, start, count: index.length - start });
+    }
+    let geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
+    geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+    geo.setIndex(index);
+    // crowd members: fewer triangles per slot (attributes stay, only the index shrinks)
+    if (lod < 1) {
+      await MeshoptSimplifier.ready;
+      const P = new Float32Array(pos), out = [], ng = [];
+      // weld by position so texture seams don't look like holes to the simplifier
+      const canon = new Uint32Array(P.length / 3), seen = new Map();
+      for (let i = 0; i < canon.length; i++) { const k = `${Math.round(P[i * 3] * 1e4)},${Math.round(P[i * 3 + 1] * 1e4)},${Math.round(P[i * 3 + 2] * 1e4)}`; let c = seen.get(k); if (c === undefined) { c = i; seen.set(k, i); } canon[i] = c; }
+      for (const gr of groups) {
+        const welded = index.slice(gr.start, gr.start + gr.count).map(i => canon[i]);
+        let res = welded;
+        if (gr.count > 300) {
+          // the simplifier needs a buffer of unique positions: compact, simplify, then map back
+          const local = new Map(), back = [], uniq = [];
+          const cidx = new Uint32Array(welded.map(i => { let l = local.get(i); if (l === undefined) { l = back.length; local.set(i, l); back.push(i); uniq.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); } return l; }));
+          const target = Math.max(3, Math.floor(gr.count * lod / 3) * 3);
+          const [r] = MeshoptSimplifier.simplify(cidx, new Float32Array(uniq), 3, target, lod < 0.2 ? 0.08 : 0.03, []);
+          res = Array.from(r, l => back[l]);
+        }
+        ng.push({ slot: gr.slot, start: out.length, count: res.length }); for (const x of res) out.push(x);
+      }
+      geo.setIndex(out); groups.length = 0; groups.push(...ng);
+    }
+    groups.forEach((gr, i) => geo.addGroup(gr.start, gr.count, i));
+    geo.computeBoundingSphere();
+    return { geo, legs: new Float32Array(legs), baseMesh, maps };
+  })();
+  mergedCache.set(key, promise);
+  return promise;
+}
+
 export async function buildPerson(spec) {
-  const sex = spec.sex === 'm' ? 'Male' : 'Female';
+  const sex = spec.sex === 'm' ? 'Male' : 'Female', outfit = spec.outfit || 'Peasant', hero = !!spec.hero, lod = hero ? 1 : (spec.lod ?? 0.45);
+  const merged = await mergedParts(sex, outfit, spec.hair || null, lod);
   const base = await part(`base/Superhero_${sex}_FullBody.gltf`);
   const root = SkeletonUtils.clone(base.scene);
-  const bones = {}; root.traverse(o => { if (o.isBone) bones[o.name] = o; });
-  let baseSkeleton; root.traverse(o => { if (o.isSkinnedMesh && !baseSkeleton) baseSkeleton = o.skeleton; });
-
-  const attach = async (path, recolour) => {
-    const g = await part(path);
-    const c = SkeletonUtils.clone(g.scene);
-    const meshes = []; c.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); });
-    for (const m of meshes) {
-      const sk = new THREE.Skeleton(m.skeleton.bones.map(b => bones[b.name] || b), m.skeleton.boneInverses);
-      m.bind(sk, m.bindMatrix);
-      m.material = recolour(m.material.clone(), m.name);
-      root.add(m);
-    }
-  };
-
-  // base body: show head/eyes/brows; the suit body becomes skin so hands and neck read correctly
-  root.traverse(o => {
-    if (!o.isMesh) return;
-    o.material = o.material.clone();
-    if (/superhero/i.test(o.name)) {
-      o.material.map = null; o.material.color = new THREE.Color(spec.skin ?? SKIN[1]); o.material.roughness = 0.62;
-      o.geometry = headOnly(o);
-    }
-    if (/Eyebrows/.test(o.name)) o.material.color = new THREE.Color(spec.hairColor ?? HAIR[0]);
-  });
-  await attach(`outfits/${sex}_${spec.outfit || 'Peasant'}.gltf`, (mat, name) => {
-    if (/Regular/.test(mat.name)) { mat.map = null; mat.color = new THREE.Color(spec.skin ?? SKIN[1]); return mat; }
-    // tint cloth: multiply the base texture toward the chosen colour, keeping its detail
-    const col = /Legs|Feet/.test(name) ? (spec.cloth2 ?? spec.cloth) : spec.cloth;
-    if (col !== undefined) { mat.map = greyMap(mat.map); mat.color = new THREE.Color(col).multiplyScalar(spec.uniform ? 1.05 : 1.75); }
-    mat.roughness = 0.95; mat.metalness = 0;
-    return mat;
-  });
-  if (spec.hair) await attach(`hair/${spec.hair}.gltf`, mat => { mat.color = new THREE.Color(spec.hairColor ?? HAIR[0]).multiplyScalar(1.5); return mat; });
-
-  // physical materials: skin glows faintly where light grazes it, cloth has a soft sheen, hair a highlight
-  root.traverse(o => {
-    if (!o.isMesh) return;
-    o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
-    const m = o.material, name = o.name + ' ' + (m.name || '');
-    const kind = /Eyes/i.test(name) ? null : /Hair|Eyebrow/i.test(name) ? 'hair' : (/superhero/i.test(o.name) || /Regular/.test(m.name || '')) ? 'skin' : 'cloth';
-    if (kind) o.material = toPhysical(m, kind);
-  });
+  let baseMesh; root.traverse(o => { if (o.isSkinnedMesh && /superhero/i.test(o.name)) baseMesh = o; });
+  const skeleton = baseMesh.skeleton;
+  // per-person colours: cloth top and legs carried in a vertex colour, so one material covers the whole outfit
+  const top = new THREE.Color(spec.cloth ?? 0x6b6455), bottom = new THREE.Color(spec.cloth2 ?? spec.cloth ?? 0x4d4f46), col = new Float32Array(merged.legs.length * 3);
+  merged.legs.forEach((l, i) => { const c = l ? bottom : top; col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; });
+  const geo = new THREE.BufferGeometry();
+  for (const k of ['position', 'normal', 'uv', 'skinIndex', 'skinWeight']) geo.setAttribute(k, merged.geo.attributes[k]);
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setIndex(merged.geo.index); geo.groups = merged.geo.groups; geo.boundingSphere = merged.geo.boundingSphere;
+  const Mat = hero ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
+  const skinC = new THREE.Color(spec.skin ?? SKIN[1]), hairC = new THREE.Color(spec.hairColor ?? HAIR[0]);
+  const mats = [
+    new Mat({ name: 'skin', color: skinC, roughness: 0.55 }),
+    new Mat({ name: 'cloth', map: merged.maps.cloth?.map ? greyMap(merged.maps.cloth.map) : null, normalMap: merged.maps.cloth?.normalMap ?? null, vertexColors: true, color: new THREE.Color(1, 1, 1).multiplyScalar(spec.uniform ? 1.05 : hero ? 1.75 : 2.1), roughness: 0.93 }),
+    new Mat({ name: 'hair', map: merged.maps.hair?.map ?? null, normalMap: merged.maps.hair?.normalMap ?? null, color: hairC.clone().multiplyScalar(1.5), roughness: 0.45 }),
+    new Mat({ name: 'brows', color: hairC, roughness: 0.6 }),
+    new Mat({ name: 'eyes', map: merged.maps.eyes?.map ?? null, roughness: 0.25 }),
+  ];
+  if (hero) {
+    Object.assign(mats[0], { sheen: 0.45, sheenRoughness: 0.45 }); mats[0].sheenColor = new THREE.Color(1.0, 0.55, 0.42);
+    Object.assign(mats[1], { sheen: 0.7, sheenRoughness: 0.8 }); mats[1].sheenColor = top.clone().lerp(new THREE.Color(1, 1, 1), 0.35).multiplyScalar(0.6);
+    Object.assign(mats[2], { sheen: 0.8, sheenRoughness: 0.3, clearcoat: 0.25, clearcoatRoughness: 0.4 }); mats[2].sheenColor = hairC.clone().multiplyScalar(1.6);
+  }
+  const mesh = new THREE.SkinnedMesh(geo, mats);
+  mesh.name = 'person';
+  baseMesh.parent.add(mesh);
+  mesh.position.copy(baseMesh.position); mesh.quaternion.copy(baseMesh.quaternion); mesh.scale.copy(baseMesh.scale);
+  mesh.bind(skeleton, baseMesh.bindMatrix);
+  mesh.castShadow = spec.castShadow ?? hero; mesh.receiveShadow = true;
+  // cull people who are off screen: the bind-pose sphere, padded for arms and legs in motion
+  if (!geo.boundingSphere) geo.computeBoundingSphere();
+  mesh.boundingSphere = geo.boundingSphere.clone(); mesh.boundingSphere.radius *= 1.45;
+  // drop the original part meshes; the merged mesh replaces them
+  const old = []; root.traverse(o => { if (o.isMesh && o !== mesh) old.push(o); }); for (const o of old) o.parent.remove(o);
   const s = spec.scale ?? 1;
   root.scale.set(s, s * (spec.height ?? 1), s);
-  return { object: root, skeleton: baseSkeleton };
+  mesh.userData.legs = merged.legs;
+  return { object: root, skeleton, mesh };
+}
+
+/** Change someone's clothes colour after they've been built (e.g. putting on the blue dress). */
+export function recolourCloth(object, top, bottom = top) {
+  let mesh; object.traverse(o => { if (o.name === 'person') mesh = o; });
+  if (!mesh) return;
+  const a = mesh.geometry.attributes.color, t = new THREE.Color(top), b = new THREE.Color(bottom);
+  mesh.userData.legs.forEach((l, i) => { const c = l ? b : t; a.setXYZ(i, c.r, c.g, c.b); });
+  a.needsUpdate = true;
+  const cloth = mesh.material[1]; if (cloth.sheenColor) cloth.sheenColor = t.clone().lerp(new THREE.Color(1, 1, 1), 0.35).multiplyScalar(0.6);
 }

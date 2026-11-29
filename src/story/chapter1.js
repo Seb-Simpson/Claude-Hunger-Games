@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { prop, box, flat, seat } from '../engine/assets.js';
+import { prop, box, flat, seat, built } from '../engine/assets.js';
 import { L, penZ } from '../world/district12.js';
 import { scatter } from '../world/builders.js';
-import { SKIN, HAIR } from '../engine/people.js';
+import { SKIN, HAIR, recolourCloth } from '../engine/people.js';
 import { smoke, motes, lightShaft } from '../engine/atmosphere.js';
 
 /**
@@ -23,28 +23,34 @@ export async function chapterOne(game, { skipTo } = {}) {
   const first = S.name.split(' ')[0];
 
   // ── Cast ──────────────────────────────────────────────────────────────────
-  const me = await game.spawn({ sex: 'f', outfit: 'Peasant', hair: 'Hair_Long', cloth: 0x6b6455, cloth2: 0x4d4f46, skin: SKIN[2], hairColor: HAIR[1], scale: 0.97 }, 0, 0);
+  game.loadProgress?.(0.05, 'Waking the household');
+  const me = await game.spawn({ hero: true, sex: 'f', outfit: 'Peasant', hair: 'Hair_Long', cloth: 0x6b6455, cloth2: 0x4d4f46, skin: SKIN[2], hairColor: HAIR[1], scale: 0.97 }, 0, 0);
   game.actors = game.actors.filter(a => a !== me); // the controller updates the player
   player.actor = me;
-  const mother = await game.spawn({ sex: 'f', outfit: 'Peasant', hair: 'Hair_Buns', cloth: 0x5a6670, cloth2: 0x4a4f52, skin: SKIN[1], hairColor: HAIR[4] }, 0, 0);
-  const wren = await game.spawn({ sex: 'f', outfit: 'Peasant', hair: 'Hair_Long', cloth: 0x8a7f62, cloth2: 0x6b6455, skin: SKIN[1], hairColor: HAIR[5], scale: 0.8 }, 0, 0);
+  const mother = await game.spawn({ hero: true, sex: 'f', outfit: 'Peasant', hair: 'Hair_Buns', cloth: 0x5a6670, cloth2: 0x4a4f52, skin: SKIN[1], hairColor: HAIR[4] }, 0, 0);
+  const wren = await game.spawn({ hero: true, sex: 'f', outfit: 'Peasant', hair: 'Hair_Long', cloth: 0x8a7f62, cloth2: 0x6b6455, skin: SKIN[1], hairColor: HAIR[5], scale: 0.8 }, 0, 0);
   wren.name = SISTER; mother.name = MOTHER;
+  game.loadProgress?.(0.2, 'Laying out the blue dress');
   await furnishHome(game);
+  game.loadProgress?.(0.35, 'Lighting the stove');
   // chimney smoke over the Seam and the mine stack; dust in the light at home
-  const smk = smoke(game.scene, [...game.d12.chimneys, new THREE.Vector3(83, 22, 66)], { perSource: 12 });
+  const smk = smoke(game.scene, [...game.d12.chimneys, new THREE.Vector3(90, 23.2, 78)], { perSource: 12 });
   const dust = motes(game.scene, new THREE.Vector3(L.home.x + 2.2, 1.3, L.home.z - 1.0), new THREE.Vector3(2.2, 1.6, 1.4), 90);
   game.tickers.add(smk.update); game.tickers.add(dust.update);
   game.renderer.noAO?.push(smk.group, dust.points);
   // sunlight through the east and north windows, and the glow it throws back off the floor
   const sunTravel = new THREE.Vector3(-0.75, -0.45, 0.45).normalize();
   const shafts = [
-    lightShaft(game.scene, new THREE.Vector3(L.home.x + 3.5, 1.8, L.home.z - 1.6), sunTravel, { length: 3.4, width: 0.9, height: 0.9, strength: 0.26 }),
-    lightShaft(game.scene, new THREE.Vector3(L.home.x + 1.6, 1.8, L.home.z - 2.85), sunTravel, { length: 3.0, width: 0.9, height: 0.9, strength: 0.2 }),
+    lightShaft(game.scene, new THREE.Vector3(L.home.x + 3.45, 1.85, L.home.z - 1.44), sunTravel, { length: 3.4, width: 0.9, height: 0.9, strength: 0.26 }),
+    lightShaft(game.scene, new THREE.Vector3(L.home.x + 0.0, 1.85, L.home.z - 2.85), sunTravel, { length: 3.0, width: 0.9, height: 0.9, strength: 0.2 }),
   ];
   for (const sh of shafts) game.tickers.add(sh.update);
   const bounce = new THREE.PointLight(0xffc890, 1.2, 4.5, 2); bounce.position.set(L.home.x + 1.5, 1.1, L.home.z - 0.4); game.scene.add(bounce);
+  game.zoneLights([bounce], new THREE.Vector3(L.home.x, 0, L.home.z), 9);
   game.d12Atmos = { smk, dust, shafts };
+  game.loadProgress?.(0.45, 'Gathering every family in District 12');
   const crowd = await populateSquare(game, rnd);
+  game.loadProgress?.(1, 'Ready');
   game.loading = false; game.onLoaded?.();
   ui.hint('<span class="key">WASD</span> Move <span class="key">Shift</span> Jog <span class="key">E</span> Interact');
 
@@ -61,9 +67,9 @@ export async function chapterOne(game, { skipTo } = {}) {
     game.surface = 'wood';
     const H = game.d12.home;
     const hx = L.home.x, hz = L.home.z;
-    me.position.set(hx - 0.4, 0.31, hz + 0.1); me.setYaw(-2.3); player.faceCamera(-2.3 + Math.PI, 0.18);
-    mother.position.set(hx - 2.5, 0.31, hz + 1.9); mother.setYaw(-0.5); mother.play('interact'); mother.rest = 'idle';
-    wren.position.set(hx + 0.2, 0.31, hz + 1.7); wren.setYaw(Math.PI * 0.85); wren.play('sit'); wren.rest = 'sit'; wren.seated = true;
+    me.position.set(hx - 0.4, L.home.floor, hz + 0.1); me.setYaw(-2.3); player.faceCamera(-2.3 + Math.PI, 0.18);
+    mother.position.set(hx - 2.5, L.home.floor, hz + 1.9); mother.setYaw(-0.5); mother.play('interact'); mother.rest = 'idle';
+    wren.position.set(hx + 0.2, L.home.floor, hz + 1.7); wren.setYaw(Math.PI * 0.85); wren.play('sit'); wren.rest = 'sit'; wren.seated = true;
     renderer.grade.uniforms.fade.value = 1;
     d.begin({ letterbox: true });
     // Through your eyes: morning light through a dirty window, a quiet house.
@@ -82,31 +88,43 @@ export async function chapterOne(game, { skipTo } = {}) {
       { label: '“Stand at the back with the twelves. Don\'t look at the cameras.”', detail: 'Tell her how to get through it.', fx: () => (S.flags.advised = true) },
     ]);
     c.fx();
-    await d.say(SISTER, S.flags.reassured ? '“…Okay.” She doesn\'t sound like she believes you, but she stops twisting her sleeve.' : '“The back. No cameras.” She repeats it under her breath like a lesson.');
+    wren.nod(1.2);
+    await d.say(SISTER, S.flags.reassured ? '“…Okay.” She nods. She doesn\'t believe you, but she wants to.' : '“The back. No cameras.” She nods and repeats it under her breath like a lesson.');
     await d.end();
+    // hand control back looking across the room toward the curtained corner where the dress is
+    me.halt(); me.position.set(L.home.x + 1.3, L.home.floor, L.home.z + 0.3); me.setYaw(-Math.PI / 2 - 0.1);
+    player.faceCamera(Math.PI / 2 - 0.1, 0.12); player.camPos.set(0, 0, 0);
     player.distTarget = 1.7; player.dist = 1.7;
     player.setMode('free');
     ui.objective('The Seam · Home', 'Change into your mother\'s blue dress.');
     // the dress lies folded on the bed
-    await new Promise(res => game.interactable(game.homeDress.position, 'Put on the blue dress', res, 1.5));
+    await new Promise(res => game.interactable(new THREE.Vector3(L.home.x - 2.3, L.home.floor, L.home.z - 1.6), 'Put on the blue dress', res, 1.6));
     await d.fade(1, 0.8);
     game.homeDress.visible = false;
-    me.object.traverse(o => { if (o.isSkinnedMesh && /Peasant/.test(o.name)) o.material.color.set(/Legs|Feet/.test(o.name) ? 0x2b3a52 : 0x4f6f99).multiplyScalar(1.6); });
+    recolourCloth(me.object, 0x4f6f99, 0x2b3a52);
+    // you come out from behind the curtain into the room, where there's light and space for the moment
+    me.halt(); me.position.set(L.home.x - 1.9, L.home.floor, L.home.z + 1.0); me.setYaw(Math.PI / 2 - 0.3);
+    mother.halt(); mother.position.set(L.home.x - 0.6, L.home.floor, L.home.z + 1.9);
     S.flags.blueDress = true;
     await d.fade(0, 0.8);
     await d.begin({ letterbox: true });
-    await d.shot({ from: [me.position.x + 1.4, 1.5, me.position.z + 1.2], look: [me.position.x, 1.35, me.position.z], duration: 0, fov: 38 });
-    mother.walkTo([[me.position.x + 0.7, me.position.z + 0.5]]).then(() => mother.face(me.position.x, me.position.z));
+    await d.shot({ from: [L.home.x + 0.5, 1.5, L.home.z + 0.6], look: [me.position.x, 1.35, me.position.z], duration: 0, fov: 38 });
+    mother.walkTo([[me.position.x + 0.55, me.position.z + 0.35]]).then(() => mother.face(me.position.x, me.position.z));
     await d.wait(1.6);
+    me.face(mother.position.x, mother.position.z);
+    // her hand to the side of your head, and it stays there
+    mother.gesture('reach', { dur: 3.2, target: me.position.clone().add(new THREE.Vector3(0, 1.52, 0)) });
     await d.say(MOTHER, '“There.” She tucks a loose strand behind your ear. Her hand stays a moment longer than it needs to.');
     await d.end();
     ui.objective('The Seam', 'Walk to the square with your family.');
     game.follow(mother, me, [-1.0, 0, 0.35]); game.follow(wren, me, [1.0, 0, 0.5]);
+    game.autoDoor(H.door, H.doorAt, 1.55, [me, mother, wren]);
     player.setMode('free');
     await new Promise(res => world.zone('leftHome', H.exit.x + 1.5, H.exit.z, 1.6, res));
   }
 
   async function road() {
+    setTimeout(() => game.onPrep?.(), 4000); // start building the train while you walk
     player.distTarget = 2.6;
     renderer.setMood(MOOD.outdoor); audio.setBeds({ room: 0, wind: 0.7, birds: 0.6, mine: 0.5, clanks: 0.4, crowd: 0.15, dogs: 0.8 }, 3);
     game.surface = 'dirt'; audio.mineWhistle();
@@ -180,6 +198,11 @@ export async function chapterOne(game, { skipTo } = {}) {
     crowd.queue.flush();
     audio.setBeds({ crowd: 0.55, wind: 0.5, birds: 0.2, mine: 0, hum: 0.6 }, 4);
     await d.wait(5);
+    { // the platform camera pans from the crowd to the stage while the line plays
+      const cam = game.d12.platformCam; const from = cam.rotation.y, to = cam.userData.aim; let t = 0;
+      const pan = dt => { t += dt; const k = Math.min(1, Math.max(0, (t - 2.2) / 1.6)); cam.rotation.y = from + (to - from) * k * k * (3 - 2 * k); if (k >= 1) game.tickers.delete(pan); };
+      game.tickers.add(pan);
+    }
     await d.say('', 'Thousands of people, and almost no sound. Someone coughs. A camera on the platform swivels toward the stage.', { duration: 5 });
     void z0; void z1;
   }
@@ -207,6 +230,7 @@ export async function chapterOne(game, { skipTo } = {}) {
     await d.say('Mayor', '“A time for repentance, and a time for thanks.”', { duration: 3.2 });
     // the past victors' chair is empty except for one man who doesn't look up
     await d.shot({ from: [8.4, 3.05, -18.0], look: [6.5, 2.3, -21.5], duration: 3.5, fov: 32, handheld: 0.15 });
+    st.victor.lookTarget = new THREE.Vector3(st.victor.position.x + Math.sin(st.victor.yaw) * 0.8, 0.6, st.victor.position.z + Math.cos(st.victor.yaw) * 0.8); // eyes on the boards
     await d.say('', 'District 12 has had two victors in seventy years. Only one is alive. He hasn\'t looked up once.', { duration: 4.2 });
     st.mayor.walkTo([[0.4, -19], [2.2, -20.8], [2.2, -21.3]]).then(() => { st.mayor.setYaw(0); st.mayor.play('idle'); });
     st.escort.walkTo([[-2.2, -20.4], [0, -17.3]]).then(() => { st.escort.setYaw(0); st.escort.play('talk'); });
@@ -241,7 +265,9 @@ export async function chapterOne(game, { skipTo } = {}) {
     game.feedOnActorFace(me, 1.8);
     for (const g of crowd.near(me.position, 2.4)) {
       const dx = g.position.x - me.position.x, dz = g.position.z - me.position.z, l = Math.hypot(dx, dz) || 1;
-      g.walkTo([g.position.x + dx / l * 0.9, g.position.z + dz / l * 0.9], { speed: 0.9 }).then(() => g.face(me.position.x, me.position.z));
+      // they shrink back from you, but nobody crosses the ropes of their own pen to do it
+      const away = [0.9, 0.6, 0.35].map(k => [g.position.x + dx / l * k, g.position.z + dz / l * k]).find(([x, z]) => !world.blocked(x, z, 0.24, 0) && world.clear(g.position.x, g.position.z, x, z, 0.2, 0));
+      if (away) g.walkTo(away, { speed: 0.9 }).then(() => g.face(me.position.x, me.position.z)); else g.face(me.position.x, me.position.z);
     }
     for (const g of crowd.all) g.lookTarget = me.position.clone().setY(1.5);
     await d.wait(2.2);
@@ -262,7 +288,11 @@ export async function chapterOne(game, { skipTo } = {}) {
     ui.objective('The Square', 'Walk to the stage.');
     ui.hint('<span class="key">W</span> Walk');
     const [pk1, pk2] = crowd.aislePKs;
-    game.follow(pk1, me, [-0.8, 0, -1.3], 1.2); game.follow(pk2, me, [0.8, 0, -1.3], 1.2);
+    const gz = penZ(PLAYER_AGE)[1] - 0.7;
+    pk1.walkTo([[-1.0, -12.2], [-0.75, gz - 1.6]], { speed: 1.6 }).then(() => pk1.face(me.position.x, me.position.z));
+    pk2.walkTo([[1.0, -12.2], [0.75, gz - 1.4]], { speed: 1.6 }).then(() => pk2.face(me.position.x, me.position.z));
+    const fallIn = () => { if (me.position.x > -1.2) { game.tickers.delete(fallIn); game.follow(pk1, me, [-1.0, 0, -0.9], 1.2); game.follow(pk2, me, [1.0, 0, -0.9], 1.2); } };
+    game.tickers.add(fallIn);
     for (const g of crowd.all) g.lookTarget = null;
     let cue = false;
     await new Promise(res => world.zone('stageMark', -1.9, -16.6, 0.6, res, { once: true }));
@@ -293,15 +323,21 @@ export async function chapterOne(game, { skipTo } = {}) {
     choice.fx();
     if (S.flags.lookedHome) {
       await d.shot({ from: [-1.9, 3.3, -16.0], look: [-9.5, 1.5, 12], duration: 0, fov: 18, handheld: 0.6 });
+      setTimeout(() => mother.nod(1.0), 1400);
       await d.say('', 'Your mother is at the rope. She doesn\'t cry. She nods, once, the way she does when you leave for school.', { duration: 4.5 });
     } else if (S.flags.defiant) {
       await d.shot({ from: [16.7, 2.5, -6.4], look: [-1.9, 3.0, -16.6], duration: 0, fov: 14 });
       game.setFeed([16.7, 2.5, -6.4], [-1.9, 3.0, -16.6], 14);
+      setTimeout(() => { const op = crowd.operator; op.face(op.position.x + 3, op.position.z + 2); }, 2200);
       await d.say('', 'You look into the lens until the operator looks away first.', { duration: 3.5 });
     } else {
       await d.shot({ from: [-1.4, 3.2, -14.6], look: [-1.9, 3.1, -16.6], duration: 0, fov: 26 });
+      me.gesture('salute', { dur: 6 });
+      // one by one, people in the square answer with the same gesture, held up silently
+      const answer = crowd.all.filter(a => a !== me && a.position.z > -12 && !a.uniform).sort(() => rnd() - 0.5).slice(0, 34);
+      answer.forEach((a, i) => setTimeout(() => a.gesture('raiseHand', { dur: 5.5 - i * 0.08 }), 1800 + i * 110 + rnd() * 300));
       await d.say('', 'You touch three fingers to your lips and hold them out to the square. Silence. Then, one by one, hands rise in the crowd.', { duration: 5 });
-      for (const g of crowd.all.slice(0, 40)) if (rnd() < 0.6) g.play('yes', 0.4, { once: true });
+      await d.shot({ from: [-1.9, 3.3, -16.0], look: [-4, 1.9, 4], duration: 3.5, fov: 34, handheld: 0.35 });
     }
     void st;
   }
@@ -342,8 +378,9 @@ export async function chapterOne(game, { skipTo } = {}) {
     await d.wait(4);
     // led into the Justice Building
     const [pk1, pk2] = crowd.aislePKs;
-    pk1.walkTo([[-3.2, -18.5], [-1.2, -22.8]]); pk2.walkTo([[3.2, -18.5], [1.2, -22.8]]);
-    me.walkTo([[-1.0, -19], [-0.6, -23.5], [-0.4, -24.6]], { speed: 1.1 }); boy.walkTo([[1.0, -19], [0.6, -23.5], [0.4, -24.6]], { speed: 1.1 });
+    // between the middle pair of portico columns, Peacekeepers closing in either side
+    pk1.walkTo([[-3.2, -18.5], [-1.45, -20.5]]); pk2.walkTo([[3.2, -18.5], [1.45, -20.5]]);
+    me.walkTo([[-1.0, -19], [-0.38, -21.0], [-0.36, -23.5], [-0.4, -24.6]], { speed: 1.1 }); boy.walkTo([[1.0, -19], [0.38, -21.0], [0.36, -23.5], [0.4, -24.6]], { speed: 1.1 });
     await d.shot({ from: [0, 4.2, -11], look: [0, 2.6, -22], duration: 4.5, fov: 32 });
     audio.muffle(0, 1);
     await d.fade(1, 1.4);
@@ -361,21 +398,33 @@ export async function chapterOne(game, { skipTo } = {}) {
     const hs = lightShaft(game.scene, new THREE.Vector3(4.75, 3.7, -34), new THREE.Vector3(-0.8, -0.5, 0.25).normalize(), { length: 4.8, width: 1.3, height: 2.2, strength: 0.18 });
     game.tickers.add(hs.update);
     const hb = new THREE.PointLight(0xffcfa0, 2.2, 4, 2); hb.position.set(1.8, 1.2, -33.4); game.scene.add(hb);
-    me.path = null; me.position.copy(hall.spawn); me.setYaw(Math.PI * 0.85);
-    for (const a of [mother, wren]) { a.path = null; game.unfollow(a); }
+    game.zoneLights([hb, hall.light], new THREE.Vector3(0, 0, -34), 7);
+    me.halt(); me.position.copy(hall.spawn); me.setYaw(Math.PI * 0.85);
+    for (const a of [mother, wren]) { a.halt(); game.unfollow(a); }
     mother.position.set(hall.door.x, 0.9, hall.door.z + 3); wren.position.set(hall.door.x + 0.4, 0.9, hall.door.z + 3.2);
     d.begin({ letterbox: true });
-    await d.shot({ from: [-3.6, 3.30, -36.8], look: [0.4, 2.50, -33.4], duration: 0, fov: 40 });
+    await d.shot({ from: [3.9, 2.7, -31.0], to: [3.6, 2.6, -31.4], look: [-2.6, 1.5, -35.2], duration: 6, fov: 46 });
     await d.fade(0, 1.5);
     await d.say('', 'The Justice Building. Velvet chairs. A carpet worn through in a path from the door. They give you three minutes with each visitor.', { duration: 5 });
     audio.step('wood', 1); audio.step('wood', 0.8);
+    const swing = (to, secs) => new Promise(res => { const from = hall.hinge.rotation.y; let t = 0; const f = dt => { t += dt; const k = Math.min(1, t / secs); hall.hinge.rotation.y = from + (to - from) * k * k * (3 - 2 * k); if (k >= 1) { game.tickers.delete(f); res(); } }; game.tickers.add(f); });
+    audio.step('wood', 0.8); await swing(-1.45, 0.9);
     wren.walkTo([[hall.door.x, hall.door.z], [0.4, -32.4]], { speed: 2.4 }).then(() => wren.face(me.position.x, me.position.z));
     mother.walkTo([[hall.door.x, hall.door.z], [1.2, -32.6]], { speed: 1.2 }).then(() => mother.face(me.position.x, me.position.z));
     await d.shot({ from: [-1.6, 2.40, -34.6], look: [0.5, 2.10, -32.6], duration: 3.5, fov: 34, handheld: 0.4 });
     await d.say(SISTER, `“${first}—”`, { duration: 1.6 });
+    // the embrace: Wren in close, Mother around you both
+    me.face(0.4, -32.4);
+    wren.walkTo([0.42, -32.95], { speed: 1.4 }).then(() => { wren.face(me.position.x, me.position.z); wren.gesture('hug', { dur: 5 }); });
+    mother.walkTo([0.95, -33.0], { speed: 1.2 }).then(() => { mother.face(me.position.x - 0.1, me.position.z + 0.3); mother.gesture('hug', { dur: 4.4 }); });
+    setTimeout(() => me.gesture('hug', { dur: 4.6 }), 700);
     await d.say('', 'Wren reaches you first and holds on with her whole body. Your mother puts her arms around both of you.', { duration: 4.5 });
+    await d.wait(0.8);
+    wren.walkTo([0.4, -32.4], { speed: 0.8 }).then(() => wren.face(me.position.x, me.position.z));
+    mother.walkTo([1.2, -32.7], { speed: 0.8 }).then(() => mother.face(me.position.x, me.position.z));
     await d.shot({ from: [1.9, 2.40, -34.2], look: [0.5, 2.30, -33.0], duration: 0, fov: 30, handheld: 0.4 });
-    await d.say(MOTHER, '“Something for the road, or something for when the road feels long.” She unwraps her faded scarf: a heel of bread, and a folded paper bird.');
+    mother.gesture('give', { dur: 4 });
+    await d.say(MOTHER, '“Something for the road, or something for when the road feels long.” She holds out her faded scarf, folded around a heel of bread and a paper bird.');
     const t = await d.choose('Choose one to carry into the arena.', [
       { label: 'The bread', detail: 'One more supply when it matters.', fx: () => { S.supplies++; S.token = 'bread'; } },
       { label: 'The paper bird', detail: 'A token from home. Wren folded it.', fx: () => { S.trust++; S.token = 'bird'; } },
@@ -392,7 +441,9 @@ export async function chapterOne(game, { skipTo } = {}) {
     mother.walkTo([[hall.door.x, hall.door.z], [hall.door.x, hall.door.z + 3]], { speed: 1 });
     wren.walkTo([[hall.door.x + 0.3, hall.door.z], [hall.door.x + 0.3, hall.door.z + 3]], { speed: 0.9 });
     await d.shot({ from: [-1.0, 2.45, -34.0], look: [hall.door.x, 2.3, hall.door.z], duration: 5, fov: 34, handheld: 0.5 });
-    await d.say('', 'Wren looks back at the door. Then it closes.', { duration: 3.5 });
+    await d.say('', 'Wren looks back at the door. Then it closes.', { duration: 2.2 });
+    await swing(0, 1.1); audio.step('wood', 1.2);
+    await d.wait(1.2);
     await d.fade(1, 2);
     d.end();
     await ui.card('Chapter II', 'The Journey', 'The train leaves at four. The Capitol is a day and a night away.', 3);
@@ -439,7 +490,7 @@ export const MOOD = {
   // District 12: drained, coal-toned, teal in the shadows and a weak gold in the light, haze lying low
   outdoor: { fog: [0xa59d8e, 90, 760], sun: [0xffdcb8, 3.0], sunDir: [-0.5, 0.62, 0.6], env: 0.6, bg: 0.85, exposure: 0.95, saturation: 0.78, contrast: 1.08, vignette: 0.38, bloom: 0.22,
     lift: [0.010, 0.010, 0.010], gain: [1.03, 1.0, 0.96], shadowTint: [-0.004, 0.004, 0.012], highlightTint: [0.022, 0.012, -0.004], bleach: 0.16,
-    haze: 0xb4aa98, hazeDensity: 0.0015, hazeHeight: -2, hazeFalloff: 0.05, rays: 0.45, scatter: 0.9 },
+    haze: 0xb4aa98, hazeDensity: 0.0013, hazeHeight: -2, hazeFalloff: 0.05, rays: 0.35, scatter: 0.45 },
   indoor: { fog: [0x6b6152, 20, 200], sun: [0xffdcb0, 2.6], sunDir: [0.75, 0.45, -0.45], env: 0.2, bg: 0.85, exposure: 1.2, saturation: 0.8, contrast: 1.1, vignette: 0.5, bloom: 0.38,
     lift: [0.008, 0.007, 0.006], gain: [1.07, 1.0, 0.92], shadowTint: [0.0, 0.004, 0.01], highlightTint: [0.03, 0.016, 0.0], bleach: 0.1,
     haze: 0x8a7a64, hazeDensity: 0.002, hazeHeight: 0, hazeFalloff: 0.1, rays: 0.7, scatter: 1.2 },
@@ -453,14 +504,15 @@ function surfaceTop(game, x, z, self) {
   const rc = new THREE.Raycaster(new THREE.Vector3(x, 3, z), new THREE.Vector3(0, -1, 0), 0, 3);
   const inSelf = o => { while (o) { if (o === self) return true; o = o.parent; } return false; };
   const hits = rc.intersectObjects(game.homeProps || [], true).filter(h => !inSelf(h.object));
-  return hits.length ? hits[0].point.y : 0.31;
+  return hits.length ? hits[0].point.y : L.home.floor;
 }
 
 /** Home furniture, placed where a family of three would put it in a two-room shack. */
 async function furnishHome(game) {
-  const H = L.home, y = 0.31;
+  const H = L.home, y = H.floor;
   const put = async (name, x, z, ry = 0, solid = [0.6, 0.6], scale = 1) => {
     const o = await prop(name, { scale }); o.position.set(H.x + x, y, H.z + z); o.rotation.y = ry; game.scene.add(o);
+    seat(o, y); // feet on the floorboards: nothing floats, nothing sinks
     (game.homeProps ||= []).push(o); o.updateMatrixWorld(true);
     if (solid) game.world.solid(H.x + x, H.z + z, solid[0], solid[1], { h: 1, y, ry });
     return o;
@@ -472,23 +524,33 @@ async function furnishHome(game) {
   await put('folding_wooden_stool', 1.3, 2.55, 0.1, null);
   await put('barrel_stove', -3.0, 2.4, 0, [0.7, 0.7]);
   await put('pot_enamel_01', -3.0, 2.4, 0.5, null).then(o => seat(o, surfaceTop(game, H.x - 3.0, H.z + 2.4, o)));
-  await put('painted_wooden_cabinet', 0.4, -2.75, 0, [1.0, 0.5]);
+  await put('painted_wooden_cabinet', 2.3, -2.72, 0, [1.0, 0.5]);
   await put('wooden_bucket_01', -2.2, 2.7, 0, [0.4, 0.4]);
   await put('Rockingchair_01', -2.6, 0.9, 2.2, [0.8, 0.8]);
   await put('Lantern_01', 1.2, 1.6, 0.4, null).then(o => seat(o, surfaceTop(game, H.x + 1.2, H.z + 1.6, o)));
   await put('jug_01', 0.9, 1.7, 0, null).then(o => seat(o, surfaceTop(game, H.x + 0.9, H.z + 1.7, o)));
   await put('wooden_bowl_01', 1.5, 1.4, 0, null).then(o => seat(o, surfaceTop(game, H.x + 1.5, H.z + 1.4, o)));
-  await put('wicker_basket_01', 2.9, -2.3, 0, [0.5, 0.5]);
+  await put('wicker_basket_01', 3.15, -2.0, 0, [0.5, 0.5]);
+  await put('wooden_broom', 3.3, 2.6, 0.3, null);
+  await put('wooden_bucket_02', -3.15, 1.4, 0.8, [0.4, 0.4]);
+  await put('vintage_oil_lamp', -2.5, -1.6, 0, null).then(o => { o.position.set(H.x - 3.25, 0, H.z - 2.6); seat(o, surfaceTop(game, H.x - 3.25, H.z - 2.6, o)); });
+  await put('wooden_cutting_board', 1.75, 1.55, 0.2, null).then(o => seat(o, surfaceTop(game, H.x + 1.75, H.z + 1.55, o)));
+  await put('yellow_onion', 1.85, 1.45, 0, null).then(o => seat(o, surfaceTop(game, H.x + 1.85, H.z + 1.45, o)));
   // the folded dress on the bed
-  const dress = box(0.55, 0.06, 0.42, flat(0x4f6f99, { roughness: 1 }), { x: H.x - 2.3, y: y + 0.62, z: H.z - 1.5, ry: 0.3 });
-  game.scene.add(dress); game.homeDress = dress;
+  // the blue dress laid out on the bed, one sleeve and the hem falling over the edge (cloth-simulated in Blender)
+  const dress = await built('dress'); game.scene.add(dress); game.homeDress = dress;
+  // modelled lying along +x with its loose edge toward +z: turn it so it runs along the bed and spills toward the room
+  dress.rotation.y = Math.PI / 2; dress.position.set(H.x - 2.15, 0, H.z - 1.06);
+  dress.position.y = surfaceTop(game, H.x - 2.45, H.z - 1.6, dress) + 0.02;
+  dress.traverse(m => { if (m.isMesh) m.castShadow = true; });
   // warm light from the stove side, cool daylight from the window
   const warm = new THREE.PointLight(0xff9a50, 5, 5, 2); warm.position.set(H.x - 2.8, 1.0, H.z + 2.2); game.scene.add(warm);
   // daylight pouring through the front window, with shadows so it reads as a beam
-  const sun = new THREE.SpotLight(0xffe6c4, 60, 12, 0.55, 0.6, 1.6); sun.position.set(H.x + 3.3, 2.45, H.z - 1.6); sun.target.position.set(H.x - 1.0, 0.3, H.z - 0.2);
+  const sun = new THREE.SpotLight(0xffe6c4, 60, 12, 0.55, 0.6, 1.6); sun.position.set(H.x + 3.3, 2.45, H.z - 1.44); sun.target.position.set(H.x - 1.0, 0.3, H.z - 0.2);
   sun.castShadow = true; sun.shadow.mapSize.setScalar(1024); sun.shadow.bias = -0.0004; game.scene.add(sun, sun.target);
   const fill = new THREE.PointLight(0xc9d6e0, 3.5, 8, 2); fill.position.set(H.x + 0.5, 2.2, H.z + 0.2); game.scene.add(fill);
   game.homeLights = [warm, sun, fill];
+  game.zoneLights([warm, sun, fill], new THREE.Vector3(H.x, 0, H.z), 9);
 }
 
 /** Everyone in the square, with the queue system that moves arrivals from the road to the pens. */
@@ -511,6 +573,7 @@ async function populateSquare(game, rnd) {
     return [sx * 8, (z0 + z1) / 2];
   };
   // pens
+  game.loadProgress?.(0.5, 'Filling the pens, eighteens at the front');
   for (const age of L.pens.ages) for (const sex of ['f', 'm']) {
     const n = age === PLAYER_AGE && sex === 'f' ? perPen + 3 : perPen;
     for (let k = 0; k < n; k++) {
@@ -527,11 +590,12 @@ async function populateSquare(game, rnd) {
   game.wrenSpot = wrenSpot;
   // the partner stands among the seventeens
   const [bx, bz] = penSpot(PARTNER.age, 'm');
-  const partner = await game.spawn({ sex: 'm', outfit: 'Peasant', hair: 'Hair_SimpleParted', cloth: 0x5c5a52, cloth2: 0x3f4240, skin: SKIN[2], hairColor: HAIR[0], scale: 1.02 }, bx, bz, facing(bx, bz));
+  const partner = await game.spawn({ hero: true, sex: 'm', outfit: 'Peasant', hair: 'Hair_SimpleParted', cloth: 0x5c5a52, cloth2: 0x3f4240, skin: SKIN[2], hairColor: HAIR[0], scale: 1.02 }, bx, bz, facing(bx, bz));
   partner.name = PARTNER.name; all.push(partner);
   // families behind the pens and along the sides, adults only
   const famSpots = [];
   for (let k = 0; k < (low ? 14 : 28); k++) famSpots.push(rnd() < 0.55 ? [(rnd() - 0.5) * 2 * 13 + (rnd() < 0.5 ? -1 : 1) * 0, 10.6 + rnd() * 3] : [(rnd() < 0.5 ? -1 : 1) * (15.3 + rnd() * 6), -10 + rnd() * 18]);
+  game.loadProgress?.(0.7, 'Families taking their places behind the ropes');
   for (const [x, z] of famSpots) {
     if (Math.abs(x) < 8 && z > 10) { if (Math.abs(x) < 7.5 && Math.abs(x) > 2.6) continue; }
     if (!free(x, z, 0.9)) continue; take(x, z);
@@ -543,21 +607,28 @@ async function populateSquare(game, rnd) {
   for (const [x, z, yaw] of [[-1.15, -12.0, 0], [1.15, -12.0, 0], [-1.0, 4, Math.PI / 2], [1.0, -6, -Math.PI / 2], [-14.8, -12, Math.PI / 2], [14.8, -12, -Math.PI / 2], [-15, 9.6, Math.PI / 2], [15, 9.6, -Math.PI / 2], [-5.6, 14.6, 0], [5.6, 14.6, 0], [-3, 31, Math.PI], [3, 31, Math.PI], [-1.0, pz1 - 0.2, -Math.PI / 2]]) {
     const a = await game.spawn(game.peacekeeper(rnd), x, z, yaw); a.solidR = 0.28; pks.push(a); a.rest = 'idle';
   }
+  for (const a of pks) a.uniform = true;
   const gatePK = pks.at(-1);
+  // the Capitol camera operator on the scaffold, behind the platform camera
+  const opYaw = Math.atan2(0 - 17.4, -18 + 5.7);
+  const operator = await game.spawn({ sex: 'm', outfit: 'Peasant', hair: 'Hair_Buzzed', cloth: 0xc23f8e, cloth2: 0x2b2f6a, skin: SKIN[0], hairColor: 0x8fd3e8 }, 17.45, -5.75, opYaw);
+  operator.name = 'camera operator'; operator.uniform = true;
   const aislePKs = [pks[0], pks[1]];
-  const clerk = await game.spawn(game.peacekeeper(rnd), -5, 15.0, 0); pks.push(clerk);
+  game.loadProgress?.(0.82, 'Peacekeepers taking their posts');
+  const clerk = await game.spawn({ ...game.peacekeeper(rnd), hero: true }, -5, 15.0, 0); pks.push(clerk);
   const clerk2 = await game.spawn(game.peacekeeper(rnd), 5, 15.0, 0); pks.push(clerk2);
   // the stage party
   const stage = {
-    mayor: await game.spawn({ sex: 'm', outfit: 'Peasant', hair: 'Hair_Beard', cloth: 0x2a2f3a, cloth2: 0x22262e, skin: SKIN[0], hairColor: 0x8c8378 }, 2.2, -21.3, 0),
-    escort: await game.spawn({ sex: 'f', outfit: 'Peasant', hair: 'Hair_Buns', cloth: 0xd23d8e, cloth2: 0xb02d78, skin: SKIN[0], hairColor: 0xe07ab8 }, -2.2, -21.3, 0),
-    victor: await game.spawn({ sex: 'm', outfit: 'Peasant', hair: 'Hair_Beard', cloth: 0x3e3a34, cloth2: 0x2c2a27, skin: SKIN[1], hairColor: HAIR[3] }, 6.5, -21.5, 0),
+    mayor: await game.spawn({ hero: true, sex: 'm', outfit: 'Peasant', hair: 'Hair_Beard', cloth: 0x2a2f3a, cloth2: 0x22262e, skin: SKIN[0], hairColor: 0x8c8378 }, 2.2, -21.3, 0),
+    escort: await game.spawn({ hero: true, sex: 'f', outfit: 'Peasant', hair: 'Hair_Buns', cloth: 0xd23d8e, cloth2: 0xb02d78, skin: SKIN[0], hairColor: 0xe07ab8 }, -2.2, -21.3, 0),
+    victor: await game.spawn({ hero: true, sex: 'm', outfit: 'Peasant', hair: 'Hair_Beard', cloth: 0x3e3a34, cloth2: 0x2c2a27, skin: SKIN[1], hairColor: HAIR[3] }, 6.5, -21.5, 0),
   };
   for (const a of Object.values(stage)) a.position.y = 1.6;
   stage.victor.play('sit'); stage.victor.position.y = 1.6; stage.escort.formal = true;
   stage.escort.play('foldArms');
   // the registration queue
   const queue = makeQueue(game, rnd, all, penSpot, facing);
+  game.loadProgress?.(0.9, 'The queue forms at the sign-in tables');
   for (let k = 0; k < 6; k++) { const a = await game.spawn(game.resident(rnd, { sex: 'f', kid: true }), -5, 18 + k * 0.9, Math.PI); queue.join(a); all.push(a); }
   // walkers on the Seam road, heading in
   for (let k = 0; k < (low ? 6 : 12); k++) {
@@ -568,14 +639,14 @@ async function populateSquare(game, rnd) {
     const w = {
       go: () => a.walkTo([[x * 0.6, 34]], { speed: 1.2 + rnd() * 0.3 }).then(() => {
         if (kid && sex === 'f') queue.join(a);
-        else { const s = [(rnd() < 0.5 ? -1 : 1) * (15.5 + rnd() * 5), -8 + rnd() * 16]; a.walkTo([[s[0] * 0.5, 28], s]).then(() => a.face(0, -18)); }
+        else { const s = [(rnd() < 0.5 ? -1 : 1) * (15.5 + rnd() * 5), -8 + rnd() * 16]; a.walkTo([[s[0] * 0.5, 28], [Math.sign(s[0]) * 16.5, 12], s]).then(() => a.face(0, -18)); } // round the end of the rope line, not through it
       }),
-      finish: () => { if (a.path?.length) { a.path = null; const s = penSpot(14, sex); a.position.set(s[0], 0, s[1]); a.setYaw(facing(...s)); a.play('idle'); } },
+      finish: () => { if (a.path?.length) { a.halt(); const s = penSpot(14, sex); a.position.set(s[0], 0, s[1]); a.setYaw(facing(...s)); a.play('idle'); } },
     };
     walkers.push(w);
   }
   return {
-    all, walkers, queue, clerk, gatePK, aislePKs, stage, partner, playerSpot, wrenSpot,
+    all, walkers, queue, clerk, gatePK, aislePKs, stage, partner, playerSpot, wrenSpot, operator,
     near: (p, r) => all.filter(a => a !== partner && Math.hypot(a.position.x - p.x, a.position.z - p.z) < r),
   };
 }
@@ -597,7 +668,7 @@ function makeQueue(game, rnd, all, penSpot, facing) {
     join(a, isWren = false) { a.isWren = isWren; line.push(a); relayout(); },
     leave(a) { const i = line.indexOf(a); if (i >= 0) line.splice(i, 1); relayout(); },
     trim(n) { while (line.length > n) { const a = line.splice(n, 1)[0]; if (!a.isWren) toPen(a); else { line.splice(n, 0, a); break; } } relayout(); },
-    flush() { for (const a of line.splice(0)) if (a !== game.player.actor) { a.path = null; const s = a.isWren ? [game.wrenSpot.x, game.wrenSpot.z] : penSpot(15, 'f'); a.position.set(s[0], 0, s[1]); a.setYaw(facing(...s)); a.play('idle'); } },
+    flush() { for (const a of line.splice(0)) if (a !== game.player.actor) { a.halt(); const s = a.isWren ? [game.wrenSpot.x, game.wrenSpot.z] : penSpot(15, 'f'); a.position.set(s[0], 0, s[1]); a.setYaw(facing(...s)); a.play('idle'); } },
     until(a) { return new Promise(res => (playerWait = { a, res })); },
   };
   const prev = game.onFrame;
