@@ -82,3 +82,31 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .subtitle { font-size: 18px; }
 }
 .letterbox .hint, .letterbox .objective { opacity: 0 !important; }
+
+/* ── Loading screen ─────────────────────────────────────────────────────── */
+.loading-screen { position: fixed; inset: 0; z-index: 50; background: #07090a; color: #efe6d2; opacity: 0; pointer-events: none; transition: opacity 0.9s ease; overflow: hidden; font-family: 'Barlow', system-ui, sans-serif; }
+.loading-screen.visible { opacity: 1; pointer-events: auto; }
+.loading-screen.leaving { opacity: 0; transition: opacity 1.3s ease; }
+.ls-slides, .ls-slide, .ls-shade { position: absolute; inset: 0; }
+.ls-slide { background-size: cover; background-position: center; opacity: 0; transform: scale(1.04) translate(0, 0); transition: opacity 2s ease, transform 10s linear; filter: saturate(0.9) contrast(1.05); }
+.ls-slide.in { opacity: 1; transform: scale(1.13) translate(var(--dx), var(--dy)); }
+.ls-shade { background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 35%, rgba(0,0,0,0.55) 100%), linear-gradient(to top, rgba(4,5,6,0.92) 0%, rgba(4,5,6,0.35) 34%, rgba(4,5,6,0) 55%), linear-gradient(to bottom, rgba(4,5,6,0.6) 0%, rgba(4,5,6,0) 18%); }
+.ls-top { position: absolute; top: 26px; left: 40px; right: 40px; display: flex; justify-content: space-between; align-items: center; }
+.ls-mark { font: 600 15px/1 'Barlow Condensed', sans-serif; letter-spacing: 0.42em; color: #d6b46a; }
+.ls-voice { background: rgba(10,10,10,0.45); border: 1px solid rgba(214,180,106,0.5); color: #e9dcc0; font: 500 13px 'Barlow Condensed', sans-serif; letter-spacing: 0.12em; text-transform: uppercase; padding: 7px 14px; cursor: pointer; }
+.ls-voice.off { opacity: 0.55; }
+.ls-voice:hover { border-color: #d6b46a; }
+.ls-caption { position: absolute; left: 40px; bottom: 150px; max-width: 640px; opacity: 0; transform: translateY(8px); transition: opacity 0.9s ease, transform 0.9s ease; }
+.ls-caption.in { opacity: 1; transform: none; }
+.ls-kicker { font: 600 14px 'Barlow Condensed', sans-serif; letter-spacing: 0.3em; text-transform: uppercase; color: #d6b46a; margin-bottom: 10px; }
+.ls-text { font: 500 30px/1.28 'Cormorant Garamond', Georgia, serif; color: #f3ead6; text-shadow: 0 2px 18px rgba(0,0,0,0.7); }
+.ls-quote { position: absolute; right: 40px; top: 78px; max-width: 420px; text-align: right; font: italic 500 21px/1.35 'Cormorant Garamond', Georgia, serif; color: rgba(240,228,205,0.82); opacity: 0; transition: opacity 1.2s ease; text-shadow: 0 2px 14px rgba(0,0,0,0.8); }
+.ls-quote.in { opacity: 1; }
+.ls-bottom { position: absolute; left: 40px; right: 40px; bottom: 34px; }
+.ls-stage { display: flex; justify-content: space-between; font: 500 14px 'Barlow Condensed', sans-serif; letter-spacing: 0.18em; text-transform: uppercase; color: #cbbd9c; margin-bottom: 9px; }
+.ls-pct { color: #d6b46a; font-variant-numeric: tabular-nums; }
+.ls-bar { height: 3px; background: rgba(255,255,255,0.12); overflow: hidden; }
+.ls-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #8f6b2e, #e3c27a); box-shadow: 0 0 12px rgba(227,194,122,0.7); }
+.ls-tip { margin-top: 14px; font: 400 14px 'Barlow', sans-serif; color: rgba(225,215,195,0.7); opacity: 0; transition: opacity 0.6s ease; }
+.ls-tip.in { opacity: 1; }
+.ls-tip::before { content: 'TIP  '; color: #d6b46a; font-weight: 500; letter-spacing: 0.15em; }

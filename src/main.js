@@ -7,6 +7,7 @@ import { Director } from './engine/director.js';
 import { Player } from './engine/player.js';
 import { loadClips } from './engine/people.js';
 import { UI, esc } from './ui/ui.js';
+import { LoadingScreen } from './ui/loading.js';
 import { Game } from './game.js';
 import { buildDistrict12 } from './world/district12.js';
 import { chapterOne } from './story/chapter1.js';
@@ -35,13 +36,16 @@ const director = new Director({ camera: renderer.camera, renderer, ui, input, au
 const game = new Game({ scene: renderer.scene, camera: renderer.camera, renderer, ui, input, audio, world, director });
 window.game = game; window.__B = THREE.Box3; window.__RC = THREE.Raycaster;
 
-let ready = false, started = false, d12;
+let ready = false, started = false, d12, loading = null, worldP = 0;
+const STAGES = [[0.2, 'Raising the Justice Building'], [0.3, 'Building the reaping stage'], [0.4, 'Opening the shops on the square'], [0.5, 'Building the Seam'],
+  [0.6, 'Roping off the pens'], [0.7, 'Setting up the Capitol cameras'], [0.8, 'Hanging the bunting'], [1.01, 'Clearing the station platform']];
+const worldProgress = p => { worldP = p; bar.style.width = `${20 + p * 70}%`; loading?.set(0.08 + p * 0.5, STAGES.find(s => p < s[0])[1]); };
 (async () => {
   await renderer.setSky(ASSET + 'hdri/bell_park_dawn_2k.hdr', { intensity: 0.75, rotation: 0.6 });
   bar.style.width = '10%';
   await loadClips();
   bar.style.width = '20%';
-  d12 = await buildDistrict12(renderer.scene, world, p => (bar.style.width = `${20 + p * 70}%`));
+  d12 = await buildDistrict12(renderer.scene, world, worldProgress);
   game.d12 = d12;
   // player: a sixteen-year-old girl from the Seam
   const player = new Player(null, renderer.camera, input, world);
@@ -60,13 +64,15 @@ title.querySelector('#name').addEventListener('keydown', e => { if (e.key === 'E
 
 async function start() {
   if (started) return;
+  if (!loading && !params.has('noload')) { loading = new LoadingScreen(ASSET); loading.show(); loading.set(0.08 + worldP * 0.5, ready ? 'Gathering District 12' : 'Loading District 12'); }
   if (!ready) { title.querySelector('#begin').textContent = 'Loading…'; const wait = () => (ready ? start() : setTimeout(wait, 200)); return wait(); }
   started = true;
   game.state.name = (title.querySelector('#name').value || 'Lia Hollis').trim().replace(/\s+/g, ' ').slice(0, 28);
   audio.unlock();
   game.loading = true;
   title.querySelector('#begin').textContent = 'Preparing the square…';
-  game.onLoaded = () => { title.style.opacity = 0; setTimeout(() => title.remove(), 900); };
+  game.loadProgress = (p, stage) => loading?.set(0.58 + p * 0.42, stage);
+  game.onLoaded = () => { title.style.opacity = 0; setTimeout(() => title.remove(), 900); loading?.hide(); loading = null; };
   input.allowLock = !matchMedia('(pointer: coarse)').matches;
   game.onPrep = () => { game.prep ??= prepareChapterTwo(game); };
   const run = async () => {

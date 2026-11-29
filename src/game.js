@@ -58,6 +58,18 @@ export class Game {
   }
 
   /** Register lights that belong to an area; they're only switched on while the camera is inside it. */
+  /** A hinged leaf that swings open when anyone in `who` comes within reach, and stays open while they pass. */
+  autoDoor(leaf, at, open = 1.5, who = [], reach = 2.3) {
+    const closed = leaf.rotation.y; let target = closed, sounded = false;
+    const f = dt => {
+      const near = who.some(a => a && Math.hypot(a.position.x - at.x, a.position.z - at.z) < reach);
+      target = near ? open : target;
+      if (near && !sounded) { sounded = true; this.audio?.step?.('wood', 0.6); }
+      leaf.rotation.y += (target - leaf.rotation.y) * Math.min(1, dt * 3.5);
+    };
+    this.tickers.add(f); return () => this.tickers.delete(f);
+  }
+
   zoneLights(lights, centre, radius) { (this.lightZones ||= []).push({ lights, centre, radius }); for (const l of lights) l.visible = false; }
 
   update(dt) {

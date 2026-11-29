@@ -146,3 +146,136 @@ export function hang(o, y) {
   _b.setFromObject(o); if (parent) _b.applyMatrix4(_inv.copy(parent.matrixWorld).invert());
   o.position.y += y - _b.max.y; return o;
 }
+
+/**
+ * Assets modelled in Blender (tools/blender). Their materials are named, not stored:
+ *   tex:<folder>:<tile>[:#tint]  ->  shared PBR material, with the baked AO vertex colour multiplied in
+ *   flat:#hex[:roughness]        ->  plain material
+ *   glass / lit                  ->  window glass / lamplit room behind a window
+ */
+/**
+ * Oil paintings for gilt frames: dark varnished portraits of past mayors and Capitol officials,
+ * and two landscapes (the District before the mines, the Capitol skyline). Painted procedurally.
+ */
+function paintingTexture(n) {
+  const c = document.createElement('canvas'); c.width = 384; c.height = 480; const g = c.getContext('2d');
+  let s = n * 9301 + 49297; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const landscape = n === 3 || n === 4;
+  if (landscape) { c.width = 576; c.height = 340; }
+  const W = c.width, H = c.height;
+  const bg = g.createLinearGradient(0, 0, 0, H);
+  if (landscape) {
+    const cap = n === 4;
+    bg.addColorStop(0, cap ? '#c9a77a' : '#9fae9c'); bg.addColorStop(0.55, cap ? '#e8cfa0' : '#d7cfae'); bg.addColorStop(1, '#3d3a2a');
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    if (cap) { // spires against a golden sky
+      for (let i = 0; i < 26; i++) { const x = r() * W, w = 8 + r() * 26, h = 60 + r() * 170; g.fillStyle = `rgba(${90 + r() * 60},${80 + r() * 40},${90 + r() * 50},0.9)`; g.fillRect(x, H * 0.72 - h, w, h); g.beginPath(); g.moveTo(x, H * 0.72 - h); g.lineTo(x + w / 2, H * 0.72 - h - 30 - r() * 40); g.lineTo(x + w, H * 0.72 - h); g.fill(); }
+    } else { // green hills, a river, a line of trees: the District before the coal
+      for (let k = 0; k < 4; k++) { g.fillStyle = ['#6f7d5a', '#5c6c48', '#4c5a3a', '#3c4630'][k]; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 8) g.lineTo(x, H * (0.45 + k * 0.1) + Math.sin(x * 0.01 + k * 2 + n) * 18); g.lineTo(W, H); g.fill(); }
+      g.strokeStyle = '#a9b5ac'; g.lineWidth = 6; g.beginPath(); g.moveTo(W * 0.2, H); g.quadraticCurveTo(W * 0.5, H * 0.7, W * 0.8, H * 0.62); g.stroke();
+    }
+    g.fillStyle = '#3d3a2a'; g.fillRect(0, H * 0.86, W, H * 0.14);
+  } else {
+    bg.addColorStop(0, '#2b2319'); bg.addColorStop(1, '#120e0a'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    const halo = g.createRadialGradient(W / 2, H * 0.36, 10, W / 2, H * 0.4, W * 0.6); halo.addColorStop(0, 'rgba(120,90,55,0.55)'); halo.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = halo; g.fillRect(0, 0, W, H);
+    const coat = ['#1d2230', '#2c2018', '#3a1a1c', '#1e2a22', '#2a2a2a'][n % 5], skin = ['#c49a7a', '#b88a6a', '#d0a888'][n % 3];
+    g.fillStyle = coat; g.beginPath(); g.moveTo(W * 0.12, H); g.quadraticCurveTo(W * 0.18, H * 0.6, W * 0.5, H * 0.56); g.quadraticCurveTo(W * 0.82, H * 0.6, W * 0.88, H); g.fill();
+    g.fillStyle = '#d9cfba'; g.beginPath(); g.moveTo(W * 0.44, H * 0.57); g.lineTo(W * 0.5, H * 0.7); g.lineTo(W * 0.56, H * 0.57); g.fill();
+    g.fillStyle = skin; g.beginPath(); g.ellipse(W / 2, H * 0.4, W * 0.13, H * 0.13, 0, 0, 7); g.fill();
+    g.fillStyle = 'rgba(0,0,0,0.35)'; g.beginPath(); g.ellipse(W * 0.54, H * 0.42, W * 0.09, H * 0.12, 0, 0, 7); g.fill();
+    g.fillStyle = ['#3a2a1a', '#8a8070', '#1a1410', '#5a4030'][n % 4]; g.beginPath(); g.ellipse(W / 2, H * 0.31, W * 0.14, H * 0.07, 0, Math.PI, 0); g.fill();
+    if (n === 0) { g.fillStyle = '#b8935a'; g.font = '600 18px Georgia'; g.textAlign = 'center'; g.fillText('PRESIDENT', W / 2, H * 0.95); g.fillStyle = '#efe7da'; g.fillRect(W * 0.38, H * 0.28, W * 0.24, H * 0.05); }
+  }
+  // varnish: craquelure and darkened edges
+  for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(0,0,0,${r() * 0.08})`; g.fillRect(r() * W, r() * H, 1 + r() * 3, 1); }
+  const v = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(20,10,0,0.55)'); g.fillStyle = v; g.fillRect(0, 0, W, H);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = anisotropy;
+  return t;
+}
+
+const builtMats = new Map();
+let glassMat;
+function builtMaterial(name, coloured = true) {
+  const key = name + (coloured ? '' : '|plain');
+  if (builtMats.has(key)) return builtMats.get(key);
+  let m;
+  const parts = name.split(':');
+  if (parts[0] === 'tex') {
+    m = pbr(parts[1], { size: parseFloat(parts[2]) || 2, color: parts[3] ? new THREE.Color(parts[3]).getHex() : 0xffffff }).clone();
+  } else if (parts[0] === 'flat') {
+    m = new THREE.MeshStandardMaterial({ color: new THREE.Color(parts[1]), roughness: parts[2] ? parseFloat(parts[2]) : 0.85 });
+  } else if (name === 'glass') {
+    glassMat ??= new THREE.MeshPhysicalMaterial({ color: 0xa9bcbc, roughness: 0.06, metalness: 0, transparent: true, opacity: 0.2, envMapIntensity: 0.35, clearcoat: 0.3, depthWrite: false });
+    m = glassMat;
+  } else if (name === 'lit') {
+    m = new THREE.MeshStandardMaterial({ color: 0x3a2814, emissive: 0xffb860, emissiveIntensity: 1.1, roughness: 1 });
+  } else if (name === 'day') {
+    m = new THREE.MeshStandardMaterial({ color: 0xdfe6ea, emissive: 0xd8dfe3, emissiveIntensity: 1.5, roughness: 1 });
+  } else if (parts[0] === 'paint') {
+    m = new THREE.MeshStandardMaterial({ map: paintingTexture(+parts[1]), roughness: 0.55 });
+  } else m = new THREE.MeshStandardMaterial({ color: 0x888888, roughness: 0.9 });
+  if (m !== glassMat) m.vertexColors = coloured;
+  builtMats.set(key, m);
+  return m;
+}
+
+/** Stretch a flat picture's UVs to 0..1 across its largest face (canvas textures, not tiled ones). */
+function fitUVs(geo) {
+  if (geo.userData.fitted) return; geo.userData.fitted = true;
+  geo.computeBoundingBox(); const b = geo.boundingBox, s = b.getSize(new THREE.Vector3());
+  const thin = s.x < s.y && s.x < s.z ? 'x' : s.z < s.y ? 'z' : 'y';
+  const [ua, va] = thin === 'x' ? ['z', 'y'] : thin === 'z' ? ['x', 'y'] : ['x', 'z'];
+  const p = geo.attributes.position, uv = geo.attributes.uv;
+  const v = new THREE.Vector3(), n = geo.attributes.normal;
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    let u = (v[ua] - b.min[ua]) / (s[ua] || 1);
+    if (n && ((thin === 'x' && n.getX(i) > 0) || (thin === 'z' && n.getZ(i) < 0))) u = 1 - u;
+    uv.setXY(i, u, (v[va] - b.min[va]) / (s[va] || 1));
+  }
+  uv.needsUpdate = true;
+}
+
+export async function built(name, { shadows = true } = {}) {
+  const g = await loadGLTF(`models/built/${name}.glb`);
+  prepBuilt(g.scene, shadows);
+  const o = g.scene.clone(true);
+  o.traverse(m => { if (m.isMesh) { m.castShadow = shadows; m.receiveShadow = true; } });
+  return o;
+}
+
+/** Swap a loaded built scene's named materials for the shared game materials (once per file). */
+function prepBuilt(scene, shadows) {
+  if (scene.userData.prepped) return; scene.userData.prepped = true;
+  scene.traverse(m => {
+    if (!m.isMesh) return;
+    if (!Array.isArray(m.material) && m.material.name.startsWith('paint:')) fitUVs(m.geometry);
+    const swap = mm => builtMaterial(mm.name, !!m.geometry.attributes.color);
+    m.material = Array.isArray(m.material) ? m.material.map(swap) : swap(m.material);
+    m.castShadow = shadows; m.receiveShadow = true;
+  });
+}
+
+/**
+ * Many copies of one built asset as InstancedMeshes: one draw per material for the whole set.
+ * `placements` are [{x, y, z, ry, s}]. Returns a Group (flagged keep so static merging leaves it alone).
+ */
+export async function builtInstances(name, placements, { shadows = true } = {}) {
+  const g = await loadGLTF(`models/built/${name}.glb`);
+  prepBuilt(g.scene, shadows);
+  g.scene.updateMatrixWorld(true);
+  const out = new THREE.Group(); out.name = name + '_set'; out.userData.keep = true;
+  const T = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), M4 = new THREE.Matrix4();
+  g.scene.traverse(m => {
+    if (!m.isMesh) return;
+    const im = new THREE.InstancedMesh(m.geometry, m.material, placements.length);
+    placements.forEach((p, i) => {
+      T.compose(new THREE.Vector3(p.x, p.y || 0, p.z), q.setFromAxisAngle(up, p.ry || 0), new THREE.Vector3().setScalar(p.s || 1));
+      im.setMatrixAt(i, M4.multiplyMatrices(T, m.matrixWorld));
+    });
+    im.castShadow = shadows; im.receiveShadow = true;
+    im.computeBoundingSphere();
+    out.add(im);
+  });
+  return out;
+}

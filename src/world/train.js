@@ -188,7 +188,7 @@ export async function buildTrain(scene, world, quality = 'high') {
     ['food_pomegranate_01', 0.15, tz + 0.1], ['food_lychee_01', -0.1, tz + 0.9], ['food_kiwi_01', 0.3, tz + 0.75], ['bananas', -0.3, tz + 1.4], ['croissant', 0.0, tz - 0.6]];
   const tableTop = { x0: -0.48, x1: 0.48, z0: tz - 1.68, z1: tz + 1.68 };
   for (const [n, x, z] of food) seat(await put(n, x, table, z, Math.random() * 6), 0.805, tableTop);
-  for (const [n, x, z] of [['croissant', -W + 0.3, dz1 - 2.8], ['food_apple_01', -W + 0.3, dz1 - 2.2], ['wine_bottles_01', -W + 0.32, dz1 - 1.2], ['wine_bottles_01', -W + 0.28, dz1 - 1.05], ['brass_vase_01', W - 0.3, dz0 + 1.4], ['potted_plant_01', W - 0.3, dz0 + 3.2]]) {
+  for (const [n, x, z] of [['croissant', -W + 0.3, dz1 - 2.8], ['food_apple_01', -W + 0.3, dz1 - 2.2], ['wine_bottles_01', -W + 0.32, dz1 - 1.2], ['wine_bottles_01', -W + 0.28, dz1 - 1.05], ['brass_vase_01', W - 0.3, dz0 + 1.4], ['potted_plant_02', W - 0.3, dz0 + 3.2]]) {
     const bx = x < 0 ? { x0: -W + 0.05, x1: -W + 0.55 } : { x0: W - 0.55, x1: W - 0.05 };
     seat(await put(n, x, 0.9, z, 0), 0.9, { ...bx, z0: -1e9, z1: 1e9 });
   }

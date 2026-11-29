@@ -15,7 +15,8 @@ TEXTURES = ['cobblestone_floor_04', 'brown_mud_dry', 'old_planks_02', 'distresse
             'large_red_bricks', 'factory_brick', 'grey_plaster', 'old_wooden_floor_01', 'concrete_floor_worn_001',
             'dark_wood', 'forest_floor', 'gravel_road', 'rusty_metal_02', 'red_brick_03', 'wood_planks_dirt',
             'black_walnut_veneer_02', 'velour_velvet', 'quatrefoil_jacquard_fabric', 'marble_01', 'marble_tiles', 'terrazzo_tiles',
-            'rectangular_facade_tiles', 'concrete_tile_facade', 'metal_plate', 'leather_white', 'brushed_concrete', 'coast_sand_rocks_02']
+            'rectangular_facade_tiles', 'concrete_tile_facade', 'metal_plate', 'leather_white', 'brushed_concrete', 'coast_sand_rocks_02',
+            'weathered_plank_siding', 'wood_peeling_paint_weathered', 'weathered_peeling_timber', 'rough_wood', 'raw_plank_wall', 'peeling_painted_wall', 'wood_table_worn', 'weathered_planks']
 MODELS = ['WoodenTable_01', 'WoodenChair_01', 'wooden_crate_01', 'Barrel_01', 'street_lamp_01', 'Lantern_01',
           'wooden_bucket_01', 'metal_trash_can', 'painted_wooden_bench', 'old_bed_frame', 'vintage_suitcase',
           'wicker_basket_01', 'wooden_stool_01', 'Megaphone_01', 'vintage_video_camera', 'flood_lights',
@@ -27,7 +28,11 @@ MODELS = ['WoodenTable_01', 'WoodenChair_01', 'wooden_crate_01', 'Barrel_01', 's
           'Chandelier_01', 'Chandelier_02', 'Sofa_01', 'sofa_03', 'coffee_table_round_01', 'wine_bottles_01', 'brass_goblets', 'tea_set_01',
           'croissant', 'strawberry_chocolate_cake', 'carrot_cake', 'food_pomegranate_01', 'food_kiwi_01', 'food_lychee_01', 'food_apple_01', 'bananas',
           'side_table_01', 'mid_century_lounge_chair', 'modern_arm_chair_01', 'potted_plant_01', 'potted_plant_02', 'round_wooden_table_01',
-          'dining_chair_02', 'GothicBed_01', 'throw_pillows_01', 'ClassicNightstand_01', 'brass_candleholders', 'lantern_chandelier_01', 'brass_vase_01']
+          'dining_chair_02', 'GothicBed_01', 'throw_pillows_01', 'ClassicNightstand_01', 'brass_candleholders', 'lantern_chandelier_01', 'brass_vase_01',
+          'vintage_grandfather_clock_01', 'ClassicConsole_01', 'Ottoman_01', 'fancy_picture_frame_01', 'fancy_picture_frame_02', 'mantel_clock_01',
+          'marble_bust_01', 'decorative_book_set_01', 'antique_ceramic_vase_01', 'Chandelier_03', 'sofa_02', 'vintage_cabinet_01', 'side_table_tall_01',
+          'GothicCommode_01', 'vintage_oil_lamp', 'wooden_cutting_board', 'wooden_spoon', 'yellow_onion', 'wooden_broom', 'wooden_bucket_02',
+          'wicker_basket_02', 'CashRegister_01', 'wooden_barrels_01', 'street_lamp_02', 'standing_chalkboard_01', 'wooden_ladder', 'wall_clock']
 
 def hdri(name, res):
     f = json.loads(get(API + name))['hdri'][res]['hdr']
@@ -48,7 +53,9 @@ def model(name, res='1k'):
     for rel, inc in f.get('include', {}).items():
         save(inc['url'], os.path.join(d, rel))
 
+only = sys.argv[1:]
 for kind, items in (('hdri', HDRIS.items()), ('tex', TEXTURES), ('model', MODELS)):
+    if only and kind not in only: continue
     for it in items:
         try:
             if kind == 'hdri': hdri(*it)

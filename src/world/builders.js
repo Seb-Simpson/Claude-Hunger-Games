@@ -121,17 +121,20 @@ export function shop(mats, name, { w = 9, d = 8, h = 6.4, brick = 'brick', awnin
 }
 
 /** Rope barrier between posts, with sag. */
-export function ropeLine(mats, points, { postH = 1.0, sag = 0.12 } = {}) {
+export function ropeLine(mats, points, { postH = 1.0, sag = 0.12, posts } = {}) {
   const g = new THREE.Group();
-  const postGeo = new THREE.CylinderGeometry(0.045, 0.06, postH, 8);
-  for (const [x, z] of points) {
-    const p = new THREE.Mesh(postGeo, mats.darkWood); p.position.set(x, postH / 2, z); p.castShadow = true; g.add(p);
+  // with a `posts` list the caller instances proper iron stanchions there; the rope hangs from their eyes
+  const at = posts ? 0.88 : postH - 0.08;
+  if (posts) for (const [x, z] of points) { if (!posts.some(p => Math.abs(p.x - x) < 0.05 && Math.abs(p.z - z) < 0.05)) posts.push({ x, z }); }
+  else {
+    const postGeo = new THREE.CylinderGeometry(0.045, 0.06, postH, 8);
+    for (const [x, z] of points) { const p = new THREE.Mesh(postGeo, mats.darkWood); p.position.set(x, postH / 2, z); p.castShadow = true; g.add(p); }
   }
   for (let i = 0; i < points.length - 1; i++) {
     const [x0, z0] = points[i], [x1, z1] = points[i + 1];
-    const mid = new THREE.Vector3((x0 + x1) / 2, postH - 0.08 - sag, (z0 + z1) / 2);
-    const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(x0, postH - 0.08, z0), mid, new THREE.Vector3(x1, postH - 0.08, z1));
-    const r = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.018, 5), mats.rope); r.castShadow = true; g.add(r);
+    const mid = new THREE.Vector3((x0 + x1) / 2, at - sag, (z0 + z1) / 2);
+    const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(x0, at, z0), mid, new THREE.Vector3(x1, at, z1));
+    const r = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.016, 5), mats.rope); r.castShadow = true; g.add(r);
   }
   return g;
 }

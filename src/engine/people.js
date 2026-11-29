@@ -213,7 +213,10 @@ export async function buildPerson(spec) {
   baseMesh.parent.add(mesh);
   mesh.position.copy(baseMesh.position); mesh.quaternion.copy(baseMesh.quaternion); mesh.scale.copy(baseMesh.scale);
   mesh.bind(skeleton, baseMesh.bindMatrix);
-  mesh.castShadow = spec.castShadow ?? hero; mesh.receiveShadow = true; mesh.frustumCulled = false;
+  mesh.castShadow = spec.castShadow ?? hero; mesh.receiveShadow = true;
+  // cull people who are off screen: the bind-pose sphere, padded for arms and legs in motion
+  if (!geo.boundingSphere) geo.computeBoundingSphere();
+  mesh.boundingSphere = geo.boundingSphere.clone(); mesh.boundingSphere.radius *= 1.45;
   // drop the original part meshes; the merged mesh replaces them
   const old = []; root.traverse(o => { if (o.isMesh && o !== mesh) old.push(o); }); for (const o of old) o.parent.remove(o);
   const s = spec.scale ?? 1;
