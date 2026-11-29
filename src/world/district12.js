@@ -134,8 +134,9 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
     g.add(box(0.9, 1.15, 0.6, mats.darkWood, { y: 0.575 }));
     const sealPlate = new THREE.Mesh(new THREE.CircleGeometry(0.28, 32), new THREE.MeshStandardMaterial({ map: sealTexture({ w: 256, h: 256, text: '' }), roughness: 0.5 }));
     sealPlate.position.set(0, 0.65, 0.305); g.add(sealPlate);
-    const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.5), flat(0x222222, { metalness: 0.8, roughness: 0.3 })); stand.position.set(0, 1.4, 0.15); stand.rotation.x = 0.5; g.add(stand);
-    const mic = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.06, 4, 10), flat(0x333333, { metalness: 0.7, roughness: 0.35 })); mic.position.set(0, 1.62, 0.28); mic.rotation.x = 0.9; g.add(mic);
+    // the microphone leans back over the lectern toward whoever is speaking (the speaker stands on the -z side)
+    const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.5), flat(0x222222, { metalness: 0.8, roughness: 0.3 })); stand.position.set(0, 1.38, -0.1); stand.rotation.x = -0.55; g.add(stand);
+    const mic = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.06, 4, 10), flat(0x333333, { metalness: 0.7, roughness: 0.35 })); mic.position.set(0, 1.6, -0.25); mic.rotation.x = -0.9; g.add(mic);
     root.add(g); S(0, -16.4, 1, 0.7, { y: L.stage.top, h: 1.2 });
   }
   // dignitaries' chairs at the back of the stage
@@ -432,14 +433,24 @@ async function buildHall(mats, root, statics, world) {
   const wnd = windowUnit(mats, 1.3, 2.4); wnd.position.set(R.x1 - 0.11, R.y + 2.1, cz); wnd.rotation.y = -Math.PI / 2; wnd.children[0].material = winMat; g.add(wnd);
   const drape = flat(0x6b1a1a, { roughness: 1, side: THREE.DoubleSide });
   for (const dz of [-1.1, 1.1]) g.add(box(0.06, 3.4, 0.6, drape, { x: R.x1 - 0.2, y: R.y + 2.0, z: cz + dz }));
+  // the door: frame fixed in the wall, leaf on a hinge so it can actually open
   const dr = door(mats, 1.2, 2.5); dr.position.set(cx, R.y, R.z1 - 0.11); dr.rotation.y = Math.PI; g.add(dr);
+  const hinge = new THREE.Group(); hinge.position.set(cx + 0.6, R.y, R.z1 - 0.13); g.add(hinge);
+  for (const part of [dr.children[0], dr.children[4]]) { const wp = part.position.clone(); dr.remove(part); part.position.set(-0.6 + (wp.x * -1 + 0), wp.y, -wp.z); hinge.add(part); }
+  // a worn rug, a sofa and table for visitors, a chandelier, a plant: the room the Capitol keeps for goodbyes
+  const rug = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 3.0).rotateX(-Math.PI / 2), pbr('quatrefoil_jacquard_fabric', { size: 1.2, color: 0x7a2a26 })); rug.position.set(cx, R.y + 0.03, cz + 0.3); rug.receiveShadow = true; g.add(rug);
+  for (const [n, x, z, ry, sc] of [['Sofa_01', R.x0 + 0.7, cz + 0.4, Math.PI / 2, 1], ['coffee_table_round_01', cx - 1.6, cz + 0.4, 0, 1], ['potted_plant_02', R.x1 - 0.5, R.z0 + 0.5, 0, 1], ['side_table_01', R.x1 - 0.5, cz - 2.3, 0, 1]]) {
+    const o = await prop(n, { scale: sc }); o.position.set(x, R.y, z); o.rotation.y = ry; g.add(o);
+  }
+  const vase = await prop('brass_vase_01', { scale: 0.6 }); vase.position.set(R.x1 - 0.5, R.y + 0.62, cz - 2.3); g.add(vase);
+  const ch = await prop('Chandelier_02', { scale: 0.6 }); ch.position.set(cx, R.y + R.h - 0.05, cz); g.add(ch);
   root.add(g);
   const chairs = [];
   for (const [x, z, ry] of [[-2.2, -35.6, 0.6], [2.4, -36.3, -0.5]]) { const c = await prop('ArmChair_01'); c.position.set(x, R.y, z); c.rotation.y = ry; g.add(c); chairs.push(c); }
   const mir = await prop('ornate_mirror_01'); mir.position.set(R.x0 + 0.16, R.y + 1.6, cz); mir.rotation.y = Math.PI / 2; g.add(mir);
   const light = new THREE.PointLight(0xffd8a8, 6, 9, 2); light.position.set(cx, R.y + 3.6, cz); g.add(light);
   g.visible = false;
-  return { group: g, light, spawn: new THREE.Vector3(0.4, R.y, -33.4), door: new THREE.Vector3(cx, R.y, R.z1 - 0.6) };
+  return { group: g, light, hinge, spawn: new THREE.Vector3(0.4, R.y, -33.4), door: new THREE.Vector3(cx, R.y, R.z1 - 0.6) };
 }
 
 /** Low hills with forest and the mine headframe: what you see over the rooftops. */

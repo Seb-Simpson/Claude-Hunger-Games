@@ -31,7 +31,7 @@ export const M = () => ({
 export function windowUnit(mats, w = 0.9, h = 1.2, { lit = false } = {}) {
   const g = new THREE.Group();
   const glass = new THREE.Mesh(new THREE.PlaneGeometry(w, h), lit ? mats.glassLit : mats.glass);
-  glass.position.z = -0.02; g.add(glass);
+  glass.position.z = 0.012; g.add(glass); // just proud of the wall face, behind the glazing bars
   const t = 0.07;
   g.add(box(w + t * 2, t, 0.1, mats.trim, { y: h / 2 + t / 2, cast: false }));
   g.add(box(w + t * 2, t, 0.1, mats.trim, { y: -h / 2 - t / 2, cast: false }));

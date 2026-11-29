@@ -32,6 +32,30 @@ export const TRAIN_MOOD = {
     lift: [0.01, 0.01, 0.012], gain: [1.02, 1.0, 1.02], shadowTint: [0.0, 0.002, 0.01], highlightTint: [0.02, 0.014, 0.0], bleach: 0, haze: 0xd6e0ea, hazeDensity: 0.0003, hazeHeight: -10, hazeFalloff: 0.006, rays: 0.25, scatter: 0.5 },
 };
 
+/**
+ * Build Chapter II's world (train, landscape, Capitol, arrival platform) ahead of time. Chapter I starts this in the
+ * background once you're walking to the square, so there's no long black screen when the chapter changes.
+ * Shaders are compiled now and sky images loaded now, rather than on the first frame they're needed.
+ */
+export async function prepareChapterTwo(game) {
+  const { world, renderer } = game;
+  const train = await buildTrain(game.scene, world, renderer.quality);
+  const exterior = trainExterior(); exterior.position.set(STATION.railX, 0.15, -24); game.scene.add(exterior);
+  const skyline = buildSkyline(); skyline.visible = false; train.outside.group.add(skyline); train.outside.state.skyline = skyline;
+  const platform = buildArrivalPlatform(); platform.group.visible = false; train.root.add(platform.group);
+  // only the carriage you're in is lit
+  game.zoneLights(train.lights.sleeper, new THREE.Vector3(TX, 0, 10), 13);
+  game.zoneLights(train.lights.dining, new THREE.Vector3(TX, 0, 31.5), 12);
+  game.zoneLights([...train.lights.obs, ...platform.lights], new THREE.Vector3(TX, 0, 53), 13);
+  for (const sky of ['kloofendal_48d_partly_cloudy_puresky_2k.hdr', 'aarfontein_dawn_2_2k.hdr']) await renderer.preloadSky(ASSET + 'hdri/' + sky);
+  try {
+    train.root.visible = true; skyline.visible = true; platform.group.visible = true;
+    await renderer.renderer.compileAsync(train.root, renderer.camera, game.scene);
+  } catch (e) { console.warn('shader prewarm skipped', e); }
+  train.root.visible = false; skyline.visible = false; platform.group.visible = false;
+  return { train, exterior, skyline, platform };
+}
+
 export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
   const { director: d, ui, audio, world, renderer, player } = game;
   const S = game.state, first = S.name.split(' ')[0];
@@ -52,10 +76,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
   game.interactables = []; world.clearZones(); game.tv.on = false;
 
   // ── Build the train and the Capitol ──────────────────────────────────────
-  const train = await buildTrain(game.scene, world);
-  const exterior = trainExterior(); exterior.position.set(STATION.railX, 0.15, -24); game.scene.add(exterior);
-  const skyline = buildSkyline(); skyline.visible = false; train.outside.group.add(skyline); train.outside.state.skyline = skyline;
-  const platform = buildArrivalPlatform(); platform.group.visible = false; train.root.add(platform.group);
+  const { train, exterior, skyline, platform } = await (game.prep ??= prepareChapterTwo(game));
   const crew = await stationCrowd();
   game.loading = false; game.onLoaded?.();
   ui.hint('');
@@ -73,7 +94,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     game.d12.hall.group.visible = false;
     renderer.setMood(MOOD.outdoor);
     audio.setBeds({ room: 0, wind: 0.5, crowd: 0.35, hum: 0.2, birds: 0.1, mine: 0 }, 1);
-    me.path = null; me.position.set(x - 0.4, P.top, -4); me.setYaw(Math.PI);
+    me.halt(); me.position.set(x - 0.4, P.top, -4); me.setYaw(Math.PI);
     tam.position.set(x + 0.4, P.top, -3.6); tam.setYaw(Math.PI);
     escort.position.set(x, P.top, -9); escort.setYaw(0); escort.play('talk');
     mentor.position.set(x - 0.4, P.top, -14.5); mentor.setYaw(Math.PI / 2); mentor.play('idle');
@@ -105,7 +126,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
   async function compartment() {
     // Your compartment. More room than your whole house. Hot water, clothes in a drawer that fit you.
     const [bx, bz] = SPOTS.myBerth;
-    me.path = null; me.position.set(TX + bx + 0.5, 0, bz + 0.6); me.setYaw(-Math.PI / 2);
+    me.halt(); me.position.set(TX + bx + 0.5, 0, bz + 0.6); me.setYaw(-Math.PI / 2);
     player.faceCamera(Math.PI / 2, 0.08);
     train.outside.state.speed = 0; train.outside.state.target = 46;
     audio.setBeds({ room: 0.9, hum: 0.25, wind: 0.2 }, 2);
@@ -140,7 +161,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     for (const sh of duskShafts) game.tickers.add(sh.update);
     d.setRig({ key: 4, rim: 10, keyColor: 0xffd8b0, rimColor: 0xffa860 });
     const seats = SPOTS.diningSeats;
-    const sit = (a, k) => { const [x, z, ry] = seats[k]; a.path = null; a.position.set(TX + x * 1.25, 0, z); a.setYaw(ry); a.play('sitTalk'); a.rest = 'sit'; };
+    const sit = (a, k) => { const [x, z, ry] = seats[k]; a.halt(); a.position.set(TX + x * 1.25, 0, z); a.setYaw(ry); a.play('sitTalk'); a.rest = 'sit'; };
     player.setMode('locked');
     sit(me, 'me'); sit(tam, 'tam'); sit(mentor, 'mentor'); sit(escort, 'escort');
     mentor.play('sit'); tam.play('sit'); me.play('sit');
@@ -184,7 +205,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     setTime('night');
     const sofa = [TX - 0.55, CAR.obs[0] + 3.6];
     player.setMode('locked');
-    me.path = null; me.position.set(TX - 0.45, 0, CAR.obs[0] + 3.9); me.setYaw(Math.PI); me.play('sit'); me.rest = 'sit';
+    me.halt(); me.position.set(TX - 0.45, 0, CAR.obs[0] + 3.9); me.setYaw(Math.PI); me.play('sit'); me.rest = 'sit';
     tam.position.set(TX + 0.75, 0, CAR.obs[0] + 4.9); tam.setYaw(-Math.PI / 2 - 0.4); tam.play('sit');
     mentor.position.set(TX - 0.9, 0, CAR.obs[1] - 2.6); mentor.setYaw(Math.PI); mentor.play('sit');
     escort.position.set(TX - 0.5, 0, CAR.obs[0] + 3.0); escort.setYaw(Math.PI); escort.play('sit');
@@ -225,7 +246,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     game.despawn(escort); game.despawn(mentor);
     const lamp = new THREE.PointLight(0xffc88a, 3.2, 6, 2); lamp.position.set(TX - 1.0, 1.6, CAR.obs[1] - 2.2); game.scene.add(lamp);
     me.play('idle'); me.rest = 'idle'; me.position.set(TX - 0.2, 0, CAR.obs[0] + 4.6);
-    tam.path = null; tam.position.set(TX + 0.4, 0, CAR.obs[1] - 0.9); tam.setYaw(0); tam.play('rail'); tam.rest = 'rail';
+    tam.halt(); tam.position.set(TX + 0.4, 0, CAR.obs[1] - 0.9); tam.setYaw(0); tam.play('rail'); tam.rest = 'rail';
     player.faceCamera(0, 0.1);
     player.setMode('free');
     ui.objective('Observation car', 'Tam is still at the back window.');
@@ -255,8 +276,8 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     // Morning: the mountains, a tunnel, and then the Capitol, all at once.
     setTime('day');
     player.setMode('locked');
-    me.path = null; me.play('idle'); me.position.set(TX - 1.0, 0, CAR.obs[0] + 9); me.setYaw(-Math.PI / 2);
-    tam.path = null; tam.play('idle'); tam.position.set(TX - 1.0, 0, CAR.obs[0] + 10.2); tam.setYaw(-Math.PI / 2);
+    me.halt(); me.play('idle'); me.position.set(TX - 1.0, 0, CAR.obs[0] + 9); me.setYaw(-Math.PI / 2);
+    tam.halt(); tam.play('idle'); tam.position.set(TX - 1.0, 0, CAR.obs[0] + 10.2); tam.setYaw(-Math.PI / 2);
     const fans = await capitolCrowd();          // built now, revealed at the platform
     fans.show(false);
     d.begin({ letterbox: true });
@@ -326,8 +347,8 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     for (const a of crew) game.despawn(a);
     crew.length = 0;
     // the train’s lamps are the light indoors; the sun still comes through the windows
-    me.path = null; me.position.set(TX - 0.1, 0, SPOTS.myBerth[1] + 0.6);
-    for (const a of [tam, mentor, escort]) { if (!game.actors.includes(a)) continue; a.path = null; a.position.set(TX + 1.0, 0, 6 + Math.random() * 4); }
+    me.halt(); me.position.set(TX - 0.1, 0, SPOTS.myBerth[1] + 0.6);
+    for (const a of [tam, mentor, escort]) { if (!game.actors.includes(a)) continue; a.halt(); a.position.set(TX + 1.0, 0, 6 + Math.random() * 4); }
     tam.position.set(TX - 0.3, 0, 12.4); tam.setYaw(Math.PI);
     mentor.position.set(TX + 0.62 * 1.25, 0, 34.2); mentor.setYaw(-Math.PI / 2); mentor.play('sit');
     escort.position.set(TX + 1.0, 0, 24.5); escort.setYaw(Math.PI);

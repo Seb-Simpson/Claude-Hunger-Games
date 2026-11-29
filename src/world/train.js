@@ -31,7 +31,8 @@ export function glassMaterial({ opacity = 0.16, tint = 0xdbe6e4 } = {}) {
     transparent: true, opacity: opacity * 2.0, alphaMap: t, envMapIntensity: 0.22, depthWrite: false, side: THREE.DoubleSide });
 }
 
-export async function buildTrain(scene, world) {
+export async function buildTrain(scene, world, quality = 'high') {
+  const lights = { sleeper: [], dining: [], obs: [] };
   const root = new THREE.Group(); root.name = 'train'; root.position.x = TX; scene.add(root);
   const statics = new THREE.Group(); root.add(statics);
   const W = CAR.w / 2, H = CAR.h;
@@ -137,12 +138,13 @@ export async function buildTrain(scene, world) {
       statics.add(box(0.8, 0.14, 1.95, c === 3 ? m.velvetGreen : m.velvet, { x: -W + 0.45, y: 0.49, z: bz }));
       statics.add(box(0.12, 0.55, 1.95, c === 3 ? m.velvetGreen : m.velvet, { x: -W + 0.08, y: 0.8, z: bz }));
       S(-W + 0.45, bz, 0.9, 2.05, { h: 0.6 });
-      statics.add(box(0.5, 0.04, 0.5, m.wood, { x: -0.25, y: 0.7, z: b - 0.45 }));
-      statics.add(box(0.06, 0.68, 0.06, m.brass, { x: -0.25, y: 0.34, z: b - 0.45 }));
-      S(-0.25, b - 0.45, 0.5, 0.5, { h: 0.8 });
+      // little table under the window beyond the berth, out of the way of the door
+      statics.add(box(0.5, 0.04, 0.5, m.wood, { x: -1.05, y: 0.7, z: b - 0.55 }));
+      statics.add(box(0.06, 0.68, 0.06, m.brass, { x: -1.05, y: 0.34, z: b - 0.55 }));
+      S(-1.05, b - 0.55, 0.5, 0.5, { h: 0.8 });
     }
     // corridor lamps
-    for (let z = 5; z < z1; z += 10) { const l = new THREE.PointLight(0xffcf90, 2.2, 7, 2); l.position.set(1.0, 2.25, z); root.add(l); }
+    for (let z = 5; z < z1; z += 10) { const l = new THREE.PointLight(0xffcf90, 2.2, 7, 2); l.position.set(1.0, 2.25, z); root.add(l); lights.sleeper.push(l); }
   }
 
   // ── Dining car ───────────────────────────────────────────────────────────
@@ -154,8 +156,8 @@ export async function buildTrain(scene, world) {
   // sideboard along the back wall
   statics.add(box(0.5, 0.9, 3.2, m.wood, { x: -W + 0.3, y: 0.45, z: dz1 - 2.0 })); S(-W + 0.3, dz1 - 2.0, 0.55, 3.2, { h: 1 });
   statics.add(box(0.5, 0.9, 3.2, m.wood, { x: W - 0.3, y: 0.45, z: dz0 + 2.2 })); S(W - 0.3, dz0 + 2.2, 0.55, 3.2, { h: 1 });
-  const diningLight = new THREE.PointLight(0xffd8a8, 4.5, 7, 2); diningLight.position.set(0, 2.1, tz); diningLight.castShadow = true; diningLight.shadow.mapSize.setScalar(512); diningLight.shadow.bias = -0.002; root.add(diningLight);
-  for (const z of [dz0 + 3, dz1 - 3]) { const l = new THREE.PointLight(0xffd6a0, 1.8, 5, 2); l.position.set(0, 2.2, z); root.add(l); }
+  const diningLight = new THREE.PointLight(0xffd8a8, 4.5, 7, 2); diningLight.position.set(0, 2.1, tz); diningLight.castShadow = quality === 'high'; lights.dining.push(diningLight); diningLight.shadow.mapSize.setScalar(512); diningLight.shadow.bias = -0.002; root.add(diningLight);
+  for (const z of [dz0 + 3, dz1 - 3]) { const l = new THREE.PointLight(0xffd6a0, 1.8, 5, 2); l.position.set(0, 2.2, z); root.add(l); lights.dining.push(l); }
 
   // ── Observation car ──────────────────────────────────────────────────────
   const [oz0, oz1] = CAR.obs;
@@ -163,8 +165,8 @@ export async function buildTrain(scene, world) {
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.18), screenMat); screen.position.set(0, 1.45, oz0 + 0.095); root.add(screen);
   statics.add(box(2.24, 1.32, 0.06, m.dark, { y: 1.45, z: oz0 + 0.04 }));
   statics.add(box(1.8, 0.5, 0.45, m.wood, { y: 0.25, z: oz0 + 0.3 })); S(0, oz0 + 0.3, 1.8, 0.5, { h: 0.6 });
-  for (const z of [oz0 + 6, oz0 + 13]) { const l = new THREE.PointLight(0xffd6a0, 1.4, 5, 2); l.position.set(0, 2.25, z); root.add(l); }
-  const obsLight = new THREE.PointLight(0x9ab6ff, 0, 4, 2); obsLight.position.set(0, 1.4, oz0 + 1.2); root.add(obsLight); // screen glow
+  for (const z of [oz0 + 6, oz0 + 13]) { const l = new THREE.PointLight(0xffd6a0, 1.4, 5, 2); l.position.set(0, 2.25, z); root.add(l); lights.obs.push(l); }
+  const obsLight = new THREE.PointLight(0x9ab6ff, 0, 4, 2); obsLight.position.set(0, 1.4, oz0 + 1.2); root.add(obsLight); lights.obs.push(obsLight); // screen glow
 
   // ── Props ────────────────────────────────────────────────────────────────
   const put = async (name, x, y, z, ry = 0, { solid, scale = 1, keep } = {}) => {
@@ -175,8 +177,8 @@ export async function buildTrain(scene, world) {
   };
   // compartments: pillows, a mirror on the partition wall of yours
   for (let c = 0; c < 4; c++) seat(await put('throw_pillows_01', -W + 0.45, 0.56, c * 5 + 1.4, Math.PI / 2), 0.56);
-  seat(await put('vintage_suitcase', -0.2, 0, 18.9, 0.4, { solid: [0.6, 0.4] }), 0);
-  seat(await put('brass_candleholders', -0.25, 0.72, 19.55, 0, { scale: 0.6 }), 0.72, { x0: -0.5, x1: 0, z0: 19.3, z1: 19.8 });
+  seat(await put('vintage_suitcase', -0.3, 0, 15.45, 0.2, { solid: [0.5, 0.35] }), 0);
+  seat(await put('brass_candleholders', -1.05, 0.72, 19.45, 0, { scale: 0.5 }), 0.72, { x0: -1.3, x1: -0.8, z0: 19.2, z1: 19.7 });
   // dining: chairs around the table, a chandelier, the food
   for (const [k, [x, z, ry]] of Object.entries(SPOTS.diningSeats)) { const c = await put('dining_chair_02', x * 1.25, 0, z, ry); c.userData.seat = k; }
   for (const [x, z, ry] of [[-0.78, 29.0, Math.PI / 2], [0.78, 33.6, -Math.PI / 2]]) await put('dining_chair_02', x, 0, z, ry);
@@ -205,7 +207,7 @@ export async function buildTrain(scene, world) {
 
   const outside = buildLandscape(root);
   root.visible = false;
-  return { root, outside, screen, screenMat, obsLight, diningLight, occluders, spots: SPOTS };
+  return { root, outside, screen, screenMat, obsLight, diningLight, occluders, spots: SPOTS, lights };
 }
 
 /** Window openings for a car, shared by the interior shell and the exterior body so they line up. */

@@ -10,7 +10,7 @@ import { UI, esc } from './ui/ui.js';
 import { Game } from './game.js';
 import { buildDistrict12 } from './world/district12.js';
 import { chapterOne } from './story/chapter1.js';
-import { chapterTwo } from './story/chapter2.js';
+import { chapterTwo, prepareChapterTwo } from './story/chapter2.js';
 
 const ASSET = import.meta.env.BASE_URL + 'assets/';
 const canvas = document.getElementById('view');
@@ -68,6 +68,7 @@ async function start() {
   title.querySelector('#begin').textContent = 'Preparing the square…';
   game.onLoaded = () => { title.style.opacity = 0; setTimeout(() => title.remove(), 900); };
   input.allowLock = !matchMedia('(pointer: coarse)').matches;
+  game.onPrep = () => { game.prep ??= prepareChapterTwo(game); };
   const run = async () => {
     const ch = params.get('chapter') || '1', scene = params.get('scene');
     const cast = ch === '1' ? await chapterOne(game, { skipTo: scene }) : {};

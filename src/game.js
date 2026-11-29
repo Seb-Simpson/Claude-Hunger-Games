@@ -57,8 +57,15 @@ export class Game {
     this.tv.cam.lookAt(p.x, p.y + 1.5, p.z); this.tv.cam.fov = 30; this.tv.cam.updateProjectionMatrix();
   }
 
+  /** Register lights that belong to an area; they're only switched on while the camera is inside it. */
+  zoneLights(lights, centre, radius) { (this.lightZones ||= []).push({ lights, centre, radius }); for (const l of lights) l.visible = false; }
+
   update(dt) {
     this.frame++;
+    if (this.lightZones && this.frame % 10 === 0) {
+      const c = this.camera.position;
+      for (const z of this.lightZones) { const on = Math.hypot(c.x - z.centre.x, c.z - z.centre.z) < z.radius; for (const l of z.lights) l.visible = on; }
+    }
     for (const t of this.tickers) t(dt);
     const pp = this.player.position;
     for (const a of this.actors) {
@@ -94,10 +101,11 @@ export class Game {
   renderFeed(renderer, screens) {
     if (!screens?.length || !this.tv.on) return;
     if (!this.tv.rt) {
-      this.tv.rt = new THREE.WebGLRenderTarget(512, 288, { type: THREE.HalfFloatType });
+      const hi = renderer.quality === 'high';
+      this.tv.rt = new THREE.WebGLRenderTarget(hi ? 512 : 384, hi ? 288 : 216, { type: THREE.HalfFloatType });
       for (const s of screens) { s.userData.standby = s.material; s.material = new THREE.MeshBasicMaterial({ map: this.tv.rt.texture }); }
     }
-    if (this.frame % 6) return;
+    if (this.frame % (renderer.quality === 'high' ? 6 : 12)) return;
     for (const s of screens) s.visible = false;
     const r = renderer.renderer, prev = r.getRenderTarget(), auto = r.shadowMap.autoUpdate;
     r.shadowMap.autoUpdate = false; // reuse this frame's shadows rather than rendering them again for the screen

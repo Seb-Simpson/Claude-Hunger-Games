@@ -43,6 +43,7 @@ export async function chapterOne(game, { skipTo } = {}) {
   ];
   for (const sh of shafts) game.tickers.add(sh.update);
   const bounce = new THREE.PointLight(0xffc890, 1.2, 4.5, 2); bounce.position.set(L.home.x + 1.5, 1.1, L.home.z - 0.4); game.scene.add(bounce);
+  game.zoneLights([bounce], new THREE.Vector3(L.home.x, 0, L.home.z), 9);
   game.d12Atmos = { smk, dust, shafts };
   const crowd = await populateSquare(game, rnd);
   game.loading = false; game.onLoaded?.();
@@ -84,6 +85,9 @@ export async function chapterOne(game, { skipTo } = {}) {
     c.fx();
     await d.say(SISTER, S.flags.reassured ? '“…Okay.” She doesn\'t sound like she believes you, but she stops twisting her sleeve.' : '“The back. No cameras.” She repeats it under her breath like a lesson.');
     await d.end();
+    // hand control back looking across the room toward the curtained corner where the dress is
+    me.halt(); me.position.set(L.home.x + 1.3, 0.31, L.home.z + 0.3); me.setYaw(-Math.PI / 2 - 0.1);
+    player.faceCamera(Math.PI / 2 - 0.1, 0.12); player.camPos.set(0, 0, 0);
     player.distTarget = 1.7; player.dist = 1.7;
     player.setMode('free');
     ui.objective('The Seam · Home', 'Change into your mother\'s blue dress.');
@@ -107,6 +111,7 @@ export async function chapterOne(game, { skipTo } = {}) {
   }
 
   async function road() {
+    setTimeout(() => game.onPrep?.(), 4000); // start building the train while you walk
     player.distTarget = 2.6;
     renderer.setMood(MOOD.outdoor); audio.setBeds({ room: 0, wind: 0.7, birds: 0.6, mine: 0.5, clanks: 0.4, crowd: 0.15, dogs: 0.8 }, 3);
     game.surface = 'dirt'; audio.mineWhistle();
@@ -262,7 +267,11 @@ export async function chapterOne(game, { skipTo } = {}) {
     ui.objective('The Square', 'Walk to the stage.');
     ui.hint('<span class="key">W</span> Walk');
     const [pk1, pk2] = crowd.aislePKs;
-    game.follow(pk1, me, [-0.8, 0, -1.3], 1.2); game.follow(pk2, me, [0.8, 0, -1.3], 1.2);
+    const gz = penZ(PLAYER_AGE)[1] - 0.7;
+    pk1.walkTo([[-1.0, -12.2], [-0.75, gz - 1.6]], { speed: 1.6 }).then(() => pk1.face(me.position.x, me.position.z));
+    pk2.walkTo([[1.0, -12.2], [0.75, gz - 1.4]], { speed: 1.6 }).then(() => pk2.face(me.position.x, me.position.z));
+    const fallIn = () => { if (me.position.x > -1.2) { game.tickers.delete(fallIn); game.follow(pk1, me, [-1.0, 0, -0.9], 1.2); game.follow(pk2, me, [1.0, 0, -0.9], 1.2); } };
+    game.tickers.add(fallIn);
     for (const g of crowd.all) g.lookTarget = null;
     let cue = false;
     await new Promise(res => world.zone('stageMark', -1.9, -16.6, 0.6, res, { once: true }));
@@ -361,14 +370,17 @@ export async function chapterOne(game, { skipTo } = {}) {
     const hs = lightShaft(game.scene, new THREE.Vector3(4.75, 3.7, -34), new THREE.Vector3(-0.8, -0.5, 0.25).normalize(), { length: 4.8, width: 1.3, height: 2.2, strength: 0.18 });
     game.tickers.add(hs.update);
     const hb = new THREE.PointLight(0xffcfa0, 2.2, 4, 2); hb.position.set(1.8, 1.2, -33.4); game.scene.add(hb);
-    me.path = null; me.position.copy(hall.spawn); me.setYaw(Math.PI * 0.85);
-    for (const a of [mother, wren]) { a.path = null; game.unfollow(a); }
+    game.zoneLights([hb, hall.light], new THREE.Vector3(0, 0, -34), 7);
+    me.halt(); me.position.copy(hall.spawn); me.setYaw(Math.PI * 0.85);
+    for (const a of [mother, wren]) { a.halt(); game.unfollow(a); }
     mother.position.set(hall.door.x, 0.9, hall.door.z + 3); wren.position.set(hall.door.x + 0.4, 0.9, hall.door.z + 3.2);
     d.begin({ letterbox: true });
-    await d.shot({ from: [-3.6, 3.30, -36.8], look: [0.4, 2.50, -33.4], duration: 0, fov: 40 });
+    await d.shot({ from: [3.9, 2.7, -31.0], to: [3.6, 2.6, -31.4], look: [-2.6, 1.5, -35.2], duration: 6, fov: 46 });
     await d.fade(0, 1.5);
     await d.say('', 'The Justice Building. Velvet chairs. A carpet worn through in a path from the door. They give you three minutes with each visitor.', { duration: 5 });
     audio.step('wood', 1); audio.step('wood', 0.8);
+    const swing = (to, secs) => new Promise(res => { const from = hall.hinge.rotation.y; let t = 0; const f = dt => { t += dt; const k = Math.min(1, t / secs); hall.hinge.rotation.y = from + (to - from) * k * k * (3 - 2 * k); if (k >= 1) { game.tickers.delete(f); res(); } }; game.tickers.add(f); });
+    audio.step('wood', 0.8); await swing(-1.45, 0.9);
     wren.walkTo([[hall.door.x, hall.door.z], [0.4, -32.4]], { speed: 2.4 }).then(() => wren.face(me.position.x, me.position.z));
     mother.walkTo([[hall.door.x, hall.door.z], [1.2, -32.6]], { speed: 1.2 }).then(() => mother.face(me.position.x, me.position.z));
     await d.shot({ from: [-1.6, 2.40, -34.6], look: [0.5, 2.10, -32.6], duration: 3.5, fov: 34, handheld: 0.4 });
@@ -392,7 +404,9 @@ export async function chapterOne(game, { skipTo } = {}) {
     mother.walkTo([[hall.door.x, hall.door.z], [hall.door.x, hall.door.z + 3]], { speed: 1 });
     wren.walkTo([[hall.door.x + 0.3, hall.door.z], [hall.door.x + 0.3, hall.door.z + 3]], { speed: 0.9 });
     await d.shot({ from: [-1.0, 2.45, -34.0], look: [hall.door.x, 2.3, hall.door.z], duration: 5, fov: 34, handheld: 0.5 });
-    await d.say('', 'Wren looks back at the door. Then it closes.', { duration: 3.5 });
+    await d.say('', 'Wren looks back at the door. Then it closes.', { duration: 2.2 });
+    await swing(0, 1.1); audio.step('wood', 1.2);
+    await d.wait(1.2);
     await d.fade(1, 2);
     d.end();
     await ui.card('Chapter II', 'The Journey', 'The train leaves at four. The Capitol is a day and a night away.', 3);
@@ -439,7 +453,7 @@ export const MOOD = {
   // District 12: drained, coal-toned, teal in the shadows and a weak gold in the light, haze lying low
   outdoor: { fog: [0xa59d8e, 90, 760], sun: [0xffdcb8, 3.0], sunDir: [-0.5, 0.62, 0.6], env: 0.6, bg: 0.85, exposure: 0.95, saturation: 0.78, contrast: 1.08, vignette: 0.38, bloom: 0.22,
     lift: [0.010, 0.010, 0.010], gain: [1.03, 1.0, 0.96], shadowTint: [-0.004, 0.004, 0.012], highlightTint: [0.022, 0.012, -0.004], bleach: 0.16,
-    haze: 0xb4aa98, hazeDensity: 0.0015, hazeHeight: -2, hazeFalloff: 0.05, rays: 0.45, scatter: 0.9 },
+    haze: 0xb4aa98, hazeDensity: 0.0013, hazeHeight: -2, hazeFalloff: 0.05, rays: 0.35, scatter: 0.45 },
   indoor: { fog: [0x6b6152, 20, 200], sun: [0xffdcb0, 2.6], sunDir: [0.75, 0.45, -0.45], env: 0.2, bg: 0.85, exposure: 1.2, saturation: 0.8, contrast: 1.1, vignette: 0.5, bloom: 0.38,
     lift: [0.008, 0.007, 0.006], gain: [1.07, 1.0, 0.92], shadowTint: [0.0, 0.004, 0.01], highlightTint: [0.03, 0.016, 0.0], bleach: 0.1,
     haze: 0x8a7a64, hazeDensity: 0.002, hazeHeight: 0, hazeFalloff: 0.1, rays: 0.7, scatter: 1.2 },
@@ -489,6 +503,7 @@ async function furnishHome(game) {
   sun.castShadow = true; sun.shadow.mapSize.setScalar(1024); sun.shadow.bias = -0.0004; game.scene.add(sun, sun.target);
   const fill = new THREE.PointLight(0xc9d6e0, 3.5, 8, 2); fill.position.set(H.x + 0.5, 2.2, H.z + 0.2); game.scene.add(fill);
   game.homeLights = [warm, sun, fill];
+  game.zoneLights([warm, sun, fill], new THREE.Vector3(H.x, 0, H.z), 9);
 }
 
 /** Everyone in the square, with the queue system that moves arrivals from the road to the pens. */
@@ -568,9 +583,9 @@ async function populateSquare(game, rnd) {
     const w = {
       go: () => a.walkTo([[x * 0.6, 34]], { speed: 1.2 + rnd() * 0.3 }).then(() => {
         if (kid && sex === 'f') queue.join(a);
-        else { const s = [(rnd() < 0.5 ? -1 : 1) * (15.5 + rnd() * 5), -8 + rnd() * 16]; a.walkTo([[s[0] * 0.5, 28], s]).then(() => a.face(0, -18)); }
+        else { const s = [(rnd() < 0.5 ? -1 : 1) * (15.5 + rnd() * 5), -8 + rnd() * 16]; a.walkTo([[s[0] * 0.5, 28], [Math.sign(s[0]) * 16.5, 12], s]).then(() => a.face(0, -18)); } // round the end of the rope line, not through it
       }),
-      finish: () => { if (a.path?.length) { a.path = null; const s = penSpot(14, sex); a.position.set(s[0], 0, s[1]); a.setYaw(facing(...s)); a.play('idle'); } },
+      finish: () => { if (a.path?.length) { a.halt(); const s = penSpot(14, sex); a.position.set(s[0], 0, s[1]); a.setYaw(facing(...s)); a.play('idle'); } },
     };
     walkers.push(w);
   }
@@ -597,7 +612,7 @@ function makeQueue(game, rnd, all, penSpot, facing) {
     join(a, isWren = false) { a.isWren = isWren; line.push(a); relayout(); },
     leave(a) { const i = line.indexOf(a); if (i >= 0) line.splice(i, 1); relayout(); },
     trim(n) { while (line.length > n) { const a = line.splice(n, 1)[0]; if (!a.isWren) toPen(a); else { line.splice(n, 0, a); break; } } relayout(); },
-    flush() { for (const a of line.splice(0)) if (a !== game.player.actor) { a.path = null; const s = a.isWren ? [game.wrenSpot.x, game.wrenSpot.z] : penSpot(15, 'f'); a.position.set(s[0], 0, s[1]); a.setYaw(facing(...s)); a.play('idle'); } },
+    flush() { for (const a of line.splice(0)) if (a !== game.player.actor) { a.halt(); const s = a.isWren ? [game.wrenSpot.x, game.wrenSpot.z] : penSpot(15, 'f'); a.position.set(s[0], 0, s[1]); a.setYaw(facing(...s)); a.play('idle'); } },
     until(a) { return new Promise(res => (playerWait = { a, res })); },
   };
   const prev = game.onFrame;

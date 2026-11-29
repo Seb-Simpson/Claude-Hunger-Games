@@ -64,14 +64,17 @@ export class Actor {
   setYaw(y) { this.yaw = y; this.targetYaw = null; this.object.rotation.y = y; }
 
   /** Walk along waypoints. Resolves on arrival. */
-  walkTo(points, { speed = 1.35, run = false } = {}) {
+  walkTo(points, { speed = 1.35, run = false, rest = 'idle' } = {}) {
     if (!Array.isArray(points[0])) points = [points];
     this.path = points.map(p => new THREE.Vector3(p[0], 0, p[1]));
-    this.speed = speed;
+    this.speed = speed; this.run = run;
+    this.rest = rest; // whatever pose they held before (sitting, leaning) ends when they get up and walk
     this.play(run ? 'jog' : (this.formal ? 'walkFormal' : 'walk'), 0.3, { speed: run ? speed / 2.6 : speed / 1.3 });
     return new Promise(res => { this.arrive = res; });
   }
   stop() { this.path = null; this.play(this.rest || 'idle'); this.arrive?.(); this.arrive = null; }
+  /** Stop on the spot (used when a scene repositions someone): no path, resting pose, pending walk resolved. */
+  halt(rest) { if (rest) this.rest = rest; this.path = null; this.play(this.rest || 'idle', 0.2); const a = this.arrive; this.arrive = null; a?.(); }
 
   update(dt, world) {
     if (this.path?.length) {
@@ -92,6 +95,11 @@ export class Actor {
       this.object.rotation.y = this.yaw;
     }
     if (this.solid) { this.solid.x = this.position.x; this.solid.z = this.position.z; }
+    // safety net: nobody walks on the spot, and nobody glides while standing still
+    const name = this.current?.getClip().name;
+    const walking = name === CLIPS.walk?.name || name === CLIPS.jog?.name || name === CLIPS.walkFormal?.name;
+    if (!this.path?.length && walking && !this.externalMotion) this.play(this.rest || 'idle', 0.25);
+    if (this.path?.length && !walking) this.play(this.run ? 'jog' : (this.formal ? 'walkFormal' : 'walk'), 0.25, { speed: this.run ? this.speed / 2.6 : Math.max(0.6, this.speed / 1.3) });
     this.mixer.update(dt);
     if (this.lookTarget && this.head) this.#lookAt(dt);
   }
