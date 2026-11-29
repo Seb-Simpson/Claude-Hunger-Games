@@ -1,3 +1,5 @@
+import { Music } from './music.js';
+
 /**
  * Procedural sound (no files yet): layered ambience beds, one-shots and a "muffle" for shock moments.
  * Everything routes through a lowpass so the world can go underwater when your name is called.
@@ -17,6 +19,7 @@ export class Audio {
     this.noiseBuf = this.#noise(4, 'pink');
     this.brownBuf = this.#noise(4, 'brown');
     this.#makeBeds();
+    this.music = new Music(this);
   }
 
   #noise(seconds, color) {
@@ -150,6 +153,7 @@ export class Audio {
   /** The Capitol anthem: a slow brass chord progression. */
   anthem(seconds = 14) {
     if (!this.ctx) return;
+    if (this.music) { const h = this.music.anthem({ level: 0.9 }); setTimeout(() => this.music.stop(2.5), seconds * 1000); return h; }
     const chords = [[0, 4, 7], [5, 9, 12], [7, 11, 14], [0, 4, 7, 12]];
     const root = 146.83, len = seconds / chords.length;
     chords.forEach((c, i) => c.forEach(st => {

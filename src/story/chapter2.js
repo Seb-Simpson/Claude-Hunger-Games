@@ -28,8 +28,9 @@ export const TRAIN_MOOD = {
     lift: [0.006, 0.008, 0.014], gain: [0.98, 1.0, 1.08], shadowTint: [-0.004, 0.0, 0.012], highlightTint: [0.02, 0.012, 0.0], bleach: 0.05, haze: 0x101624, hazeDensity: 0.002, hazeHeight: -5, hazeFalloff: 0.02, rays: 0, scatter: 0.2 },
   tunnel: { fog: [0x0a0908, 5, 80], sun: [0xffffff, 0], env: 0.05, bg: 0, exposure: 1.3, vignette: 0.6, bloom: 0.5, rays: 0, haze: 0x0a0908, hazeDensity: 0.004 },
   // the Capitol: saturated, clean, gold in the highlights, almost no haze
-  capitol: { fog: [0xc9d6e4, 300, 2600], sun: [0xfff6e6, 3.4], sunDir: [-0.4, 0.75, 0.5], env: 0.9, bg: 1.1, exposure: 1.0, saturation: 1.14, contrast: 1.07, vignette: 0.28, bloom: 0.34,
-    lift: [0.01, 0.01, 0.012], gain: [1.02, 1.0, 1.02], shadowTint: [0.0, 0.002, 0.01], highlightTint: [0.02, 0.014, 0.0], bleach: 0, haze: 0xd6e0ea, hazeDensity: 0.0003, hazeHeight: -10, hazeFalloff: 0.006, rays: 0.25, scatter: 0.5 },
+  // the Capitol is graded like a sweet wrapper: candy saturation, pink-gold highlights, glowing bloom, no grit at all
+  capitol: { fog: [0xf2d8e8, 300, 2600], sun: [0xfff2e6, 3.6], sunDir: [-0.4, 0.75, 0.5], env: 1.0, bg: 1.15, exposure: 1.05, saturation: 1.55, contrast: 1.12, vignette: 0.2, bloom: 0.62,
+    lift: [0.02, 0.006, 0.02], gain: [1.06, 0.99, 1.05], shadowTint: [0.01, -0.004, 0.03], highlightTint: [0.05, 0.012, 0.03], bleach: 0, grain: 0.01, haze: 0xf5d2e6, hazeDensity: 0.00034, hazeHeight: -10, hazeFalloff: 0.006, rays: 0.32, scatter: 0.65 },
 };
 
 /**
@@ -42,6 +43,7 @@ export async function prepareChapterTwo(game) {
   const train = await buildTrain(game.scene, world, renderer.quality);
   const exterior = trainExterior(); exterior.position.set(STATION.railX, 0.15, -24); game.scene.add(exterior);
   const skyline = buildSkyline(); skyline.visible = false; train.outside.group.add(skyline); train.outside.state.skyline = skyline;
+  await Promise.all([skyline.ready, exterior.ready]); // landmark towers and the train body finish loading before shaders are compiled
   const platform = buildArrivalPlatform(); platform.group.visible = false; train.root.add(platform.group);
   // only the carriage you're in is lit
   game.zoneLights(train.lights.sleeper, new THREE.Vector3(TX, 0, 10), 13);
@@ -136,6 +138,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     await d.shot({ from: [TX - 0.1, 1.55, 16.2], look: [TX - 4, 1.4, 19], duration: 6, fov: 44, handheld: 0.4 });
     await d.fade(0, 1.4);
     await d.say('', 'The door seals with a sigh. Then the platform slides away, slowly, then not slowly at all.', { duration: 5 });
+    audio.music?.stop(0.5); audio.music?.train({ level: 0.55 }); // the journey theme, under everything until the recaps
     await d.say('', 'The fence. The Meadow. The woods. Gone in less time than it takes to say them. You have never moved this fast in your life.', { duration: 5.5 });
     await d.end();
     player.distTarget = 1.5; player.dist = 1.5;
@@ -236,6 +239,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     d.setRig({ key: 2.5, rim: 7, keyColor: 0xffd0a0, rimColor: 0x9ab6ff });
     const studio = await buildStudio();
     game.tv.on = true;
+    audio.music?.stop(2); setTimeout(() => audio.music?.anthem({ level: 0.55, bars: 8 }), 1200); // the anthem plays over the recaps, as it does in every home in Panem
     d.begin({ letterbox: true });
     await d.shot({ from: [TX + 0.9, 1.6, CAR.obs[0] + 6.4], look: [TX - 0.45, 1.35, CAR.obs[0] + 0.26], duration: 5, fov: 40 });
     await d.fade(0, 1.2);
@@ -258,6 +262,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     await d.say('', 'You look smaller on the screen than you feel. Everyone does.', { duration: 4 });
     await d.say(MENTOR, S.flags.salute ? '“That salute will be on every screen in the Capitol by breakfast. Some of them will love it. Some of them will remember it.”' : '“Not bad. Not memorable either. We’ll fix that.”', { duration: 5 });
     game.tv.on = false; train.screenMat.map = null; train.screenMat.color.set(0x050505); train.screenMat.needsUpdate = true;
+    audio.music?.stop(2.5);
     train.obsLight.intensity = 0.4;
     studio.dispose();
     escort.walkTo([[TX + 1.0, CAR.obs[0] + 1.0], [TX + 1.0, CAR.obs[0] - 0.3], [TX + 0.4, CAR.dining[1] + 0.3], [TX, CAR.dining[1] - 1]], { speed: 1.3 });
@@ -275,6 +280,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     player.faceCamera(0, 0.1);
     player.setMode('free');
     ui.objective('Observation car', 'Tam is still at the back window.');
+    audio.music?.train({ level: 0.35 });
     await new Promise(res => game.interactable(new THREE.Vector3(TX + 0.4, 0, CAR.obs[1] - 1.6), 'Stand with Tam', res, 1.6));
     me.walkTo([TX - 0.4, CAR.obs[1] - 1.0]).then(() => me.setYaw(0));
     player.setMode('locked');
@@ -310,6 +316,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
       await d.say('Tam', '“Cold. Tired. Better now.” He leans his head on the glass. “My dad said the train’s the nicest place we’ll ever sleep. He meant it as a joke.”', { duration: 6 });
     }
     await d.say('', 'The lights go by for a long time. Neither of you says the thing you’re both thinking.', { duration: 4.5 });
+    audio.music?.stop(4);
     await d.fade(1, 2);
     fog.dispose(); tam.lookTarget = null;
     await d.end();
@@ -339,7 +346,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     d.setRig({ key: 4, rim: 8, keyColor: 0xfff0e0, rimColor: 0xfff6e6 });
     train.outside.state.target = 22;
     rumble(true, 0.6);
-    audio.swell(10, [65.4, 98, 130.8, 164.8], 0.06);
+    audio.music?.stop(0.3); audio.music?.reveal(1); // out of the dark, into the music
     await d.shot({ from: [TX + 0.6, 1.6, CAR.obs[0] + 8.0], to: [TX + 0.2, 1.62, CAR.obs[0] + 8.6], look: [TX - 30, 6, CAR.obs[0] + 2], lookTo: [TX - 30, 9, CAR.obs[0] - 4], duration: 9, fov: 40, handheld: 0.3 });
     await d.say('', 'Light. Then glass, and gold, and towers so tall the clouds catch on them. Colours you don’t have names for. Every building looks like it was made yesterday.', { duration: 7 });
     // exterior: the train small against the city
@@ -354,6 +361,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     exterior.visible = false;
     audio.setBeds({ crowd: 1, hum: 0.2, room: 0.2 }, 1.5);
     audio.ripple(0.9, 4); audio.cheer(1);
+    audio.music?.anthem({ level: 1 }); // the Capitol band strikes up for the arrivals
     flashes(10);
     await d.shot({ from: [TX + 0.9, 1.55, CAR.obs[0] + 7.0], look: [TX - 4, 1.4, CAR.obs[0] + 9.6], duration: 5, fov: 38, handheld: 0.6 });
     await d.say('', 'The platform is packed. Pink hair, green skin, gold-dusted cheeks. They scream your names. They know your names.', { duration: 5.5 });
@@ -371,7 +379,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     await d.say('', S.flags.charmedCapitol ? 'You wave. Hundreds of hands wave back. It\'s horribly easy.' : S.flags.refusedCapitol ? 'You step back into the shadow of the carriage. A few of them boo. Most of them think it\'s mysterious. They cheer louder.' : 'You hold it flat against the glass. The ones nearest go quiet, for a second, as if they understood something.', { duration: 5.5 });
     await d.wait(1.5);
     await d.fade(1, 2);
-    platform.confetti(false); audio.cheer(0);
+    platform.confetti(false); audio.cheer(0); audio.music?.stop(3);
     d.end();
     for (const f of fans) game.despawn(f);
     fans.cleanup?.();
@@ -442,11 +450,11 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
    * everyone behind them is a baked crowd so there can be hundreds.
    */
   async function capitolCrowd() {
-    const out = [], focusZ = CAR.obs[0] + 9, low = renderer.quality === 'low';
+    const out = [], focusZ = CAR.obs[0] + 9, low = renderer.quality === 'low', mid = renderer.quality === 'medium';
     const capitolSpec = (sex, k) => ({ sex, outfit: rnd() < 0.65 ? 'Peasant' : 'Ranger', hair: sex === 'f' ? ['Hair_Buns', 'Hair_Long', 'Hair_BuzzedFemale'][(rnd() * 3) | 0] : ['Hair_Buzzed', 'Hair_SimpleParted', 'Hair_Beard'][(rnd() * 3) | 0],
       cloth: CAPITOL_CLOTH[(rnd() * 10) | 0], cloth2: CAPITOL_CLOTH[(rnd() * 10) | 0], skin: SKIN[[0, 1, 5, 2][(rnd() * 4) | 0]], hairColor: CAPITOL_HAIR[(rnd() * 8) | 0], scale: 0.95 + rnd() * 0.1, lod: 0.6 });
     // front row: real people pressed against the barrier along the observation car
-    for (let k = 0; k < (low ? 16 : 36); k++) {
+    for (let k = 0; k < (low ? 16 : mid ? 26 : 36); k++) {
       const z = focusZ - 16 + k * (32 / (low ? 16 : 36)) + (rnd() - 0.5) * 0.5, x = -4.85 - rnd() * 0.7;
       const a = await game.spawn(capitolSpec(rnd() < 0.55 ? 'f' : 'm', k), TX + x, z, Math.PI / 2);
       a.play(['railCall', 'yes', 'rail', 'railCall'][(rnd() * 4) | 0], 0.2); a.timeScale = 0.85 + rnd() * 0.5; a.mixer.timeScale = a.timeScale;
@@ -457,7 +465,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     for (const sex of ['f', 'm']) for (const outfit of ['Peasant', 'Ranger']) for (const [clip, t] of [['railCall', 0.25], ['yes', 0.45], ['idle', 0.3]]) {
       templates.push({ spec: { sex, outfit, hair: sex === 'f' ? (outfit === 'Peasant' ? 'Hair_Buns' : 'Hair_Long') : (outfit === 'Peasant' ? 'Hair_SimpleParted' : 'Hair_Buzzed'), cloth: 0xffffff }, clip, t });
     }
-    const people = [], spacing = low ? 0.75 : 0.58;
+    const people = [], spacing = low ? 0.75 : mid ? 0.66 : 0.58; // still packed wall to wall, just fewer polygons on integrated graphics
     const add = (x, y, z) => people.push({ x: TX + x + (rnd() - 0.5) * 0.22, y, z: z + (rnd() - 0.5) * 0.22, yaw: Math.PI / 2 + (rnd() - 0.5) * 0.6,
       template: (rnd() * templates.length) | 0, cloth: CAPITOL_CLOTH[(rnd() * 10) | 0], skin: SKIN[[0, 1, 5, 2, 3][(rnd() * 5) | 0]], hair: CAPITOL_HAIR[(rnd() * 8) | 0], scale: 0.93 + rnd() * 0.12, energy: 0.6 + rnd() * 0.8 });
     for (let x = -6.2; x > -15.3; x -= spacing) for (let z = -14; z < 74; z += spacing) {
@@ -465,7 +473,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
       if (rnd() < (near ? 0.9 : 0.4)) add(x, 0, z);
     }
     for (let x = -15.9; x > -17.8; x -= spacing) for (let z = -12; z < 72; z += spacing) if (rnd() < 0.7) add(x, 4.0, z);
-    const baked = await bakedCrowd(templates, people, { detail: low ? 0.05 : 0.09 });
+    const baked = await bakedCrowd(templates, people, { detail: low ? 0.05 : mid ? 0.07 : 0.09 });
     game.scene.add(baked.group);
     // Capitol plumes and tall hats on a third of the heads
     const plumeItems = people.filter(() => rnd() < 0.33);

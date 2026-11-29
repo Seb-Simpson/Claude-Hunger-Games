@@ -109,7 +109,7 @@ def shell(p, name, z0, z1, winH=(1.0, 1.9), panoramic=False):
         xm = math.sin((a0 + a1) / 2) * R
         ym = H + (math.cos((a0 + a1) / 2) - math.cos(A)) * R
         wseg = R * (a1 - a0) * 1.04
-        p.append(box(f'{name}_vault{i}', (wseg, L, 0.03), G(xm, ym, cz), CEIL, rot=(0, -(a0 + a1) / 2, 0)))
+        p.append(box(f'{name}_vault{i}', (wseg, L, 0.03), G(xm, ym, cz), CEIL, rot=(0, (a0 + a1) / 2, 0)))  # outer edges fall toward the walls
     p.append(gbox(f'{name}_roofback', (2 * W + 0.3, 0.05, L), (0, H + (1 - math.cos(A)) * R + 0.06, cz), DARK))  # nothing shows through
     for k in range(int(L)):
         z = z0 + 0.5 + k

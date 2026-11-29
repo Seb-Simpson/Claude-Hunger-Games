@@ -54,6 +54,9 @@ export class Director {
   }
 
   setBroadcast(on, info) {
+    // every time the Capitol goes live, its fanfare plays first
+    if (on && !this.onAir) this.audio?.music?.sting(0.9);
+    this.onAir = !!on;
     this.broadcastTarget = on ? 1 : 0;
     this.ui.broadcast(on, info);
     document.body.classList.toggle('on-air', !!on); // subtitles lift above the lower-third caption
