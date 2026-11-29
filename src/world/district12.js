@@ -50,7 +50,9 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
     nameplate.position.set(J.x, 11.02, J.z + 11.37); statics.add(nameplate);
     const clock = new THREE.Mesh(new THREE.CircleGeometry(0.8, 40), new THREE.MeshStandardMaterial({ map: clockTexture(), roughness: 0.6 }));
     clock.position.set(J.x, 12.55, J.z + 11.47); statics.add(clock);
-    S(J.x, J.z, J.w, J.d, { h: J.h });
+    // the building is solid from outside (a ring of thick walls); inside, only its rooms are walkable
+    S(J.x, J.z - J.d / 2 + 0.3, J.w, 0.6, { h: J.h }); S(J.x, J.z + J.d / 2 - 0.3, J.w, 0.6, { h: J.h });
+    S(J.x - J.w / 2 + 0.3, J.z, 0.6, J.d, { h: J.h }); S(J.x + J.w / 2 - 0.3, J.z, 0.6, J.d, { h: J.h });
     // the portico is raised to the height of the stage that is built against it; steps at each end
     world.floor(J.x, J.z + J.d / 2 + 1.6, 14.4, 3.2, L.stage.top);
     S(J.x, J.z + J.d / 2 + 1.6, 14.6, 3.2, { h: L.stage.top - 0.3 });
@@ -168,6 +170,7 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
   const home = await buildHome(root, world);
   progress(0.55);
 
+  let platformCam = null;
   const posts = []; // every rope post in the square becomes an iron stanchion (instanced below)
   // ── Pens ─────────────────────────────────────────────────────────────────
   {
@@ -224,9 +227,10 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
   {
     // a timber scaffold the crew put up overnight, its draped front rail toward the stage
     const g = await built('camera_platform'); g.position.set(17.5, 0, -6); g.rotation.y = -2.17; statics.add(g);
-    S(17.5, -6, 4, 3, { h: 1.2, ry: -2.17 });
+    S(17.5, -6, 4, 3, { h: 1.2, ry: -2.17 }); world.floor(17.5, -6, 4, 3, 1.2, { ry: -2.17 });
     // a Capitol broadcast camera on the platform, a second on the ground by the stage
-    const cam = await built('broadcast_camera'); cam.position.set(16.8, 1.2, -6.3); cam.rotation.y = Math.atan2(0 - 16.8, -18 + 6.3) + Math.PI; statics.add(cam);
+    // the platform camera is live: it pans, so it stays a separate object (see chapter1, "swivels toward the stage")
+    const cam = await built('broadcast_camera'); cam.position.set(16.8, 1.2, -6.3); cam.userData.aim = Math.atan2(0 - 16.8, -18 + 6.3) + Math.PI; cam.rotation.y = cam.userData.aim + 0.7; root.add(cam); platformCam = cam;
     const cam2 = await built('broadcast_camera'); cam2.position.set(-11.5, 0, -13.2); cam2.rotation.y = Math.atan2(11.5, -18 + 13.2) + Math.PI; statics.add(cam2); S(-11.5, -13.2, 1.1, 1.1, { h: 1.8 });
     const lights = await prop('flood_lights'); lights.position.set(18.6, 1.2, -6.5); lights.rotation.y = -2.0; statics.add(lights);
   }
@@ -314,7 +318,7 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
   // collisions with walls also stop the camera
   world.occluders = statics.children.filter(c => c.name === 'merged').flatMap(g => g.children);
   progress(1);
-  return { root, balls, screens, home, hall, mats, station, chimneys };
+  return { root, balls, screens, home, hall, mats, station, chimneys, platformCam };
 }
 
 /** A ground layer whose edges fade out over `feather` metres, so it blends into whatever is under it. */
@@ -413,11 +417,14 @@ async function buildHome(root, world) {
   world.floor(H.x + 4.35, H.z + 0.45, 1.5, 3.72, 0.35); // porch
   world.floor(H.x + 5.45, H.z + 0.8, 1.1, 0.7, 0.35, { ry: -Math.PI / 2, rise: 0.35 }); // porch steps
   // a faded curtain on a wire across the sleeping corner, with real folds
-  const cg = new THREE.PlaneGeometry(1.25, 2.05, 24, 6), cp = cg.attributes.position;
-  for (let i = 0; i < cp.count; i++) { const x = cp.getX(i), y = cp.getY(i); cp.setZ(i, Math.sin(x * 16) * 0.035 * (0.6 + (1 - y) * 0.25) + Math.sin(x * 5.3) * 0.02); }
+  // the sleeping corner's curtain hangs on a wire across its open side; it's morning, so it's drawn back
+  // and bunched against the partition post (deep folds, gathered at the top, flaring at the hem)
+  const cg = new THREE.PlaneGeometry(0.5, 2.05, 28, 8), cp = cg.attributes.position;
+  for (let i = 0; i < cp.count; i++) { const x = cp.getX(i), y = cp.getY(i), t = (1.025 - y) / 2.05; cp.setX(i, x * (0.55 + 0.6 * t)); cp.setZ(i, Math.sin(x * 38) * (0.05 + 0.035 * t) + Math.sin(x * 9) * 0.015); }
   cg.computeVertexNormals();
-  const curtain = new THREE.Mesh(cg, pbr('quatrefoil_jacquard_fabric', { size: 0.7, color: 0x6a5c4c, side: THREE.DoubleSide })); curtain.position.set(H.x - 1.0, F + 1.06, H.z - 0.1); curtain.rotation.y = Math.PI / 2; curtain.castShadow = true; root.add(curtain);
-  root.add(box(0.02, 0.02, 1.4, flat(0x2a2a2a, { metalness: 0.6 }), { x: H.x - 1.0, y: F + 2.12, z: H.z - 0.1 }));
+  const curtain = new THREE.Mesh(cg, pbr('quatrefoil_jacquard_fabric', { size: 0.7, color: 0x6a5c4c, side: THREE.DoubleSide }));
+  curtain.position.set(H.x - 1.32, F + 1.06, H.z - 0.5); curtain.castShadow = true; curtain.userData.prop = 'curtain'; root.add(curtain);
+  root.add(box(2.6, 0.012, 0.012, flat(0x2a2a2a, { metalness: 0.6 }), { x: H.x - 2.3, y: F + 2.12, z: H.z - 0.5 }));
   return { group: g, door: leaf, spawn: new THREE.Vector3(H.x - 2.2, F, H.z - 1.4), exit: new THREE.Vector3(H.x + 5.2, 0.3, H.z + 0.8), doorAt: new THREE.Vector3(H.x + 3.6, 0, H.z + 0.8) };
 }
 
@@ -446,6 +453,11 @@ async function buildHall(root, world) {
   const g = new THREE.Group();
   const room = await built('goodbye_room'); room.position.set(cx, R.y + 0.015, cz); g.add(room); // just above the building's plinth top
   world.floor(cx, cz, R.x1 - R.x0, R.z1 - R.z0 + 8, R.y);
+  // the room's walls and the corridor behind its door
+  const W = (x, z, w, d) => world.solid(x, z, w, d, { y: R.y, h: 4 });
+  W(R.x0 - 0.1, cz, 0.2, R.z1 - R.z0); W(R.x1 + 0.1, cz, 0.2, R.z1 - R.z0); W(cx, R.z0 - 0.1, R.x1 - R.x0, 0.2);
+  W((R.x0 + cx - 0.6) / 2, R.z1 + 0.1, cx - 0.6 - R.x0, 0.2); W((R.x1 + cx + 0.6) / 2, R.z1 + 0.1, R.x1 - cx - 0.6, 0.2);
+  W(cx - 1.32, R.z1 + 1.9, 0.12, 3.4); W(cx + 1.32, R.z1 + 1.9, 0.12, 3.4); W(cx, R.z1 + 3.65, 2.6, 0.12);
   const leaf = room.getObjectByName('door_leaf');
   const rug = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 3.3).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: rugTexture(), roughness: 1 }));
   rug.position.set(cx + 0.2, R.y + 0.024, cz - 0.4); rug.receiveShadow = true; g.add(rug);

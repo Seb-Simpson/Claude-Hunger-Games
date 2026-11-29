@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { buildTrain, trainExterior, TX, CAR, SPOTS } from '../world/train.js';
 import { buildSkyline, buildArrivalPlatform, CAPITOL_CLOTH, CAPITOL_HAIR } from '../world/capitol.js';
 import { STATION } from '../world/district12.js';
-import { prop } from '../engine/assets.js';
+import { prop, built } from '../engine/assets.js';
 import { SKIN, HAIR } from '../engine/people.js';
 import { scatter } from '../world/builders.js';
 import { bakedCrowd, placards } from '../engine/crowd.js';
@@ -100,7 +100,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     mentor.position.set(x - 0.4, P.top, -14.5); mentor.setYaw(Math.PI / 2); mentor.play('idle');
     d.begin({ letterbox: true, broadcast: true });
     d.setBroadcast(true, { tag: 'Departure', title: 'District 12', sub: 'The tributes board the train to the Capitol' });
-    await d.shot({ from: [STATION.railX + 3.5, 1.6, 16], to: [STATION.railX + 3.2, 1.9, 8], look: [STATION.railX - 2.5, 1.8, -10], duration: 6, fov: 42 });
+    await d.shot({ from: [STATION.platform.x1 - 1.0, 2.4, 24], to: [STATION.platform.x1 - 1.3, 2.2, 15], look: [STATION.platform.x1 - 2.5, 1.8, -8], duration: 6, fov: 42 });
     await d.fade(0, 1.2);
     await d.say('', 'They drive you round the back of the square in a car with dark windows. Twelve has one train platform. Today it has thirty cameras.', { duration: 5.5 });
     audio.ripple(0.4, 2);
@@ -114,8 +114,9 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     await d.say('', 'The train is white and gold and so smooth it looks wet. There is no coal dust on it anywhere. Somebody cleans it every day.', { duration: 5 });
     me.walkTo([[x, -8.8]], { speed: 1.1 }); tam.walkTo([[x + 0.5, -8.2]], { speed: 1.1 }); audio.cheer(0.35, 6);
     await d.shot({ from: [x - 2.6, P.top + 1.3, -2.0], look: [x + 0.5, P.top + 1.2, -9], duration: 4, fov: 34, handheld: 0.5 });
-    await d.say('', 'One last look. Past the platform, past the roofs, the trees on the hill where you used to set snares.', { duration: 4.5 });
-    await d.shot({ from: [x, P.top + 1.6, -8.4], look: [x - 30, 6, 40], duration: 4.5, fov: 30, handheld: 0.7 });
+    await d.say('', 'One last look. Past the end of the platform the rails run north, into the trees on the hill where you used to set snares.', { duration: 4.5 });
+    // north along the platform edge and the rails, to the wooded hills (nothing built stands in the way)
+    await d.shot({ from: [x, P.top + 1.6, -8.4], look: [x + 2, 10, -120], duration: 4.5, fov: 30, handheld: 0.7 });
     audio.step('metal', 1); audio.step('metal', 0.8);
     await d.fade(1, 1.2);
     audio.setBeds({ crowd: 0, wind: 0 }, 0.6);
@@ -384,7 +385,8 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
       const x = P.x0 + 1.0 + rnd() * 3, z = -1 + rnd() * 8;
       const a = await game.spawn({ sex: rnd() < 0.5 ? 'f' : 'm', outfit: 'Peasant', hair: rnd() < 0.5 ? 'Hair_Buns' : 'Hair_Buzzed', cloth: CAPITOL_CLOTH[k % 10], cloth2: CAPITOL_CLOTH[(k + 3) % 10], skin: SKIN[0], hairColor: CAPITOL_HAIR[k % 8] }, x, z, Math.atan2(P.x1 - 1.6 - x, -4 - z));
       a.position.y = P.top; out.push(a);
-      if (k % 2 === 0) { const cam = await prop('vintage_video_camera', { scale: 2 }); cam.position.set(x + 0.3, P.top + 1.2, z - 0.2); cam.rotation.y = a.yaw; game.scene.add(cam); a.cam = cam; }
+      // every other crew member works a camera on a tripod beside them (not floating at shoulder height)
+      if (k % 2 === 0) { const cam = await built('broadcast_camera'); cam.position.set(x + 0.55, P.top, z - 0.35); cam.rotation.y = a.yaw + Math.PI; game.scene.add(cam); a.cam = cam; }
     }
     for (let k = 0; k < 4; k++) { const a = await game.spawn(game.peacekeeper(rnd), P.x0 + 0.8, -10 + k * 5, Math.PI / 2); a.position.y = P.top; out.push(a); }
     return out;

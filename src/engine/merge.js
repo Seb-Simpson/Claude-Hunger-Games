@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
  * Cuts thousands of draw calls down to a few dozen. Objects flagged userData.keep stay separate.
  */
 export function mergeStatic(root) {
+  if (globalThis.__noMerge) return new THREE.Group(); // QA runs keep objects separate so checks can name them
   root.updateMatrixWorld(true);
   const groups = new Map();
   const remove = [];

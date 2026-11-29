@@ -92,7 +92,9 @@ export class Game {
         // rooms have one way out: someone inside heading outside walks to the door first
         const room = (this.rooms || []).find(r => inRect(r, a.position) && !inRect(r, want));
         const route = room ? [[room.door.x, room.door.z], [room.out.x, room.out.z], [want.x, want.z]] : [[want.x, want.z]];
-        if (d > 0.9) { if (!a.path || a.path.length === 0 || Math.hypot(a.path.at(-1).x - want.x, a.path.at(-1).z - want.z) > 0.5) a.walkTo(route, { speed: d > 3 ? f.speed * 1.6 : f.speed }); }
+        // never step into a wall, rope or post to keep formation: hold position until the spot is clear again
+        const wantFree = !this.world.blocked(want.x, want.z, 0.22, t.position.y);
+        if (d > 0.9 && wantFree) { if (!a.path || a.path.length === 0 || Math.hypot(a.path.at(-1).x - want.x, a.path.at(-1).z - want.z) > 0.5) a.walkTo(route, { speed: d > 3 ? f.speed * 1.6 : f.speed }); }
         // stuck (pinned against something) or left far behind: catch up while nobody is looking
         if (d < (f.best ?? 1e9) - 0.3) { f.best = d; f.stuck = 0; } else f.stuck = (f.stuck || 0) + dt;
         if (d < 1.5) f.best = d;

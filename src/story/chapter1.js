@@ -88,7 +88,8 @@ export async function chapterOne(game, { skipTo } = {}) {
       { label: '“Stand at the back with the twelves. Don\'t look at the cameras.”', detail: 'Tell her how to get through it.', fx: () => (S.flags.advised = true) },
     ]);
     c.fx();
-    await d.say(SISTER, S.flags.reassured ? '“…Okay.” She doesn\'t sound like she believes you, but she stops twisting her sleeve.' : '“The back. No cameras.” She repeats it under her breath like a lesson.');
+    wren.nod(1.2);
+    await d.say(SISTER, S.flags.reassured ? '“…Okay.” She nods. She doesn\'t believe you, but she wants to.' : '“The back. No cameras.” She nods and repeats it under her breath like a lesson.');
     await d.end();
     // hand control back looking across the room toward the curtained corner where the dress is
     me.halt(); me.position.set(L.home.x + 1.3, L.home.floor, L.home.z + 0.3); me.setYaw(-Math.PI / 2 - 0.1);
@@ -108,8 +109,11 @@ export async function chapterOne(game, { skipTo } = {}) {
     await d.fade(0, 0.8);
     await d.begin({ letterbox: true });
     await d.shot({ from: [L.home.x + 0.5, 1.5, L.home.z + 0.6], look: [me.position.x, 1.35, me.position.z], duration: 0, fov: 38 });
-    mother.walkTo([[me.position.x + 0.7, me.position.z + 0.5]]).then(() => mother.face(me.position.x, me.position.z));
+    mother.walkTo([[me.position.x + 0.55, me.position.z + 0.35]]).then(() => mother.face(me.position.x, me.position.z));
     await d.wait(1.6);
+    me.face(mother.position.x, mother.position.z);
+    // her hand to the side of your head, and it stays there
+    mother.gesture('reach', { dur: 3.2, target: me.position.clone().add(new THREE.Vector3(0, 1.52, 0)) });
     await d.say(MOTHER, '“There.” She tucks a loose strand behind your ear. Her hand stays a moment longer than it needs to.');
     await d.end();
     ui.objective('The Seam', 'Walk to the square with your family.');
@@ -194,6 +198,11 @@ export async function chapterOne(game, { skipTo } = {}) {
     crowd.queue.flush();
     audio.setBeds({ crowd: 0.55, wind: 0.5, birds: 0.2, mine: 0, hum: 0.6 }, 4);
     await d.wait(5);
+    { // the platform camera pans from the crowd to the stage while the line plays
+      const cam = game.d12.platformCam; const from = cam.rotation.y, to = cam.userData.aim; let t = 0;
+      const pan = dt => { t += dt; const k = Math.min(1, Math.max(0, (t - 2.2) / 1.6)); cam.rotation.y = from + (to - from) * k * k * (3 - 2 * k); if (k >= 1) game.tickers.delete(pan); };
+      game.tickers.add(pan);
+    }
     await d.say('', 'Thousands of people, and almost no sound. Someone coughs. A camera on the platform swivels toward the stage.', { duration: 5 });
     void z0; void z1;
   }
@@ -221,6 +230,7 @@ export async function chapterOne(game, { skipTo } = {}) {
     await d.say('Mayor', '“A time for repentance, and a time for thanks.”', { duration: 3.2 });
     // the past victors' chair is empty except for one man who doesn't look up
     await d.shot({ from: [8.4, 3.05, -18.0], look: [6.5, 2.3, -21.5], duration: 3.5, fov: 32, handheld: 0.15 });
+    st.victor.lookTarget = new THREE.Vector3(st.victor.position.x + Math.sin(st.victor.yaw) * 0.8, 0.6, st.victor.position.z + Math.cos(st.victor.yaw) * 0.8); // eyes on the boards
     await d.say('', 'District 12 has had two victors in seventy years. Only one is alive. He hasn\'t looked up once.', { duration: 4.2 });
     st.mayor.walkTo([[0.4, -19], [2.2, -20.8], [2.2, -21.3]]).then(() => { st.mayor.setYaw(0); st.mayor.play('idle'); });
     st.escort.walkTo([[-2.2, -20.4], [0, -17.3]]).then(() => { st.escort.setYaw(0); st.escort.play('talk'); });
@@ -255,7 +265,9 @@ export async function chapterOne(game, { skipTo } = {}) {
     game.feedOnActorFace(me, 1.8);
     for (const g of crowd.near(me.position, 2.4)) {
       const dx = g.position.x - me.position.x, dz = g.position.z - me.position.z, l = Math.hypot(dx, dz) || 1;
-      g.walkTo([g.position.x + dx / l * 0.9, g.position.z + dz / l * 0.9], { speed: 0.9 }).then(() => g.face(me.position.x, me.position.z));
+      // they shrink back from you, but nobody crosses the ropes of their own pen to do it
+      const away = [0.9, 0.6, 0.35].map(k => [g.position.x + dx / l * k, g.position.z + dz / l * k]).find(([x, z]) => !world.blocked(x, z, 0.24, 0) && world.clear(g.position.x, g.position.z, x, z, 0.2, 0));
+      if (away) g.walkTo(away, { speed: 0.9 }).then(() => g.face(me.position.x, me.position.z)); else g.face(me.position.x, me.position.z);
     }
     for (const g of crowd.all) g.lookTarget = me.position.clone().setY(1.5);
     await d.wait(2.2);
@@ -311,15 +323,21 @@ export async function chapterOne(game, { skipTo } = {}) {
     choice.fx();
     if (S.flags.lookedHome) {
       await d.shot({ from: [-1.9, 3.3, -16.0], look: [-9.5, 1.5, 12], duration: 0, fov: 18, handheld: 0.6 });
+      setTimeout(() => mother.nod(1.0), 1400);
       await d.say('', 'Your mother is at the rope. She doesn\'t cry. She nods, once, the way she does when you leave for school.', { duration: 4.5 });
     } else if (S.flags.defiant) {
       await d.shot({ from: [16.7, 2.5, -6.4], look: [-1.9, 3.0, -16.6], duration: 0, fov: 14 });
       game.setFeed([16.7, 2.5, -6.4], [-1.9, 3.0, -16.6], 14);
+      setTimeout(() => { const op = crowd.operator; op.face(op.position.x + 3, op.position.z + 2); }, 2200);
       await d.say('', 'You look into the lens until the operator looks away first.', { duration: 3.5 });
     } else {
       await d.shot({ from: [-1.4, 3.2, -14.6], look: [-1.9, 3.1, -16.6], duration: 0, fov: 26 });
+      me.gesture('salute', { dur: 6 });
+      // one by one, people in the square answer with the same gesture, held up silently
+      const answer = crowd.all.filter(a => a !== me && a.position.z > -12 && !a.uniform).sort(() => rnd() - 0.5).slice(0, 34);
+      answer.forEach((a, i) => setTimeout(() => a.gesture('raiseHand', { dur: 5.5 - i * 0.08 }), 1800 + i * 110 + rnd() * 300));
       await d.say('', 'You touch three fingers to your lips and hold them out to the square. Silence. Then, one by one, hands rise in the crowd.', { duration: 5 });
-      for (const g of crowd.all.slice(0, 40)) if (rnd() < 0.6) g.play('yes', 0.4, { once: true });
+      await d.shot({ from: [-1.9, 3.3, -16.0], look: [-4, 1.9, 4], duration: 3.5, fov: 34, handheld: 0.35 });
     }
     void st;
   }
@@ -395,9 +413,18 @@ export async function chapterOne(game, { skipTo } = {}) {
     mother.walkTo([[hall.door.x, hall.door.z], [1.2, -32.6]], { speed: 1.2 }).then(() => mother.face(me.position.x, me.position.z));
     await d.shot({ from: [-1.6, 2.40, -34.6], look: [0.5, 2.10, -32.6], duration: 3.5, fov: 34, handheld: 0.4 });
     await d.say(SISTER, `“${first}—”`, { duration: 1.6 });
+    // the embrace: Wren in close, Mother around you both
+    me.face(0.4, -32.4);
+    wren.walkTo([0.42, -32.95], { speed: 1.4 }).then(() => { wren.face(me.position.x, me.position.z); wren.gesture('hug', { dur: 5 }); });
+    mother.walkTo([0.95, -33.0], { speed: 1.2 }).then(() => { mother.face(me.position.x - 0.1, me.position.z + 0.3); mother.gesture('hug', { dur: 4.4 }); });
+    setTimeout(() => me.gesture('hug', { dur: 4.6 }), 700);
     await d.say('', 'Wren reaches you first and holds on with her whole body. Your mother puts her arms around both of you.', { duration: 4.5 });
+    await d.wait(0.8);
+    wren.walkTo([0.4, -32.4], { speed: 0.8 }).then(() => wren.face(me.position.x, me.position.z));
+    mother.walkTo([1.2, -32.7], { speed: 0.8 }).then(() => mother.face(me.position.x, me.position.z));
     await d.shot({ from: [1.9, 2.40, -34.2], look: [0.5, 2.30, -33.0], duration: 0, fov: 30, handheld: 0.4 });
-    await d.say(MOTHER, '“Something for the road, or something for when the road feels long.” She unwraps her faded scarf: a heel of bread, and a folded paper bird.');
+    mother.gesture('give', { dur: 4 });
+    await d.say(MOTHER, '“Something for the road, or something for when the road feels long.” She holds out her faded scarf, folded around a heel of bread and a paper bird.');
     const t = await d.choose('Choose one to carry into the arena.', [
       { label: 'The bread', detail: 'One more supply when it matters.', fx: () => { S.supplies++; S.token = 'bread'; } },
       { label: 'The paper bird', detail: 'A token from home. Wren folded it.', fx: () => { S.trust++; S.token = 'bird'; } },
@@ -485,6 +512,7 @@ async function furnishHome(game) {
   const H = L.home, y = H.floor;
   const put = async (name, x, z, ry = 0, solid = [0.6, 0.6], scale = 1) => {
     const o = await prop(name, { scale }); o.position.set(H.x + x, y, H.z + z); o.rotation.y = ry; game.scene.add(o);
+    seat(o, y); // feet on the floorboards: nothing floats, nothing sinks
     (game.homeProps ||= []).push(o); o.updateMatrixWorld(true);
     if (solid) game.world.solid(H.x + x, H.z + z, solid[0], solid[1], { h: 1, y, ry });
     return o;
@@ -579,7 +607,12 @@ async function populateSquare(game, rnd) {
   for (const [x, z, yaw] of [[-1.15, -12.0, 0], [1.15, -12.0, 0], [-1.0, 4, Math.PI / 2], [1.0, -6, -Math.PI / 2], [-14.8, -12, Math.PI / 2], [14.8, -12, -Math.PI / 2], [-15, 9.6, Math.PI / 2], [15, 9.6, -Math.PI / 2], [-5.6, 14.6, 0], [5.6, 14.6, 0], [-3, 31, Math.PI], [3, 31, Math.PI], [-1.0, pz1 - 0.2, -Math.PI / 2]]) {
     const a = await game.spawn(game.peacekeeper(rnd), x, z, yaw); a.solidR = 0.28; pks.push(a); a.rest = 'idle';
   }
+  for (const a of pks) a.uniform = true;
   const gatePK = pks.at(-1);
+  // the Capitol camera operator on the scaffold, behind the platform camera
+  const opYaw = Math.atan2(0 - 17.4, -18 + 5.7);
+  const operator = await game.spawn({ sex: 'm', outfit: 'Peasant', hair: 'Hair_Buzzed', cloth: 0xc23f8e, cloth2: 0x2b2f6a, skin: SKIN[0], hairColor: 0x8fd3e8 }, 17.45, -5.75, opYaw);
+  operator.name = 'camera operator'; operator.uniform = true;
   const aislePKs = [pks[0], pks[1]];
   game.loadProgress?.(0.82, 'Peacekeepers taking their posts');
   const clerk = await game.spawn({ ...game.peacekeeper(rnd), hero: true }, -5, 15.0, 0); pks.push(clerk);
@@ -613,7 +646,7 @@ async function populateSquare(game, rnd) {
     walkers.push(w);
   }
   return {
-    all, walkers, queue, clerk, gatePK, aislePKs, stage, partner, playerSpot, wrenSpot,
+    all, walkers, queue, clerk, gatePK, aislePKs, stage, partner, playerSpot, wrenSpot, operator,
     near: (p, r) => all.filter(a => a !== partner && Math.hypot(a.position.x - p.x, a.position.z - p.z) < r),
   };
 }

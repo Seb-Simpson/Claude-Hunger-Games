@@ -21,6 +21,7 @@ export function loadGLTF(path) {
 export async function prop(name, { scale = 1, shadows = true } = {}) {
   const g = await loadGLTF(`models/${name}/${name}.gltf`);
   const o = g.scene.clone(true);
+  o.userData.prop = name;
   o.scale.setScalar(scale);
   o.traverse(m => { if (m.isMesh) { m.castShadow = shadows; m.receiveShadow = true; } });
   return o;
@@ -144,7 +145,7 @@ export function seat(o, y, bounds) {
 export function hang(o, y) {
   const parent = o.parent; parent?.updateMatrixWorld(true); o.updateMatrixWorld(true);
   _b.setFromObject(o); if (parent) _b.applyMatrix4(_inv.copy(parent.matrixWorld).invert());
-  o.position.y += y - _b.max.y; return o;
+  o.position.y += y - _b.max.y; o.userData.hung = true; return o;
 }
 
 /**
@@ -240,6 +241,7 @@ export async function built(name, { shadows = true } = {}) {
   const g = await loadGLTF(`models/built/${name}.glb`);
   prepBuilt(g.scene, shadows);
   const o = g.scene.clone(true);
+  o.userData.built = name;
   o.traverse(m => { if (m.isMesh) { m.castShadow = shadows; m.receiveShadow = true; } });
   return o;
 }

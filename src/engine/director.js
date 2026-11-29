@@ -56,6 +56,7 @@ export class Director {
   setBroadcast(on, info) {
     this.broadcastTarget = on ? 1 : 0;
     this.ui.broadcast(on, info);
+    document.body.classList.toggle('on-air', !!on); // subtitles lift above the lower-third caption
   }
 
   /** Run a per-frame task until it returns true. */

@@ -17,6 +17,8 @@ const ASSET = import.meta.env.BASE_URL + 'assets/';
 const canvas = document.getElementById('view');
 const ui = new UI(document.getElementById('ui'));
 const params = new URLSearchParams(location.search);
+if (params.has('qa')) globalThis.__noMerge = true;
+if (params.has('fast')) window.__fast = true;
 
 const title = ui.screen(`
   <div class="kicker"><span class="tag">Chapter I</span><span>District 12 · Reaping Day</span></div>
@@ -136,10 +138,15 @@ renderer.renderer.setAnimationLoop(() => {
 window.__advance = async (seconds, fps = 20) => {
   simOnly = true;
   for (let t = 0, n = 0; t < seconds; t += 1 / fps, n++) { step(1 / fps); input.endFrame(); for (let k = 0; k < 4; k++) await Promise.resolve(); if (n % 40 === 0) await new Promise(r => setTimeout(r, 0)); }
+  if (window.__fast) return 0; // logic-only test runs: no drawing until a screenshot asks for it
+  return window.__render(fps); // stays paused until __resume()
+};
+window.__render = (fps = 20) => {
   game.frame = 0; if (d12) game.renderFeed(renderer, game.tvScreens || d12.screens);
   const t0 = performance.now();
   renderer.render(1 / fps, performance.now() / 1000);
-  return performance.now() - t0; // stays paused until __resume()
+  return performance.now() - t0;
 };
+if (params.has('qa')) import('./engine/qa.js').then(m => m.installQA(game, director, world));
 window.__resume = () => { simOnly = false; };
 export { esc, THREE };

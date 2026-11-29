@@ -11,6 +11,24 @@ function blob() {
 }
 
 const tmp = new THREE.Vector3();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
+
+/**
+ * Gestures layered over whatever animation is playing: arms are aimed at world-space directions or points, so a
+ * character can reach for someone, hug, raise a hand, or give the three-finger salute without a dedicated clip.
+ * Each pose returns, per arm, where the upper arm and forearm should point (f = forward, u = up, r = their right).
+ */
+const POSES = {
+  // the District 12 salute: three fingers to the lips, then held out high toward the crowd
+  salute: (t, A) => t < 0.9 ? { r: [A.f(0.55).add(A.u(-0.55)).add(A.r(0.15)), A.u(0.9).add(A.f(0.25)).add(A.r(-0.55))] }
+                            : { r: [A.f(0.85).add(A.u(0.5)).add(A.r(0.1)), A.f(0.75).add(A.u(0.65))] },
+  raiseHand: (t, A) => ({ r: [A.f(0.35).add(A.u(0.9)).add(A.r(0.15)), A.u(1).add(A.f(0.3))] }),
+  // arms round someone in front: elbows out, forearms wrapping inward
+  hug: (t, A) => ({ r: [A.f(0.75).add(A.r(0.45)).add(A.u(-0.15)), A.f(0.35).add(A.r(-0.95))], l: [A.f(0.75).add(A.r(-0.45)).add(A.u(-0.15)), A.f(0.35).add(A.r(0.95))] }),
+  // reach for a point (a face, a hand): upper arm toward it with the elbow low, forearm onto it
+  reach: (t, A, g) => ({ r: [g.target.clone().sub(A.shoulder('r')).normalize().add(A.u(-0.35)), g.target.clone().sub(A.elbow('r')).normalize()] }),
+  give: (t, A) => ({ r: [A.f(0.8).add(A.u(-0.45)).add(A.r(0.05)), A.f(1).add(A.u(0.05))], l: [A.f(0.8).add(A.u(-0.45)).add(A.r(-0.05)), A.f(1).add(A.u(0.05))] }),
+};
 
 export class Actor {
   /** @param spec person spec (see people.js) plus { name } */
@@ -38,7 +56,51 @@ export class Actor {
     this.mixer.update(Math.random() * 3);
     this.timeScale = 0.9 + Math.random() * 0.2;
     this.mixer.timeScale = this.timeScale;
-    object.traverse(o => { if (o.isBone && o.name === 'Head') this.head = o; if (o.isBone && o.name === 'neck_01') this.neck = o; });
+    this.bones = {};
+    object.traverse(o => { if (o.isBone) this.bones[o.name] = o; if (o.isBone && o.name === 'Head') this.head = o; if (o.isBone && o.name === 'neck_01') this.neck = o; });
+  }
+
+  /** Layer a gesture over the current animation for `dur` seconds (Infinity holds it until gesture(null)). */
+  gesture(name, { dur = 2.5, target = null, nod = 0 } = {}) {
+    if (!name) { if (this.g) this.g.out = true; return; }
+    this.g = { name, t: 0, dur, target: target && (target.isVector3 ? target.clone() : new THREE.Vector3(...target)), w: 0, out: false };
+    if (nod) this.nodT = nod;
+    return new Promise(res => (this.g.done = res));
+  }
+  nod(seconds = 1.2) { this.nodT = seconds; }
+
+  #applyGesture(dt) {
+    const g = this.g;
+    if (this.nodT > 0) { this.nodT -= dt; if (this.head) this.head.rotation.x += Math.sin((1.2 - this.nodT) * 10) * 0.22 * Math.min(1, this.nodT * 3); }
+    if (!g) return;
+    g.t += dt;
+    if (g.t > g.dur) g.out = true;
+    g.w = g.out ? Math.max(0, g.w - dt * 2.5) : Math.min(1, g.w + dt * 3.5);
+    if (g.out && g.w <= 0) { this.g = null; g.done?.(); return; }
+    this.object.updateMatrixWorld(true);
+    const y = this.yaw, F = new THREE.Vector3(Math.sin(y), 0, Math.cos(y)), R = new THREE.Vector3(-Math.cos(y), 0, Math.sin(y)), U = new THREE.Vector3(0, 1, 0);
+    const B = this.bones;
+    const A = { f: k => F.clone().multiplyScalar(k), u: k => U.clone().multiplyScalar(k), r: k => R.clone().multiplyScalar(k),
+      shoulder: s => B['upperarm_' + s].getWorldPosition(new THREE.Vector3()), elbow: s => B['lowerarm_' + s].getWorldPosition(new THREE.Vector3()) };
+    const pose = POSES[g.name]?.(g.t, A, g); if (!pose) return;
+    for (const side of ['r', 'l']) {
+      if (!pose[side]) continue;
+      this.#aim(B['upperarm_' + side], B['lowerarm_' + side], pose[side][0], g.w);
+      this.#aim(B['lowerarm_' + side], B['hand_' + side], pose[side][1], g.w);
+    }
+  }
+
+  /** Rotate `bone` (in world space) so the direction to `child` points along `dir`, blended by w. */
+  #aim(bone, child, dir, w) {
+    if (!bone || !child || !bone.parent) return;
+    const bp = bone.getWorldPosition(_a), cp = child.getWorldPosition(_b);
+    const cur = _c.subVectors(cp, bp).normalize();
+    _q.setFromUnitVectors(cur, dir.clone().normalize());
+    const wq = bone.getWorldQuaternion(_q2);
+    const target = _q.multiply(wq);
+    const local = bone.parent.getWorldQuaternion(_q3).invert().multiply(target);
+    bone.quaternion.slerp(local, w);
+    bone.updateMatrixWorld(true);
   }
 
   get position() { return this.object.position; }
@@ -67,6 +129,7 @@ export class Actor {
   walkTo(points, { speed = 1.35, run = false, rest = 'idle' } = {}) {
     if (!Array.isArray(points[0])) points = [points];
     this.path = points.map(p => new THREE.Vector3(p[0], 0, p[1]));
+    this.routed = false;
     this.speed = speed; this.run = run;
     this.rest = rest; // whatever pose they held before (sitting, leaning) ends when they get up and walk
     this.play(run ? 'jog' : (this.formal ? 'walkFormal' : 'walk'), 0.3, { speed: run ? speed / 2.6 : speed / 1.3 });
@@ -77,6 +140,20 @@ export class Actor {
   halt(rest) { if (rest) this.rest = rest; this.path = null; this.play(this.rest || 'idle', 0.2); const a = this.arrive; this.arrive = null; a?.(); }
 
   update(dt, world) {
+    // route around walls, ropes and furniture: any straight leg that would pass through something is replaced by a path
+    if (this.path?.length && world && !this.routed && !this.noRoute) {
+      this.routed = true;
+      const out = []; let ax = this.position.x, az = this.position.z;
+      for (const t of this.path) {
+        if (!world.clear(ax, az, t.x, t.z, 0.22, null)) {
+          const r = world.findPath(ax, az, t.x, t.z, 0.22);
+          if (r) for (const [x, z] of r) out.push(new THREE.Vector3(x, 0, z)); else out.push(t);
+        } else out.push(t);
+        ax = t.x; az = t.z;
+      }
+      this.path = out;
+      world.onRoute?.(this, out);
+    }
     if (this.path?.length) {
       const p = this.position, t = this.path[0];
       tmp.set(t.x - p.x, 0, t.z - p.z);
@@ -102,6 +179,7 @@ export class Actor {
     if (this.path?.length && !walking) this.play(this.run ? 'jog' : (this.formal ? 'walkFormal' : 'walk'), 0.25, { speed: this.run ? this.speed / 2.6 : Math.max(0.6, this.speed / 1.3) });
     this.mixer.update(dt);
     if (this.lookTarget && this.head) this.#lookAt(dt);
+    if (this.g || this.nodT > 0) this.#applyGesture(dt);
   }
 
   #lookAt() {

@@ -110,3 +110,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .ls-tip { margin-top: 14px; font: 400 14px 'Barlow', sans-serif; color: rgba(225,215,195,0.7); opacity: 0; transition: opacity 0.6s ease; }
 .ls-tip.in { opacity: 1; }
 .ls-tip::before { content: 'TIP  '; color: #d6b46a; font-weight: 500; letter-spacing: 0.15em; }
+
+/* on air: subtitles sit above the broadcast lower-third instead of on top of it */
+.on-air .subtitle, .on-air .letterbox .subtitle { bottom: calc(10.5vh + 96px); }
