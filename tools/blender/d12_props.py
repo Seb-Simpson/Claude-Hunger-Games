@@ -72,6 +72,15 @@ def lectern():
     top = box('desk', (0.92, 0.62, 0.045), loc=(0, 0.04, 1.16), material=WALNUT, rot=(-0.26, 0, 0), bevel=0.01)
     lip = box('lip', (0.9, 0.03, 0.05), loc=(0, 0.34, 1.1), material=WALNUT, rot=(-0.26, 0, 0), bevel=0.006)
     p += [top, lip]
+    # side cheeks close the wedge under the sloped desk, so it reads as one piece of furniture
+    for sx in (-1, 1):
+        bm = bmesh.new()
+        ys, zs = (-0.27, 0.34), (1.1, 1.1)
+        v = [bm.verts.new((sx * 0.43, -0.27, 1.1)), bm.verts.new((sx * 0.43, 0.34, 1.1)), bm.verts.new((sx * 0.43, -0.27, 1.25))]
+        bm.faces.new(v if sx > 0 else list(reversed(v)))
+        ch = obj_from_bm(bm, f'cheek{sx}', WALNUT); ch.modifiers.new('t', 'SOLIDIFY').thickness = 0.04
+        p.append(ch)
+    p.append(box('front_top', (0.92, 0.04, 0.16), loc=(0, -0.27, 1.18), material=WALNUT, bevel=0.01))
     finish(p)
     export('lectern', p)
 
