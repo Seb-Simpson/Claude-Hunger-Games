@@ -163,7 +163,7 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
   progress(0.4);
 
   // ── Seam: road and houses ────────────────────────────────────────────────
-  const houses = [];
+  const houses = [], chimneys = [];
   for (let i = 0; i < 9; i++) for (const side of [-1, 1]) {
     const z = 48 + i * 9.5 + (side > 0 ? 3 : 0);
     const homeSlot = side < 0 && Math.abs(z - L.home.z) < 5;
@@ -172,7 +172,7 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
     const x = side * (L.road.w / 2 + 3.2 + hd / 2 + (i % 2) * 0.8);
     const h = seamHouse(mats, { w: hw, d: hd, variant: i + (side > 0 ? 1 : 0), lit: (i + side) % 3 === 0 });
     h.position.set(x, 0, z); h.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
-    statics.add(h); houses.push(h);
+    statics.add(h); houses.push(h); h.updateMatrixWorld(true); if ((i + side) % 3 === 0) chimneys.push(h.localToWorld(h.userData.chimney.clone()));
     S(x, z, hd, hw, { h: 4 });
     S(x - side * (hd / 2 + 0.7), z - hw * 0.12 * side, 1.4, hw * 0.6, { h: 0.25 }); // porch edge (low)
   }
@@ -320,7 +320,7 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
   // collisions with walls also stop the camera
   world.occluders = statics.children.filter(c => c.name === 'merged').flatMap(g => g.children);
   progress(1);
-  return { root, balls, screens, home, hall, mats, station };
+  return { root, balls, screens, home, hall, mats, station, chimneys };
 }
 
 function ledgerTexture() {

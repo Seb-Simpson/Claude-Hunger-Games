@@ -88,6 +88,7 @@ export function seamHouse(mats, { w = 6, d = 5, h = 2.7, variant = 0, lit = fals
   const side = windowUnit(mats, 0.7, 0.9, { lit }); side.position.set(w / 2 + 0.005, 1.75, 0); side.rotation.y = Math.PI / 2; g.add(side);
   // chimney
   g.add(box(0.55, 1.9, 0.55, mats.brickDark, { x: -w / 2 + 0.7, y: 0.35 + h + 0.7, z: -d * 0.2 }));
+  g.userData.chimney = new THREE.Vector3(-w / 2 + 0.7, 0.35 + h + 1.7, -d * 0.2);
   if (porch) {
     g.add(box(w * 0.6, 0.22, 1.4, mats.plankDirt, { x: -w * 0.12, y: 0.24, z: d / 2 + 0.7 }));
     const awn = box(w * 0.66, 0.06, 1.6, mats.tin, { x: -w * 0.12, y: 2.55, z: d / 2 + 0.75 }); awn.rotation.x = 0.16; g.add(awn);

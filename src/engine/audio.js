@@ -82,7 +82,7 @@ export class Audio {
     const now = this.ctx.currentTime;
     const scale = { wind: 0.5, crowd: 0.55, room: 0.25, hum: 0.05, mine: 0.6 };
     for (const [k, v] of Object.entries(levels)) {
-      if (k === 'birds' || k === 'clanks') { this.targets[k] = v; continue; }
+      if (k === 'birds' || k === 'clanks' || k === 'dogs') { this.targets[k] = v; continue; }
       const g = this.beds[k]; if (!g) continue;
       g.gain.cancelScheduledValues(now); g.gain.setValueAtTime(g.gain.value, now);
       g.gain.linearRampToValueAtTime(v * (scale[k] ?? 1), now + time);
@@ -117,7 +117,8 @@ export class Audio {
     if (!this.ctx) return;
     const s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf; s.playbackRate.value = 0.8 + Math.random() * 0.4;
     const f = this.ctx.createBiquadFilter(); f.type = 'bandpass';
-    f.frequency.value = { stone: 900, dirt: 380, wood: 260, metal: 1600 }[surface] ?? 700; f.Q.value = surface === 'wood' ? 2.5 : 0.9;
+    f.frequency.value = { stone: 900, dirt: 380, wood: 260, metal: 1600, carpet: 220, marble: 1300 }[surface] ?? 700; f.Q.value = surface === 'wood' ? 2.5 : 0.9;
+    if (surface === 'carpet') loud *= 0.35;
     s.connect(f);
     const g = this.#env(f, 0.35 * loud, 0.004, surface === 'wood' ? 0.12 : 0.08); g.connect(this.master);
     s.start(0, Math.random() * 3); s.stop(this.ctx.currentTime + 0.25);
@@ -184,8 +185,66 @@ export class Audio {
 
   murmur() {}
 
+  /** Wheels over rail joints: a pair of clacks per 20 m of rail, so the rhythm follows the train's speed. */
+  setTrain(speed) { this.trainSpeed = speed; }
+  #clack(level) {
+    for (const [dt, amp] of [[0, 1], [0.09, 0.75]]) {
+      const s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf; const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 180 + Math.random() * 60; f.Q.value = 3;
+      s.connect(f); const g = this.#env(f, 0.5 * level * amp, 0.003, 0.12, dt); g.connect(this.master); s.start(this.ctx.currentTime + dt, Math.random() * 2); s.stop(this.ctx.currentTime + dt + 0.2);
+    }
+  }
+
+  /** The Capitol roar: a bright, fast-moving crowd layer plus whistles and shrieks. */
+  cheer(level, seconds = 0) {
+    if (!this.ctx) return;
+    if (!this.cheerBed) {
+      const g = this.ctx.createGain(); g.gain.value = 0; g.connect(this.master);
+      for (let i = 0; i < 5; i++) {
+        const s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true; s.start(0, Math.random() * 3);
+        const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 700 + i * 450; f.Q.value = 1.2;
+        const a = this.ctx.createGain(); a.gain.value = 0.25; const lfo = this.ctx.createOscillator(); lfo.frequency.value = 2 + Math.random() * 5; const lg = this.ctx.createGain(); lg.gain.value = 0.15;
+        lfo.connect(lg); lg.connect(a.gain); lfo.start(); s.connect(f); f.connect(a); a.connect(g);
+      }
+      const wg = this.ctx.createGain(); wg.gain.value = 0.4; g.connect(wg); wg.connect(this.wet);
+      this.cheerBed = g;
+    }
+    const now = this.ctx.currentTime; this.cheerLevel = level;
+    this.cheerBed.gain.cancelScheduledValues(now); this.cheerBed.gain.setValueAtTime(this.cheerBed.gain.value, now); this.cheerBed.gain.linearRampToValueAtTime(level * 0.5, now + 1.2);
+    if (seconds) this.cheerBed.gain.linearRampToValueAtTime(level * 0.2, now + seconds);
+  }
+  #whistle(level) {
+    const o = this.ctx.createOscillator(), t = this.ctx.currentTime, f0 = 1800 + Math.random() * 1400;
+    o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f0 * (Math.random() < 0.5 ? 1.4 : 0.8), t + 0.4);
+    const g = this.#env(o, 0.03 * level, 0.04, 0.45); g.connect(this.master); g.connect(this.wet); o.start(t); o.stop(t + 0.6);
+  }
+  #dog(level) {
+    for (let k = 0; k < 2 + (Math.random() * 3 | 0); k++) {
+      const o = this.ctx.createOscillator(), t = this.ctx.currentTime + k * 0.32; o.type = 'sawtooth';
+      o.frequency.setValueAtTime(520, t); o.frequency.exponentialRampToValueAtTime(300, t + 0.12);
+      const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 2; o.connect(f);
+      const g = this.#env(f, 0.06 * level, 0.01, 0.14, k * 0.32); const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1600; g.connect(lp); lp.connect(this.wet); lp.connect(this.master);
+      o.start(t); o.stop(t + 0.2);
+    }
+  }
+  /** Camera shutter and flash: a click and a short bright burst. */
+  flash() {
+    if (!this.ctx) return;
+    const s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf; const f = this.ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 3000; s.connect(f);
+    const g = this.#env(f, 0.12, 0.001, 0.05); g.connect(this.master); s.start(0, Math.random()); s.stop(this.ctx.currentTime + 0.1);
+  }
+  /** A long, low mine whistle drifting over the Seam. */
+  mineWhistle() {
+    if (!this.ctx) return;
+    for (const f of [220, 277]) { const o = this.ctx.createOscillator(); o.frequency.value = f; const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700; o.connect(lp);
+      const g = this.ctx.createGain(), t = this.ctx.currentTime; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.03, t + 0.6); g.gain.linearRampToValueAtTime(0.0001, t + 3.2);
+      lp.connect(g); g.connect(this.wet); g.connect(this.master); o.start(); o.stop(t + 3.4); }
+  }
+
   update(dt) {
     if (!this.ctx) return;
+    if (this.trainSpeed > 2) { this.clackT = (this.clackT ?? 0) - dt; if (this.clackT <= 0) { this.clackT = 20 / this.trainSpeed; this.#clack(Math.min(1, this.trainSpeed / 40) * (this.clackLevel ?? 1)); } }
+    if ((this.cheerLevel ?? 0) > 0.2 && Math.random() < dt * 2.5 * this.cheerLevel) this.#whistle(this.cheerLevel);
+    if ((this.targets.dogs ?? 0) > 0 && (this.dogT = (this.dogT ?? 4) - dt) < 0) { this.dogT = 6 + Math.random() * 14; this.#dog(this.targets.dogs); }
     if ((this.targets.birds ?? 0) > 0 && (this.birdTimer -= dt) < 0) { this.birdTimer = 1.5 + Math.random() * 5; this.#bird(this.targets.birds); }
     if ((this.targets.clanks ?? 0) > 0 && (this.clankTimer -= dt) < 0) { this.clankTimer = 5 + Math.random() * 9; this.#clank(this.targets.clanks); }
     if (this.windFilter) this.windFilter.frequency.value = 380 + Math.sin(performance.now() / 4100) * 160 + Math.sin(performance.now() / 1700) * 60;

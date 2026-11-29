@@ -63,7 +63,7 @@ const GradeShader = {
 
 export class Renderer {
   constructor(canvas) {
-    this.quality = (new URLSearchParams(location.search).get('q')) || (matchMedia('(pointer: coarse)').matches ? 'low' : 'high');
+    this.quality = (new URLSearchParams(location.search).get('q')) || Renderer.guessQuality();
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     r.setPixelRatio(Math.min(devicePixelRatio, this.quality === 'high' ? 1.5 : 1));
     r.setSize(innerWidth, innerHeight);
@@ -96,6 +96,10 @@ export class Renderer {
       ao.blendIntensity = 0.9;
       ao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.4, thickness: 1.2, scale: 1.0 });
       this.composer.addPass(ao);
+      // soft particles (smoke, dust, glass) must not be treated as solid surfaces by the occlusion pass
+      this.noAO = [];
+      const render = ao.render.bind(ao);
+      ao.render = (...args) => { const was = this.noAO.map(o => o.visible); this.noAO.forEach(o => (o.visible = false)); render(...args); this.noAO.forEach((o, i) => (o.visible = was[i])); };
     }
     this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.22, 0.65, 0.92);
     this.composer.addPass(this.bloom);
@@ -105,6 +109,29 @@ export class Renderer {
     if (this.quality === 'high') this.composer.addPass(new SMAAPass());
 
     addEventListener('resize', () => this.resize());
+  }
+
+  /** First guess from the device: phones, tablets and integrated graphics start on low. */
+  static guessQuality() {
+    if (matchMedia('(pointer: coarse)').matches) return 'low';
+    if ((navigator.deviceMemory ?? 8) <= 4) return 'low';
+    try {
+      const gl = document.createElement('canvas').getContext('webgl2'), ext = gl?.getExtension('WEBGL_debug_renderer_info');
+      const name = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '';
+      if (/Intel|Mali|Adreno|PowerVR|SwiftShader|llvmpipe/i.test(name)) return 'low';
+    } catch { /* fall through */ }
+    return 'high';
+  }
+
+  /** Called with the measured frame rate: steps quality down until the game runs smoothly. */
+  adapt(fps) {
+    if (fps >= 40 || this.adaptLevel >= 3) return false;
+    this.adaptLevel = (this.adaptLevel ?? 0) + 1;
+    if (this.adaptLevel === 1 && this.ao) { this.ao.enabled = false; }
+    else if (this.adaptLevel <= 2) { this.renderer.setPixelRatio(Math.max(0.75, this.renderer.getPixelRatio() * 0.75)); this.resize(); }
+    else { this.sun.shadow.mapSize.setScalar(1024); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.bloom.enabled = false; }
+    console.info('Quality stepped down to level', this.adaptLevel, 'at', fps.toFixed(0), 'fps');
+    return true;
   }
 
   resize() {

@@ -3,6 +3,7 @@ import { prop, box, flat, seat } from '../engine/assets.js';
 import { L, penZ } from '../world/district12.js';
 import { scatter } from '../world/builders.js';
 import { SKIN, HAIR } from '../engine/people.js';
+import { smoke, motes } from '../engine/atmosphere.js';
 
 /**
  * Chapter I — The Reaping.
@@ -29,6 +30,12 @@ export async function chapterOne(game, { skipTo } = {}) {
   const wren = await game.spawn({ sex: 'f', outfit: 'Peasant', hair: 'Hair_Long', cloth: 0x8a7f62, cloth2: 0x6b6455, skin: SKIN[1], hairColor: HAIR[5], scale: 0.8 }, 0, 0);
   wren.name = SISTER; mother.name = MOTHER;
   await furnishHome(game);
+  // chimney smoke over the Seam and the mine stack; dust in the light at home
+  const smk = smoke(game.scene, [...game.d12.chimneys, new THREE.Vector3(83, 22, 66)], { perSource: 12 });
+  const dust = motes(game.scene, new THREE.Vector3(L.home.x + 1.6, 1.4, L.home.z - 0.6), new THREE.Vector3(3, 1.8, 2.4));
+  game.tickers.add(smk.update); game.tickers.add(dust.update);
+  game.renderer.noAO?.push(smk.group, dust.points);
+  game.d12Atmos = { smk, dust };
   const crowd = await populateSquare(game, rnd);
   game.loading = false; game.onLoaded?.();
   ui.hint('<span class="key">WASD</span> Move <span class="key">Shift</span> Jog <span class="key">E</span> Interact');
@@ -42,7 +49,8 @@ export async function chapterOne(game, { skipTo } = {}) {
 
   // ══════════════════════════════════════════════════════════════════════════
   async function home() {
-    renderer.setMood(MOOD.indoor); audio.setBeds({ room: 1, wind: 0.25, crowd: 0, birds: 0.4, mine: 0.15 }, 0.1);
+    renderer.setMood(MOOD.indoor); audio.setBeds({ room: 1, wind: 0.25, crowd: 0, birds: 0.4, mine: 0.15, dogs: 0.5 }, 0.1);
+    game.surface = 'wood';
     const H = game.d12.home;
     const hx = L.home.x, hz = L.home.z;
     me.position.set(hx - 0.4, 0.31, hz + 0.1); me.setYaw(-2.3); player.faceCamera(-2.3 + Math.PI, 0.18);
@@ -92,12 +100,14 @@ export async function chapterOne(game, { skipTo } = {}) {
 
   async function road() {
     player.distTarget = 2.6;
-    renderer.setMood(MOOD.outdoor); audio.setBeds({ room: 0, wind: 0.7, birds: 0.6, mine: 0.5, clanks: 0.4, crowd: 0.15 }, 3);
+    renderer.setMood(MOOD.outdoor); audio.setBeds({ room: 0, wind: 0.7, birds: 0.6, mine: 0.5, clanks: 0.4, crowd: 0.15, dogs: 0.8 }, 3);
+    game.surface = 'dirt'; audio.mineWhistle();
     ui.objective('The Seam', 'Walk to the square with your family.');
     // families walk the same way: the whole district is going to the same place
     for (const w of crowd.walkers) w.go();
     audio.bell(0.5, 1); audio.bell(3.5, 1);
     await new Promise(res => world.zone('square', 0, 31, 6, res));
+    game.surface = 'stone'; audio.setBeds({ dogs: 0 }, 1);
     // at the edge of the square, the family has to part: Mother to the rope, Wren to the line ahead of you
     player.setMode('locked', { lookLimit: { yaw: player.yaw, range: 1.2 } });
     game.unfollow(mother); game.unfollow(wren);

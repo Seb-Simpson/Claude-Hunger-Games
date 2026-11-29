@@ -84,7 +84,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     await d.shot({ from: [me.position.x, P.top + 1.55, -3.6], look: [STATION.railX, 2.2, -16], duration: 0, fov: 42, handheld: 0.8 });
     audio.setBeds({ crowd: 0.15 }, 2);
     await d.say('', 'The train is white and gold and so smooth it looks wet. There is no coal dust on it anywhere. Somebody cleans it every day.', { duration: 5 });
-    me.walkTo([[x, -8.8]], { speed: 1.1 }); tam.walkTo([[x + 0.5, -8.2]], { speed: 1.1 });
+    me.walkTo([[x, -8.8]], { speed: 1.1 }); tam.walkTo([[x + 0.5, -8.2]], { speed: 1.1 }); audio.cheer(0.35, 6);
     await d.shot({ from: [x - 2.6, P.top + 1.3, -2.0], look: [x + 0.5, P.top + 1.2, -9], duration: 4, fov: 34, handheld: 0.5 });
     await d.say('', 'One last look. Past the platform, past the roofs, the trees on the hill where you used to set snares.', { duration: 4.5 });
     await d.shot({ from: [x, P.top + 1.6, -8.4], look: [x - 30, 6, 40], duration: 4.5, fov: 30, handheld: 0.7 });
@@ -274,7 +274,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     platform.group.visible = true; platform.confetti(true); fans.show(true);
     exterior.visible = false;
     audio.setBeds({ crowd: 1, hum: 0.2, room: 0.2 }, 1.5);
-    audio.ripple(0.9, 4);
+    audio.ripple(0.9, 4); audio.cheer(1);
     flashes(10);
     await d.shot({ from: [TX + 0.9, 1.55, CAR.obs[0] + 7.0], look: [TX - 4, 1.4, CAR.obs[0] + 9.6], duration: 5, fov: 38, handheld: 0.6 });
     await d.say('', 'The platform is packed. Pink hair, green skin, gold-dusted cheeks. They scream your names. They know your names.', { duration: 5.5 });
@@ -290,7 +290,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     await d.say('', S.flags.charmedCapitol ? 'You wave. Hundreds of hands wave back. It\'s horribly easy.' : S.flags.refusedCapitol ? 'You step back into the shadow of the carriage. A few of them boo. Most of them think it\'s mysterious. They cheer louder.' : 'You hold it flat against the glass. The ones nearest go quiet, for a second, as if they understood something.', { duration: 5.5 });
     await d.wait(1.5);
     await d.fade(1, 2);
-    platform.confetti(false);
+    platform.confetti(false); audio.cheer(0);
     d.end();
     for (const f of fans) game.despawn(f);
     fans.cleanup?.();
@@ -303,9 +303,11 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
   // ── helpers ───────────────────────────────────────────────────────────────
   function enterTrain() {
     game.d12.root.visible = false; exterior.visible = false;
+    if (game.d12Atmos) { game.tickers.delete(game.d12Atmos.smk.update); game.tickers.delete(game.d12Atmos.dust.update); game.scene.remove(game.d12Atmos.smk.group, game.d12Atmos.dust.points); }
     train.root.visible = true;
     world.occluders = train.occluders;
-    game.onFrame = dt => { train.outside.update(dt); platform.update(dt); };
+    game.onFrame = dt => { train.outside.update(dt); platform.update(dt); audio.setTrain(train.outside.state.speed); };
+    game.surface = 'carpet';
     for (const a of crew) game.despawn(a);
     crew.length = 0;
     // the train’s lamps are the light indoors; the sun still comes through the windows
@@ -334,7 +336,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     let k = 0;
     const iv = setInterval(() => {
       const p = player.position; l.position.set(p.x + (Math.random() - 0.5) * 8, p.y + 2.2, p.z + (Math.random() - 0.2) * 10);
-      l.intensity = 40; setTimeout(() => (l.intensity = 0), 70); audio.step('metal', 0.25);
+      l.intensity = 40; setTimeout(() => (l.intensity = 0), 70); audio.flash();
       if (++k > n) { clearInterval(iv); setTimeout(() => game.scene.remove(l), 200); }
     }, 260 + Math.random() * 300);
   }

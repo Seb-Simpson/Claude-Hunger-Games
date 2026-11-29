@@ -22,7 +22,8 @@ const title = ui.screen(`
   <h1 class="title">The Reaping</h1>
   <p class="lede">The coal dust never quite settles in the Seam. Today the mines are closed, the square is roped off, and every child between twelve and eighteen will stand in it while two names are drawn.</p>
   <div class="field"><label for="name">Your name</label><input id="name" maxlength="28" autocomplete="off" value="Lia Hollis"></div>
-  <div class="row"><button class="btn primary" id="begin">Begin</button><span class="note">Headphones recommended · WASD to move · mouse to look · E to interact</span></div>
+  <div class="row"><button class="btn primary" id="begin">Begin</button><button class="btn" id="ch2">Chapter II · The Journey</button></div>
+  <p class="note">Headphones recommended · WASD to move · mouse to look · E to interact · Space to advance dialogue</p>
   <div class="loadbar"><i></i></div>`, ASSET + 'menu/district.webp');
 const bar = title.querySelector('.loadbar i');
 
@@ -45,6 +46,7 @@ let ready = false, started = false, d12;
   // player: a sixteen-year-old girl from the Seam
   const player = new Player(null, renderer.camera, input, world);
   game.player = player;
+  player.onStep = fast => audio.step(game.surface || 'stone', fast ? 1.1 : 0.75);
   bar.style.width = '100%';
   ready = true;
   title.querySelector('#begin').textContent = 'Begin';
@@ -53,6 +55,7 @@ let ready = false, started = false, d12;
 })();
 
 title.querySelector('#begin').addEventListener('click', start);
+title.querySelector('#ch2').addEventListener('click', () => { params.set('chapter', '2'); params.delete('scene'); start(); });
 title.querySelector('#name').addEventListener('keydown', e => { if (e.key === 'Enter') start(); });
 
 async function start() {
@@ -94,12 +97,20 @@ function step(dt) {
   audio.update(dt);
   game.onFrame?.(dt);
 }
-let last = performance.now(), simOnly = false;
+let last = performance.now(), simOnly = false, fpsFrames = 0, fpsTime = 0, fpsLast = performance.now();
 renderer.renderer.setAnimationLoop(() => {
   const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (simOnly) return;
   step(dt);
-  if (started && !game.loading) { if (d12) game.renderFeed(renderer, game.tvScreens || d12.screens); renderer.render(dt, now / 1000); }
+  if (started && !game.loading) {
+    if (d12) game.renderFeed(renderer, game.tvScreens || d12.screens);
+    renderer.render(dt, now / 1000);
+    // measure real frame rate in 4-second windows and step quality down if it's struggling
+    const frameS = (now - fpsLast) / 1000; fpsLast = now;
+    if (frameS > 0.25) { fpsFrames = fpsTime = 0; } // a loading hitch, not steady slowness
+    else { fpsFrames++; fpsTime += frameS; }
+    if (fpsTime > 4) { if (renderer.adapt(fpsFrames / fpsTime)) fpsTime = fpsFrames = 0; else { fpsTime = 0; fpsFrames = 0; } }
+  } else fpsLast = now;
   input.endFrame();
 });
 // test hook: advance the simulation without rendering every frame (used by automated playtests)

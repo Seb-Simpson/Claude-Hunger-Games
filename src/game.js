@@ -8,6 +8,7 @@ export class Game {
     Object.assign(this, ctx);
     this.actors = [];
     this.interactables = [];
+    this.tickers = new Set();
     this.frame = 0;
     this.tv = { cam: new THREE.PerspectiveCamera(38, 16 / 9, 0.1, 600), rt: null, on: false };
     this.tv.cam.position.set(0, 4.5, -4); this.tv.cam.lookAt(0, 2.6, -17);
@@ -58,6 +59,7 @@ export class Game {
 
   update(dt) {
     this.frame++;
+    for (const t of this.tickers) t(dt);
     const pp = this.player.position;
     for (const a of this.actors) {
       if (a.followSpec) {
