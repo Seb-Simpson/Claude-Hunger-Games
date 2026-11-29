@@ -1,0 +1,151 @@
+import * as THREE from 'three';
+
+const ease = {
+  linear: t => t,
+  inOut: t => t * t * (3 - 2 * t),
+  out: t => 1 - (1 - t) ** 3,
+  in: t => t ** 3,
+};
+
+/**
+ * Cutscene director. Everything is a promise so scenes read as scripts:
+ *   await d.shot({ from, to, look, lookTo, duration: 4 });
+ *   await d.say('Escort', 'Ladies first!');
+ * The director owns the camera while `active`; the player's camera resumes after `end()`.
+ */
+export class Director {
+  constructor({ camera, renderer, ui, input, audio }) {
+    Object.assign(this, { camera, renderer, ui, input, audio });
+    this.active = false;
+    this.tasks = new Set();
+    this.shake = 0; this.handheld = 0;
+    this.base = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 55 };
+    this.t = 0;
+    this.skipping = false;
+    // cinematic rig: a key light 45 degrees off the camera and a rim light behind the subject.
+    // Always in the scene (intensity 0 when unused) so switching it on never recompiles shaders.
+    const mk = (c) => { const l = new THREE.SpotLight(c, 0, 7, 0.55, 0.85, 1.6); renderer.scene.add(l, l.target); return l; };
+    this.key = mk(0xffe6cc); this.rim = mk(0xcfe0ff);
+    this.rigLevel = 0; this.rigTarget = 0;
+    this.rigStyle = { key: 5, rim: 9, keyColor: 0xffe6cc, rimColor: 0xcfe0ff };
+  }
+
+  /** Per-scene rig colours/strengths (warm rim at dusk, cool at night...). */
+  setRig(style) { Object.assign(this.rigStyle, style); this.key.color.set(this.rigStyle.keyColor); this.rim.color.set(this.rigStyle.rimColor); }
+
+  begin({ letterbox = true, broadcast = false } = {}) {
+    this.active = true;
+    this.ui.letterbox(letterbox);
+    this.setBroadcast(broadcast);
+    this.input.releaseLock();
+    this.base.pos.copy(this.camera.position);
+    const dir = new THREE.Vector3(); this.camera.getWorldDirection(dir);
+    this.base.look.copy(this.camera.position).addScaledVector(dir, 5);
+    this.base.fov = this.camera.fov;
+  }
+
+  async end({ fov = 55 } = {}) {
+    this.ui.letterbox(false);
+    this.rigTarget = 0; this.renderer.setDOF(0, 0);
+    this.setBroadcast(false);
+    this.handheld = 0;
+    this.camera.fov = fov; this.camera.updateProjectionMatrix();
+    this.active = false;
+  }
+
+  setBroadcast(on, info) {
+    this.broadcastTarget = on ? 1 : 0;
+    this.ui.broadcast(on, info);
+  }
+
+  /** Run a per-frame task until it returns true. */
+  task(fn) { return new Promise(res => { const t = { fn, res }; this.tasks.add(t); }); }
+
+  wait(s) { let e = 0; return this.task(dt => (e += dt) >= s); }
+
+  /** Animate the camera between two framings. Vectors or [x,y,z] arrays. */
+  shot({ from, to, look, lookTo, fov = 45, fovTo, duration = 3, curve = 'inOut', handheld = 0, rig, dof }) {
+    this.shotRig = rig; this.shotDof = dof;
+    const V = a => (a ? (a.isVector3 ? a.clone() : new THREE.Vector3(...a)) : null);
+    const p0 = V(from), p1 = V(to) || p0, l0 = V(look), l1 = V(lookTo) || l0;
+    const f1 = fovTo ?? fov;
+    this.handheld = handheld;
+    let e = 0;
+    const apply = k => {
+      this.base.pos.lerpVectors(p0, p1, k); this.base.look.lerpVectors(l0, l1, k);
+      this.base.fov = fov + (f1 - fov) * k;
+    };
+    apply(0);
+    if (duration <= 0) return Promise.resolve();
+    return this.task(dt => { e += dt; const k = ease[curve](Math.min(1, e / duration)); apply(k); return e >= duration; });
+  }
+
+  /** Hold the camera on a moving subject (function returning a Vector3) from an offset. */
+  follow(getTarget, offset, { duration = 3, fov = 40, lookOffset = [0, 1.5, 0], handheld = 0.4 } = {}) {
+    this.handheld = handheld; this.base.fov = fov;
+    let e = 0; const off = new THREE.Vector3(...offset), lo = new THREE.Vector3(...lookOffset);
+    return this.task(dt => {
+      e += dt; const t = getTarget();
+      this.base.pos.lerp(t.clone().add(off), Math.min(1, dt * 3));
+      this.base.look.lerp(t.clone().add(lo), Math.min(1, dt * 5));
+      return e >= duration;
+    });
+  }
+
+  async say(speaker, text, { duration, voice = 'neutral', wait = true } = {}) {
+    const d = duration ?? Math.max(2.2, text.split(/\s+/).length * 0.36 + 0.8);
+    this.ui.subtitle(speaker, text);
+    this.audio?.murmur?.(voice, d);
+    if (wait) {
+      let e = 0;
+      await this.task(dt => { e += dt; return e >= d || (e > 0.4 && (this.input.take('advance') || this.input.take('click'))); });
+      this.ui.subtitle(null);
+    }
+  }
+
+  async fade(to, s = 1) {
+    const u = this.renderer.grade.uniforms.fade; const from = u.value; let e = 0;
+    await this.task(dt => { e += dt; u.value = from + (to - from) * ease.inOut(Math.min(1, e / s)); return e >= s; });
+  }
+
+  async shock(to, s = 1) {
+    const u = this.renderer.grade.uniforms.shock; const from = u.value; let e = 0;
+    await this.task(dt => { e += dt; u.value = from + (to - from) * ease.inOut(Math.min(1, e / s)); return e >= s; });
+  }
+
+  choose(prompt, options) { return this.ui.choice(prompt, options, this.input); }
+
+  update(dt) {
+    this.t += dt;
+    for (const t of [...this.tasks]) if (t.fn(dt)) { this.tasks.delete(t); t.res(); }
+    const g = this.renderer.grade.uniforms.broadcast;
+    g.value += ((this.broadcastTarget || 0) - g.value) * Math.min(1, dt * 4);
+    if (!this.active) return;
+    const c = this.camera;
+    c.position.copy(this.base.pos);
+    if (this.handheld) {
+      const t = this.t, h = this.handheld * 0.02;
+      c.position.x += Math.sin(t * 1.3) * h + Math.sin(t * 3.1) * h * 0.4;
+      c.position.y += Math.sin(t * 1.7 + 1) * h * 0.8;
+    }
+    c.lookAt(this.base.look);
+    if (this.handheld) c.rotation.z += Math.sin(this.t * 0.9) * 0.004 * this.handheld;
+    // close shots get the rig and a shallow focus; wide shots stay natural
+    const dist = c.position.distanceTo(this.base.look);
+    const close = this.shotRig ?? dist < 6.5;
+    this.rigTarget = close ? 1 : 0;
+    this.rigLevel += (this.rigTarget - this.rigLevel) * Math.min(1, dt * 3);
+    if (this.rigLevel > 0.01) {
+      const subj = this.base.look, toCam = c.position.clone().sub(subj); toCam.y = 0; toCam.normalize();
+      const side = new THREE.Vector3(-toCam.z, 0, toCam.x);
+      this.key.position.copy(subj).addScaledVector(toCam, 1.6).addScaledVector(side, 1.6).add(new THREE.Vector3(0, 0.9, 0));
+      this.rim.position.copy(subj).addScaledVector(toCam, -1.8).addScaledVector(side, -0.7).add(new THREE.Vector3(0, 1.1, 0));
+      this.key.target.position.copy(subj); this.rim.target.position.copy(subj);
+    }
+    this.key.intensity = this.rigStyle.key * this.rigLevel; this.rim.intensity = this.rigStyle.rim * this.rigLevel;
+    const dof = this.shotDof ?? (c.fov <= 36 && dist < 8);
+    this.renderer.setDOF(dist, dof ? 0.75 : 0, Math.max(0.7, dist * 0.45));
+    if (Math.abs(c.fov - this.base.fov) > 0.01) { c.fov = this.base.fov; c.updateProjectionMatrix(); }
+    this.renderer.focus.copy(this.base.look);
+  }
+}

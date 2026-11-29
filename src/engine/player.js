@@ -1,0 +1,113 @@
+import * as THREE from 'three';
+
+const up = new THREE.Vector3(0, 1, 0);
+const v = new THREE.Vector3(), w = new THREE.Vector3();
+const ray = new THREE.Raycaster();
+
+/**
+ * Third-person controller. Modes:
+ *  free   – normal movement
+ *  guided – movement limited to a corridor (`leash` function clamps position), slower
+ *  locked – no movement, but the player can still look around (used during speeches)
+ *  none   – a cutscene owns the camera
+ */
+export class Player {
+  constructor(actor, camera, input, world) {
+    this.actor = actor; this.camera = camera; this.input = input; this.world = world;
+    this.yaw = Math.PI; this.pitch = 0.12;
+    this.dist = 2.6; this.height = 1.55; this.shoulder = 0.42; this.distTarget = 2.6;
+    this.mode = 'free';
+    this.walkSpeed = 1.5; this.runSpeed = 3.4;
+    this.speedScale = 1;
+    this.radius = 0.28;
+    this.leash = null;
+    this.camPos = new THREE.Vector3();
+    this.lookAt = new THREE.Vector3();
+    this.vel = new THREE.Vector3();
+    this.stepTimer = 0;
+    this.onStep = null;
+    this.lookLimit = null; // {yaw, range} for locked mode
+  }
+
+  get position() { return this.actor.position; }
+
+  setMode(m, opts = {}) {
+    this.mode = m;
+    this.leash = opts.leash ?? null;
+    this.speedScale = opts.speed ?? 1;
+    this.lookLimit = opts.lookLimit ?? null;
+    if (m !== 'free' && m !== 'guided') { this.vel.set(0, 0, 0); this.actor.play('idle'); }
+  }
+
+  /** Point the camera behind the player facing a direction. */
+  faceCamera(yaw, pitch = 0.1) { this.yaw = yaw; this.pitch = pitch; }
+
+  update(dt, cameraOwned) {
+    const inp = this.input, a = this.actor;
+    if (!cameraOwned) {
+      const look = inp.consumeLook();
+      this.yaw -= look.x * 0.0026; this.pitch = THREE.MathUtils.clamp(this.pitch + look.y * 0.0022, -0.55, 0.75);
+      if (this.lookLimit) {
+        let d = this.yaw - this.lookLimit.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+        this.yaw = this.lookLimit.yaw + THREE.MathUtils.clamp(d, -this.lookLimit.range, this.lookLimit.range);
+      }
+    } else inp.consumeLook();
+
+    let moving = false;
+    if ((this.mode === 'free' || this.mode === 'guided') && !cameraOwned) {
+      const ax = inp.axis();
+      const run = this.mode === 'free' && inp.held('sprint');
+      const speed = (run ? this.runSpeed : this.walkSpeed) * this.speedScale;
+      // camera-relative direction
+      const fwd = v.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+      const right = w.crossVectors(fwd, up).normalize();
+      const want = fwd.multiplyScalar(ax.y).addScaledVector(right, ax.x);
+      const mag = Math.min(1, want.length());
+      if (mag > 0.05) want.normalize().multiplyScalar(speed * mag); else want.set(0, 0, 0);
+      this.vel.lerp(want, Math.min(1, dt * 9));
+      moving = this.vel.lengthSq() > 0.04;
+      const p = a.position;
+      p.x += this.vel.x * dt; p.z += this.vel.z * dt;
+      this.world.resolve(p, this.radius, p.y);
+      if (this.crowd) for (const o of this.crowd) {
+        if (o.followSpec) continue;
+        const dx = p.x - o.position.x, dz = p.z - o.position.z, d = Math.hypot(dx, dz), r = this.radius + 0.24;
+        if (d < r && d > 1e-4 && Math.abs(o.position.y - p.y) < 1) { p.x += dx / d * (r - d); p.z += dz / d * (r - d); }
+      }
+      if (this.leash) this.leash(p);
+      if (moving) a.targetYaw = Math.atan2(this.vel.x, this.vel.z);
+      const fast = this.vel.length() > this.walkSpeed * 1.25;
+      a.play(moving ? (fast ? 'jog' : 'walk') : 'idle', 0.25, { speed: moving ? (fast ? this.vel.length() / 2.6 : Math.max(0.6, this.vel.length() / 1.3)) : 1 });
+      if (moving) {
+        this.stepTimer -= dt * (this.vel.length() / (fast ? 1.6 : 1.1));
+        if (this.stepTimer <= 0) { this.stepTimer = 0.5; this.onStep?.(fast); }
+      }
+      this.world.updateZones(p, p.y);
+    }
+    a.update(dt, this.world);
+
+    if (!cameraOwned) this.#camera(dt);
+  }
+
+  #camera(dt) {
+    const p = this.actor.position;
+    const target = v.set(p.x, p.y + this.height, p.z);
+    const back = w.set(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
+    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    const pivot = target.clone().addScaledVector(right, this.shoulder);
+    this.dist += (this.distTarget - this.dist) * Math.min(1, dt * 3);
+    let dist = this.dist;
+    // pull the camera in if a wall is between it and the player
+    if (this.world.occluders.length) {
+      ray.set(pivot, back); ray.far = dist + 0.3;
+      const hit = ray.intersectObjects(this.world.occluders, false)[0];
+      if (hit) dist = Math.max(0.6, hit.distance - 0.3);
+    }
+    const desired = pivot.clone().addScaledVector(back, dist);
+    if (this.camPos.lengthSq() === 0) this.camPos.copy(desired);
+    this.camPos.lerp(desired, Math.min(1, dt * 14));
+    this.lookAt.copy(pivot).addScaledVector(back, -4);
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.lookAt);
+  }
+}
