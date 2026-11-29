@@ -7,11 +7,10 @@ const SLIDES = [
   { img: 'home.jpg', kicker: 'The Seam', text: 'Two rooms, one stove, three people. The coal dust gets in through the boards no matter how often you sweep.' },
   { img: 'road.jpg', kicker: 'The Seam road', text: 'Every family walks the same road on reaping day. Nobody talks much. Everybody knows how many times their name is in.' },
   { img: 'square.jpg', kicker: 'The square', text: 'The Capitol builds the stage the night before. By noon the square is roped into pens, twelve-year-olds at the back.' },
-  { img: 'justice.jpg', kicker: 'The Justice Building', text: 'The only building in District 12 that was ever painted. Tributes go in through the front doors and do not come back out of them.' },
+  { img: 'justice.jpg', kicker: 'The Justice Building', text: 'The one building in District 12 the Capitol keeps in good repair. Tributes go in through its front doors and do not come back out of them.' },
   { img: 'balls.jpg', kicker: 'The reaping balls', text: 'Girls on the left, boys on the right. Every slip is a name. Some names are in forty times, traded for a year of grain and oil.' },
   { img: 'hall.jpg', kicker: 'The goodbye room', text: 'Velvet chairs, a cold fireplace, a carpet worn pale from the door. Three minutes with each visitor.' },
   { img: 'station.jpg', kicker: 'The station', text: 'The Capitol train is the fastest thing anyone in the Seam has ever seen. Most of them only ever see it leave.' },
-  { img: 'mine.jpg', kicker: 'The mines', text: 'Closed today, for the only holiday the Capitol gives District 12. Tomorrow the whistle blows at six as usual.' },
 ];
 
 const VOICE = [

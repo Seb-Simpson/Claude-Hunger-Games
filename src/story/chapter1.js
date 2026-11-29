@@ -101,10 +101,13 @@ export async function chapterOne(game, { skipTo } = {}) {
     await d.fade(1, 0.8);
     game.homeDress.visible = false;
     recolourCloth(me.object, 0x4f6f99, 0x2b3a52);
+    // you come out from behind the curtain into the room, where there's light and space for the moment
+    me.halt(); me.position.set(L.home.x - 1.9, L.home.floor, L.home.z + 1.0); me.setYaw(Math.PI / 2 - 0.3);
+    mother.halt(); mother.position.set(L.home.x - 0.6, L.home.floor, L.home.z + 1.9);
     S.flags.blueDress = true;
     await d.fade(0, 0.8);
     await d.begin({ letterbox: true });
-    await d.shot({ from: [me.position.x + 1.4, 1.5, me.position.z + 1.2], look: [me.position.x, 1.35, me.position.z], duration: 0, fov: 38 });
+    await d.shot({ from: [L.home.x + 0.5, 1.5, L.home.z + 0.6], look: [me.position.x, 1.35, me.position.z], duration: 0, fov: 38 });
     mother.walkTo([[me.position.x + 0.7, me.position.z + 0.5]]).then(() => mother.face(me.position.x, me.position.z));
     await d.wait(1.6);
     await d.say(MOTHER, '“There.” She tucks a loose strand behind your ear. Her hand stays a moment longer than it needs to.');

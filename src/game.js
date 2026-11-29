@@ -3,6 +3,8 @@ import { Actor } from './engine/actor.js';
 import { SEAM, MERCHANT, SKIN, HAIR } from './engine/people.js';
 
 /** Shared runtime: actors, interactables, follow behaviour, the broadcast feed on the big screens. */
+const inRect = (r, p) => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1;
+
 export class Game {
   constructor(ctx) {
     Object.assign(this, ctx);
@@ -57,7 +59,6 @@ export class Game {
     this.tv.cam.lookAt(p.x, p.y + 1.5, p.z); this.tv.cam.fov = 30; this.tv.cam.updateProjectionMatrix();
   }
 
-  /** Register lights that belong to an area; they're only switched on while the camera is inside it. */
   /** A hinged leaf that swings open when anyone in `who` comes within reach, and stays open while they pass. */
   autoDoor(leaf, at, open = 1.5, who = [], reach = 2.3) {
     const closed = leaf.rotation.y; let target = closed, sounded = false;
@@ -69,6 +70,8 @@ export class Game {
     };
     this.tickers.add(f); return () => this.tickers.delete(f);
   }
+
+  /** Register lights that belong to an area; they're only switched on while the camera is inside it. */
 
   zoneLights(lights, centre, radius) { (this.lightZones ||= []).push({ lights, centre, radius }); for (const l of lights) l.visible = false; }
 
@@ -86,7 +89,20 @@ export class Game {
         const off = f.offset.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
         const want = t.position.clone().add(off);
         const d = Math.hypot(want.x - a.position.x, want.z - a.position.z);
-        if (d > 0.9) { if (!a.path || a.path.length === 0 || Math.hypot(a.path.at(-1).x - want.x, a.path.at(-1).z - want.z) > 0.5) a.walkTo([want.x, want.z], { speed: d > 3 ? f.speed * 1.6 : f.speed }); }
+        // rooms have one way out: someone inside heading outside walks to the door first
+        const room = (this.rooms || []).find(r => inRect(r, a.position) && !inRect(r, want));
+        const route = room ? [[room.door.x, room.door.z], [room.out.x, room.out.z], [want.x, want.z]] : [[want.x, want.z]];
+        if (d > 0.9) { if (!a.path || a.path.length === 0 || Math.hypot(a.path.at(-1).x - want.x, a.path.at(-1).z - want.z) > 0.5) a.walkTo(route, { speed: d > 3 ? f.speed * 1.6 : f.speed }); }
+        // stuck (pinned against something) or left far behind: catch up while nobody is looking
+        if (d < (f.best ?? 1e9) - 0.3) { f.best = d; f.stuck = 0; } else f.stuck = (f.stuck || 0) + dt;
+        if (d < 1.5) f.best = d;
+        if ((f.stuck > 2.5 && d > 2) || d > 30) {
+          const seen = p => { this._v ??= new THREE.Vector3(); this._v.set(p.x, p.y + 1, p.z).project(this.camera); return Math.abs(this._v.x) < 1.1 && Math.abs(this._v.y) < 1.1 && this._v.z < 1; };
+          if (!seen(a.position) || !seen(want) || d > 30) {
+            const back = t.position.clone().add(off.clone().multiplyScalar(1.6));
+            a.halt(); a.position.set(back.x, this.world.heightAt(back.x, back.z, t.position.y + 0.5), back.z); f.best = 1e9; f.stuck = 0;
+          }
+        }
         else if (a.path?.length && d < 0.4) a.stop();
         if (!a.path?.length) a.targetYaw = yaw;
       }

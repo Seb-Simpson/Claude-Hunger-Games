@@ -47,6 +47,10 @@ const worldProgress = p => { worldP = p; bar.style.width = `${20 + p * 70}%`; lo
   bar.style.width = '20%';
   d12 = await buildDistrict12(renderer.scene, world, worldProgress);
   game.d12 = d12;
+  { // the home has one door: followers inside route through it
+    const dA = d12.home.doorAt, hx = dA.x - 3.6, hz = dA.z - 0.8;
+    game.rooms = [{ x0: hx - 3.6, x1: hx + 3.6, z0: hz - 3, z1: hz + 3, door: { x: dA.x - 0.5, z: dA.z }, out: { x: dA.x + 2.0, z: dA.z } }];
+  }
   // player: a sixteen-year-old girl from the Seam
   const player = new Player(null, renderer.camera, input, world);
   game.player = player;
