@@ -134,10 +134,10 @@ const AtmosphereShader = {
       col = mix(col, haze, sky ? f * 0.35 : f);
       // god rays: march toward the sun on screen, accumulating sky that isn't blocked
       if (rays > 0.0 && sunVis > 0.0) {
-        vec2 stp = (sunScreen - vUv) / 48.0; vec2 p = vUv; float illum = 0.0, w = 1.0;
-        for (int i = 0; i < 48; i++) { p += stp; if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) break; float s = texture2D(tDepth, p).x > 0.9999995 ? 1.0 : 0.0; illum += s * w; w *= rayDecay; }
+        vec2 stp = (sunScreen - vUv) / 32.0; vec2 p = vUv; float illum = 0.0, w = 1.0;
+        for (int i = 0; i < 32; i++) { p += stp; if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) break; float s = texture2D(tDepth, p).x > 0.9999995 ? 1.0 : 0.0; illum += s * w; w *= rayDecay; }
         float fall = 1.0 - smoothstep(0.0, 0.9, length((vUv - sunScreen) * vec2(texel.y / texel.x, 1.0)));
-        col += sunColor * illum / 48.0 * rays * sunVis * fall * 3.0;
+        col += sunColor * illum / 32.0 * rays * sunVis * fall * 3.0;
       }
       gl_FragColor = vec4(col, 1.0);
     }`,
@@ -150,7 +150,8 @@ export class Renderer {
   constructor(canvas) {
     this.quality = (new URLSearchParams(location.search).get('q')) || Renderer.guessQuality();
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-    r.setPixelRatio(Math.min(devicePixelRatio, this.quality === 'high' ? 1.5 : 1));
+    r.setPixelRatio(Math.min(devicePixelRatio, this.quality === 'ultra' ? 1.5 : this.quality === 'high' ? 1.25 : 1));
+    if (this.quality === 'ultra') this.quality = 'high';
     r.setSize(innerWidth, innerHeight);
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.AgXToneMapping;
@@ -178,8 +179,9 @@ export class Renderer {
     this.scenePass = new ScenePass(this.scene, this.camera);
     this.composer.addPass(this.scenePass);
     if (this.quality === 'high') {
-      const ao = this.ao = new GTAOPass(this.scene, this.camera, innerWidth, innerHeight);
-      ao.blendIntensity = 0.9;
+      // reuse the scene pass's depth: normals are rebuilt from depth, so AO costs no extra scene render
+      const ao = this.ao = new GTAOPass(this.scene, this.camera, innerWidth, innerHeight, { depthTexture: this.scenePass.rt.depthTexture });
+      ao.blendIntensity = 0.75;
       ao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.4, thickness: 1.2, scale: 1.0 });
       this.composer.addPass(ao);
       // soft particles (smoke, dust, glass) must not be treated as solid surfaces by the occlusion pass

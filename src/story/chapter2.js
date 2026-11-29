@@ -40,11 +40,11 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
   // ── Cast: carry over from Chapter I, or make them when jumping straight here ──
   let { me, tam, mentor, escort } = cast;
   if (!me) {
-    me = await game.spawn({ sex: 'f', outfit: 'Peasant', hair: 'Hair_Long', cloth: 0x4f6f99, cloth2: 0x2b3a52, skin: SKIN[2], hairColor: HAIR[1], scale: 0.97 }, 0, 0);
+    me = await game.spawn({ hero: true, sex: 'f', outfit: 'Peasant', hair: 'Hair_Long', cloth: 0x4f6f99, cloth2: 0x2b3a52, skin: SKIN[2], hairColor: HAIR[1], scale: 0.97 }, 0, 0);
     game.actors = game.actors.filter(a => a !== me); player.actor = me;
-    tam = await game.spawn({ sex: 'm', outfit: 'Peasant', hair: 'Hair_SimpleParted', cloth: 0x5c5a52, cloth2: 0x3f4240, skin: SKIN[2], hairColor: HAIR[0], scale: 1.02 }, 0, 0);
-    mentor = await game.spawn({ sex: 'm', outfit: 'Peasant', hair: 'Hair_Beard', cloth: 0x3e3a34, cloth2: 0x2c2a27, skin: SKIN[1], hairColor: HAIR[3] }, 0, 0);
-    escort = await game.spawn({ sex: 'f', outfit: 'Peasant', hair: 'Hair_Buns', cloth: 0xd23d8e, cloth2: 0xb02d78, skin: SKIN[0], hairColor: 0xe07ab8 }, 0, 0);
+    tam = await game.spawn({ hero: true, sex: 'm', outfit: 'Peasant', hair: 'Hair_SimpleParted', cloth: 0x5c5a52, cloth2: 0x3f4240, skin: SKIN[2], hairColor: HAIR[0], scale: 1.02 }, 0, 0);
+    mentor = await game.spawn({ hero: true, sex: 'm', outfit: 'Peasant', hair: 'Hair_Beard', cloth: 0x3e3a34, cloth2: 0x2c2a27, skin: SKIN[1], hairColor: HAIR[3] }, 0, 0);
+    escort = await game.spawn({ hero: true, sex: 'f', outfit: 'Peasant', hair: 'Hair_Buns', cloth: 0xd23d8e, cloth2: 0xb02d78, skin: SKIN[0], hairColor: 0xe07ab8 }, 0, 0);
   }
   tam.name = 'Tam'; mentor.name = MENTOR; escort.name = ESCORT; escort.formal = true;
   // everyone else stays in District 12
@@ -377,7 +377,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
   async function capitolCrowd() {
     const out = [], focusZ = CAR.obs[0] + 9, low = renderer.quality === 'low';
     const capitolSpec = (sex, k) => ({ sex, outfit: rnd() < 0.65 ? 'Peasant' : 'Ranger', hair: sex === 'f' ? ['Hair_Buns', 'Hair_Long', 'Hair_BuzzedFemale'][(rnd() * 3) | 0] : ['Hair_Buzzed', 'Hair_SimpleParted', 'Hair_Beard'][(rnd() * 3) | 0],
-      cloth: CAPITOL_CLOTH[(rnd() * 10) | 0], cloth2: CAPITOL_CLOTH[(rnd() * 10) | 0], skin: SKIN[[0, 1, 5, 2][(rnd() * 4) | 0]], hairColor: CAPITOL_HAIR[(rnd() * 8) | 0], scale: 0.95 + rnd() * 0.1 });
+      cloth: CAPITOL_CLOTH[(rnd() * 10) | 0], cloth2: CAPITOL_CLOTH[(rnd() * 10) | 0], skin: SKIN[[0, 1, 5, 2][(rnd() * 4) | 0]], hairColor: CAPITOL_HAIR[(rnd() * 8) | 0], scale: 0.95 + rnd() * 0.1, lod: 0.6 });
     // front row: real people pressed against the barrier along the observation car
     for (let k = 0; k < (low ? 16 : 36); k++) {
       const z = focusZ - 16 + k * (32 / (low ? 16 : 36)) + (rnd() - 0.5) * 0.5, x = -4.85 - rnd() * 0.7;
@@ -442,14 +442,14 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     const show = async t => {
       if (current) game.despawn(current);
       backdrop.material.color.set(t.bg);
-      current = await game.spawn(t.spec, SX, 0, 0); current.play(t.anim); unshadow(current);
+      current = await game.spawn({ ...t.spec, hero: true }, SX, 0, 0); current.play(t.anim); unshadow(current);
       game.setFeed([SX + 0.4, 1.55, 2.6], [SX, 1.35 * (t.spec.scale ?? 1), 0], 30);
       bindScreen();
     };
     const showSelf = async () => {
       if (current) game.despawn(current);
       backdrop.material.color.set(0x3a3a3a);
-      current = await game.spawn({ sex: 'f', outfit: 'Peasant', hair: 'Hair_Long', cloth: 0x4f6f99, cloth2: 0x2b3a52, skin: SKIN[2], hairColor: HAIR[1], scale: 0.97 }, SX, 0, 0); unshadow(current);
+      current = await game.spawn({ hero: true, sex: 'f', outfit: 'Peasant', hair: 'Hair_Long', cloth: 0x4f6f99, cloth2: 0x2b3a52, skin: SKIN[2], hairColor: HAIR[1], scale: 0.97 }, SX, 0, 0); unshadow(current);
       game.setFeed([SX + 0.4, 1.5, 2.4], [SX, 1.35, 0], 28);
       bindScreen();
     };

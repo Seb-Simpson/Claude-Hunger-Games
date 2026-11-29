@@ -20,32 +20,25 @@ function simplify(geo, ratio) {
   const g = geo.clone(); g.setIndex(new THREE.BufferAttribute(out, 1)); return g;
 }
 
-async function bake(spec, clip, t, detail = 0.15) {
-  const { object } = await buildPerson({ ...spec, scale: 1, height: 1 });
+async function bake(spec, clip, t, detail = 0.3) {
+  const { object, mesh } = await buildPerson({ ...spec, scale: 1, height: 1, lod: detail });
   const mixer = new THREE.AnimationMixer(object);
   const a = mixer.clipAction(CLIPS[clip] || CLIPS.idle); a.play(); mixer.setTime(t * (a.getClip().duration || 1));
-  object.updateMatrixWorld(true);
+  object.updateMatrixWorld(true); mesh.skeleton.update();
+  const g = mesh.geometry, P = g.attributes.position, idx = g.index.array;
   const parts = { cloth: [], skin: [], hair: [] };
-  object.traverse(m => {
-    if (!m.isSkinnedMesh) return;
-    m.skeleton.update();
-    const src = m.geometry, pos = src.attributes.position, out = new Float32Array(pos.count * 3);
-    for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i); m.applyBoneTransform(i, v); v.applyMatrix4(m.matrixWorld); out.set([v.x, v.y, v.z], i * 3); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(out, 3));
-    if (src.index) g.setIndex(src.index.clone());
-    const name = m.name + ' ' + (m.material?.name || '');
-    const kind = /Hair|Eyebrow/i.test(name) ? 'hair' : /superhero|Regular|Eyes/i.test(name) ? 'skin' : 'cloth';
-    parts[kind].push(g.toNonIndexed());
-  });
+  for (const gr of g.groups) {
+    const slot = mesh.material[gr.materialIndex].name, kind = slot === 'cloth' ? 'cloth' : (slot === 'hair' || slot === 'brows') ? 'hair' : 'skin';
+    const out = new Float32Array(gr.count * 3);
+    for (let k = 0; k < gr.count; k++) { const i = idx[gr.start + k]; v.fromBufferAttribute(P, i); mesh.applyBoneTransform(i, v); v.applyMatrix4(mesh.matrixWorld); out[k * 3] = v.x; out[k * 3 + 1] = v.y; out[k * 3 + 2] = v.z; }
+    parts[kind].push(out);
+  }
   const merged = {};
   for (const [k, list] of Object.entries(parts)) {
     if (!list.length) continue;
-    let n = 0; for (const g of list) n += g.attributes.position.count;
-    const arr = new Float32Array(n * 3); let o = 0; for (const g of list) { arr.set(g.attributes.position.array, o); o += g.attributes.position.count * 3; }
-    let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-    g = simplify(mergeVertices(g, 1e-4), detail);
-    g.computeVertexNormals();
-    merged[k] = g;
+    const n = list.reduce((s2, a2) => s2 + a2.length, 0), arr = new Float32Array(n); let o = 0; for (const a2 of list) { arr.set(a2, o); o += a2.length; }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(arr, 3)); geo.computeVertexNormals();
+    merged[k] = geo;
   }
   return merged;
 }
@@ -64,7 +57,7 @@ export async function bakedCrowd(templates, people, { cast = false, detail = 0.1
   };
   const batches = [];
   for (let ti = 0; ti < templates.length; ti++) {
-    const t = templates[ti], geos = await bake(t.spec, t.clip, t.t, detail);
+    const t = templates[ti], geos = await bake(t.spec, t.clip, t.t, Math.max(0.15, detail * 1.6));
     const mine = people.filter(p => p.template === ti);
     if (!mine.length) continue;
     const meshes = {};

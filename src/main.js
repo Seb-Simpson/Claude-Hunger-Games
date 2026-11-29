@@ -108,7 +108,7 @@ renderer.renderer.setAnimationLoop(() => {
     renderer.render(dt, now / 1000);
     // measure real frame rate in 4-second windows and step quality down if it's struggling
     const frameS = (now - fpsLast) / 1000; fpsLast = now;
-    if (frameS > 0.25) { fpsFrames = fpsTime = 0; } // a loading hitch, not steady slowness
+    if (frameS > 3) { fpsFrames = fpsTime = 0; } // a long loading stall, not steady slowness
     else { fpsFrames++; fpsTime += frameS; }
     if (fpsTime > 4) { if (renderer.adapt(fpsFrames / fpsTime)) fpsTime = fpsFrames = 0; else { fpsTime = 0; fpsFrames = 0; } }
   } else fpsLast = now;

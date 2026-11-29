@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { prop, box, flat, seat } from '../engine/assets.js';
 import { L, penZ } from '../world/district12.js';
 import { scatter } from '../world/builders.js';
-import { SKIN, HAIR } from '../engine/people.js';
+import { SKIN, HAIR, recolourCloth } from '../engine/people.js';
 import { smoke, motes, lightShaft } from '../engine/atmosphere.js';
 
 /**
@@ -23,11 +23,11 @@ export async function chapterOne(game, { skipTo } = {}) {
   const first = S.name.split(' ')[0];
 
   // ── Cast ──────────────────────────────────────────────────────────────────
-  const me = await game.spawn({ sex: 'f', outfit: 'Peasant', hair: 'Hair_Long', cloth: 0x6b6455, cloth2: 0x4d4f46, skin: SKIN[2], hairColor: HAIR[1], scale: 0.97 }, 0, 0);
+  const me = await game.spawn({ hero: true, sex: 'f', outfit: 'Peasant', hair: 'Hair_Long', cloth: 0x6b6455, cloth2: 0x4d4f46, skin: SKIN[2], hairColor: HAIR[1], scale: 0.97 }, 0, 0);
   game.actors = game.actors.filter(a => a !== me); // the controller updates the player
   player.actor = me;
-  const mother = await game.spawn({ sex: 'f', outfit: 'Peasant', hair: 'Hair_Buns', cloth: 0x5a6670, cloth2: 0x4a4f52, skin: SKIN[1], hairColor: HAIR[4] }, 0, 0);
-  const wren = await game.spawn({ sex: 'f', outfit: 'Peasant', hair: 'Hair_Long', cloth: 0x8a7f62, cloth2: 0x6b6455, skin: SKIN[1], hairColor: HAIR[5], scale: 0.8 }, 0, 0);
+  const mother = await game.spawn({ hero: true, sex: 'f', outfit: 'Peasant', hair: 'Hair_Buns', cloth: 0x5a6670, cloth2: 0x4a4f52, skin: SKIN[1], hairColor: HAIR[4] }, 0, 0);
+  const wren = await game.spawn({ hero: true, sex: 'f', outfit: 'Peasant', hair: 'Hair_Long', cloth: 0x8a7f62, cloth2: 0x6b6455, skin: SKIN[1], hairColor: HAIR[5], scale: 0.8 }, 0, 0);
   wren.name = SISTER; mother.name = MOTHER;
   await furnishHome(game);
   // chimney smoke over the Seam and the mine stack; dust in the light at home
@@ -91,7 +91,7 @@ export async function chapterOne(game, { skipTo } = {}) {
     await new Promise(res => game.interactable(game.homeDress.position, 'Put on the blue dress', res, 1.5));
     await d.fade(1, 0.8);
     game.homeDress.visible = false;
-    me.object.traverse(o => { if (o.isSkinnedMesh && /Peasant/.test(o.name)) o.material.color.set(/Legs|Feet/.test(o.name) ? 0x2b3a52 : 0x4f6f99).multiplyScalar(1.6); });
+    recolourCloth(me.object, 0x4f6f99, 0x2b3a52);
     S.flags.blueDress = true;
     await d.fade(0, 0.8);
     await d.begin({ letterbox: true });
@@ -527,7 +527,7 @@ async function populateSquare(game, rnd) {
   game.wrenSpot = wrenSpot;
   // the partner stands among the seventeens
   const [bx, bz] = penSpot(PARTNER.age, 'm');
-  const partner = await game.spawn({ sex: 'm', outfit: 'Peasant', hair: 'Hair_SimpleParted', cloth: 0x5c5a52, cloth2: 0x3f4240, skin: SKIN[2], hairColor: HAIR[0], scale: 1.02 }, bx, bz, facing(bx, bz));
+  const partner = await game.spawn({ hero: true, sex: 'm', outfit: 'Peasant', hair: 'Hair_SimpleParted', cloth: 0x5c5a52, cloth2: 0x3f4240, skin: SKIN[2], hairColor: HAIR[0], scale: 1.02 }, bx, bz, facing(bx, bz));
   partner.name = PARTNER.name; all.push(partner);
   // families behind the pens and along the sides, adults only
   const famSpots = [];
@@ -545,13 +545,13 @@ async function populateSquare(game, rnd) {
   }
   const gatePK = pks.at(-1);
   const aislePKs = [pks[0], pks[1]];
-  const clerk = await game.spawn(game.peacekeeper(rnd), -5, 15.0, 0); pks.push(clerk);
+  const clerk = await game.spawn({ ...game.peacekeeper(rnd), hero: true }, -5, 15.0, 0); pks.push(clerk);
   const clerk2 = await game.spawn(game.peacekeeper(rnd), 5, 15.0, 0); pks.push(clerk2);
   // the stage party
   const stage = {
-    mayor: await game.spawn({ sex: 'm', outfit: 'Peasant', hair: 'Hair_Beard', cloth: 0x2a2f3a, cloth2: 0x22262e, skin: SKIN[0], hairColor: 0x8c8378 }, 2.2, -21.3, 0),
-    escort: await game.spawn({ sex: 'f', outfit: 'Peasant', hair: 'Hair_Buns', cloth: 0xd23d8e, cloth2: 0xb02d78, skin: SKIN[0], hairColor: 0xe07ab8 }, -2.2, -21.3, 0),
-    victor: await game.spawn({ sex: 'm', outfit: 'Peasant', hair: 'Hair_Beard', cloth: 0x3e3a34, cloth2: 0x2c2a27, skin: SKIN[1], hairColor: HAIR[3] }, 6.5, -21.5, 0),
+    mayor: await game.spawn({ hero: true, sex: 'm', outfit: 'Peasant', hair: 'Hair_Beard', cloth: 0x2a2f3a, cloth2: 0x22262e, skin: SKIN[0], hairColor: 0x8c8378 }, 2.2, -21.3, 0),
+    escort: await game.spawn({ hero: true, sex: 'f', outfit: 'Peasant', hair: 'Hair_Buns', cloth: 0xd23d8e, cloth2: 0xb02d78, skin: SKIN[0], hairColor: 0xe07ab8 }, -2.2, -21.3, 0),
+    victor: await game.spawn({ hero: true, sex: 'm', outfit: 'Peasant', hair: 'Hair_Beard', cloth: 0x3e3a34, cloth2: 0x2c2a27, skin: SKIN[1], hairColor: HAIR[3] }, 6.5, -21.5, 0),
   };
   for (const a of Object.values(stage)) a.position.y = 1.6;
   stage.victor.play('sit'); stage.victor.position.y = 1.6; stage.escort.formal = true;

@@ -97,10 +97,12 @@ export class Game {
       this.tv.rt = new THREE.WebGLRenderTarget(512, 288, { type: THREE.HalfFloatType });
       for (const s of screens) { s.userData.standby = s.material; s.material = new THREE.MeshBasicMaterial({ map: this.tv.rt.texture }); }
     }
-    if (this.frame % 3) return;
+    if (this.frame % 6) return;
     for (const s of screens) s.visible = false;
-    const r = renderer.renderer, prev = r.getRenderTarget();
+    const r = renderer.renderer, prev = r.getRenderTarget(), auto = r.shadowMap.autoUpdate;
+    r.shadowMap.autoUpdate = false; // reuse this frame's shadows rather than rendering them again for the screen
     r.setRenderTarget(this.tv.rt); r.render(this.scene, this.tv.cam); r.setRenderTarget(prev);
+    r.shadowMap.autoUpdate = auto;
     for (const s of screens) s.visible = true;
   }
 }
