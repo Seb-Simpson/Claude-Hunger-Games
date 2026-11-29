@@ -59,6 +59,23 @@ export class Game {
     this.tv.cam.lookAt(p.x, p.y + 1.5, p.z); this.tv.cam.fov = 30; this.tv.cam.updateProjectionMatrix();
   }
 
+  /**
+   * Keep a prop in someone's hand (a glass, a slip of paper): it follows the hand and stays upright.
+   * Returns release(to): stop following, optionally gliding the prop to rest at a point.
+   */
+  holdProp(actor, obj, { side = 'r', offset = [0, -0.02, 0] } = {}) {
+    const v = new THREE.Vector3(), off = new THREE.Vector3(...offset);
+    const f = () => { actor.handPosition(side, v); obj.position.copy(v).add(off); obj.rotation.set(0, actor.yaw, 0); };
+    this.tickers.add(f); f();
+    return (to) => {
+      this.tickers.delete(f);
+      if (!to) return;
+      const from = obj.position.clone(), end = to.isVector3 ? to : new THREE.Vector3(...to); let t = 0;
+      const g = dt => { t += dt / 0.6; const k = Math.min(1, t); obj.position.lerpVectors(from, end, k * k * (3 - 2 * k)); if (k >= 1) this.tickers.delete(g); };
+      this.tickers.add(g);
+    };
+  }
+
   /** A hinged leaf that swings open when anyone in `who` comes within reach, and stays open while they pass. */
   autoDoor(leaf, at, open = 1.5, who = [], reach = 2.3) {
     const closed = leaf.rotation.y; let target = closed, sounded = false;

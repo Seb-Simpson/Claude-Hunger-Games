@@ -27,6 +27,13 @@ const POSES = {
   hug: (t, A) => ({ r: [A.f(0.75).add(A.r(0.45)).add(A.u(-0.15)), A.f(0.35).add(A.r(-0.95))], l: [A.f(0.75).add(A.r(-0.45)).add(A.u(-0.15)), A.f(0.35).add(A.r(0.95))] }),
   // reach for a point (a face, a hand): upper arm toward it with the elbow low, forearm onto it
   reach: (t, A, g) => ({ r: [g.target.clone().sub(A.shoulder('r')).normalize().add(A.u(-0.35)), g.target.clone().sub(A.elbow('r')).normalize()] }),
+  // knife and fork: forearms dip to the plate and the right hand comes up to the mouth every couple of seconds
+  eat: (t, A) => { const k = Math.max(0, Math.sin(t * 2.4)) ** 2; return { r: [A.f(0.55).add(A.u(-0.75)).add(A.r(0.25)), A.f(0.95 - 0.7 * k).add(A.u(-0.25 + 1.15 * k)).add(A.r(-0.35 * k))], l: [A.f(0.55).add(A.u(-0.75)).add(A.r(-0.25)), A.f(0.95).add(A.u(-0.3)).add(A.r(0.15))] }; },
+  // a glass held up at eye level and turned slowly in the light
+  inspect: (t, A) => ({ r: [A.f(0.45).add(A.u(-0.65)).add(A.r(0.35)), A.f(0.55).add(A.u(0.85)).add(A.r(-0.2 + 0.08 * Math.sin(t * 1.3)))] }),
+  wave: (t, A) => ({ r: [A.f(0.25).add(A.u(0.85)).add(A.r(0.45)), A.u(1).add(A.r(0.35 * Math.sin(t * 7)))] }),
+  // a fingertip tracing on a surface: reach for the target, with the path supplied by the scene
+  draw: (t, A, g) => { const p = g.path ? g.path(t) : g.target; return { r: [p.clone().sub(A.shoulder('r')).normalize().add(A.u(-0.3)), p.clone().sub(A.elbow('r')).normalize()] }; },
   give: (t, A) => ({ r: [A.f(0.8).add(A.u(-0.45)).add(A.r(0.05)), A.f(1).add(A.u(0.05))], l: [A.f(0.8).add(A.u(-0.45)).add(A.r(-0.05)), A.f(1).add(A.u(0.05))] }),
 };
 
@@ -61,13 +68,16 @@ export class Actor {
   }
 
   /** Layer a gesture over the current animation for `dur` seconds (Infinity holds it until gesture(null)). */
-  gesture(name, { dur = 2.5, target = null, nod = 0 } = {}) {
+  gesture(name, { dur = 2.5, target = null, nod = 0, path = null } = {}) {
     if (!name) { if (this.g) this.g.out = true; return; }
-    this.g = { name, t: 0, dur, target: target && (target.isVector3 ? target.clone() : new THREE.Vector3(...target)), w: 0, out: false };
+    this.g = { name, t: 0, dur, path, target: target && (target.isVector3 ? target.clone() : new THREE.Vector3(...target)), w: 0, out: false };
     if (nod) this.nodT = nod;
     return new Promise(res => (this.g.done = res));
   }
   nod(seconds = 1.2) { this.nodT = seconds; }
+
+  /** World position of a hand (for props held in it). */
+  handPosition(side = 'r', out = new THREE.Vector3()) { const h = this.bones['hand_' + side]; return h ? h.getWorldPosition(out) : out.copy(this.position).setY(this.position.y + 1); }
 
   #applyGesture(dt) {
     const g = this.g;

@@ -144,7 +144,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     ui.hint('<span class="key">WASD</span> Move <span class="key">E</span> Look closer');
     const lines = [
       [[TX - 1.35, bz], 'Look out of the window', 'Fields you have never seen. A river with nobody fishing in it. Everything outside Twelve is so big, and so empty.'],
-      [[TX - 0.25, 19.4], 'Open the drawer', 'Clothes. Soft ones, in your size. Somebody in the Capitol knew your size before your name was drawn.'],
+      [[TX - 0.3, 15.95], 'Open the wardrobe', 'Clothes. Soft ones, bright ones, in your size. Somebody in the Capitol knew your size before your name was drawn.'],
       [[TX + 1.0, 12.2], 'Try the corridor tap', 'Hot water. As much as you want, the second you want it. At home it takes an hour on the stove.'],
     ];
     for (const [pos, label, text] of lines) game.interactable(new THREE.Vector3(pos[0], 0, pos[1]), label, async () => {
@@ -166,18 +166,34 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     player.setMode('locked');
     sit(me, 'me'); sit(tam, 'tam'); sit(mentor, 'mentor'); sit(escort, 'escort');
     mentor.play('sit'); tam.play('sit'); me.play('sit');
+    // the mentor's glass stands by his right hand: whisky, not wine
+    const glass = await built('goblet', { shadows: false }); glass.scale.setScalar(1.35); const glassSpot = new THREE.Vector3(TX - 0.45, 0.8, 32.45);
+    glass.position.copy(glassSpot); game.scene.add(glass);
     d.begin({ letterbox: true });
     await d.fade(1, 0.5);
     await d.shot({ from: [TX + 1.2, 1.9, 27.8], to: [TX + 1.0, 1.8, 28.4], look: [TX, 0.9, 31.6], duration: 7, fov: 40, handheld: 0.3 });
     await d.fade(0, 1);
     await d.say('', 'Lamb in a thick sauce. Something orange in a bowl of ice. A fruit with red seeds that bursts when you bite it. There is more food on this table than the Hob sees in a week.', { duration: 6.5 });
+    // why you eat, and how, is yours to decide
+    const meal = await d.choose('', [
+      { label: 'Eat. Everything you can reach.', detail: 'You have been hungry your whole life. In a week, this might be what keeps you standing.', fx: () => { S.flags.ateWell = true; S.strength = (S.strength || 0) + 1; } },
+      { label: 'Eat slowly, and watch the table.', detail: 'Everyone here is performing something. Learn what before they learn you.', fx: () => { S.flags.watchedTable = true; S.trust++; } },
+    ]);
+    meal.fx();
+    me.gesture('eat', { dur: S.flags.ateWell ? 16 : 7 }); tam.gesture('eat', { dur: 14 });
+    await d.shot({ from: [TX + 0.3, 1.45, 28.8], look: [TX - 0.6, 1.1, 30.4], duration: 4, fov: 34, handheld: 0.3 });
+    await d.say('', S.flags.ateWell ? 'You eat until it hurts. Across the table Tam does the same, steadily, like someone filling a cellar for winter.' : 'You eat slowly and watch. The escort cuts everything into very small pieces and never quite eats any of it.', { duration: 5 });
     await d.shot({ from: [TX - 0.2, 1.5, 33.6], look: [TX + 0.78, 1.25, 32.2], duration: 0, fov: 32 });
-    escort.play('sitTalk');
+    escort.play('sitTalk'); escort.gesture('eat', { dur: 4 });
     await d.say(ESCORT, '“At least you two have manners. Last year’s pair ate with their hands. It completely upset my digestion.”', { duration: 5 });
     await d.shot({ from: [TX + 0.4, 1.45, 30.0], look: [TX - 0.78, 1.25, 32.2], duration: 0, fov: 30, handheld: 0.3 });
     mentor.play('sit');
     await d.say('', `${MENTOR}. Twelve’s only living victor. He hasn’t touched his plate. His glass has been refilled twice.`, { duration: 4.8 });
+    // he picks the glass up and turns it in the light while he talks
+    const release = game.holdProp(mentor, glass); mentor.gesture('inspect', { dur: 60 });
     await d.say(MENTOR, '“The glasses on this train cost more than my first house.” He turns it in the lamplight. “Before the city gets hold of you, decide what you want from me.”', { duration: 6 });
+    let glassDown = false;
+    const setDown = () => { if (glassDown) return; glassDown = true; mentor.gesture(null); setTimeout(() => release(glassSpot), 300); };
     const c = await d.choose('', [
       { label: '“How do we stay alive?”', detail: 'Ask for survival advice.', fx: () => { S.flags.askedSurvival = true; } },
       { label: '“How do we get sponsors?”', detail: 'Ask how the Games are really won.', fx: () => { S.flags.askedSponsors = true; S.sponsors++; } },
@@ -187,8 +203,11 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     if (S.flags.askedSurvival) {
       await d.say(MENTOR, '“Water. Not weapons, not friends. Water. The first day, most of them die at the Cornucopia. The next three, most of the rest die of thirst and stupidity.”', { duration: 6.5 });
     } else if (S.flags.askedSponsors) {
+      setTimeout(() => (mentor.lookTarget = me.position.clone().setY(me.position.y + 1.25)), 3200);
       await d.say(MENTOR, '“Be someone they want to watch. Sponsors don’t pay for good tributes. They pay for good stories.” He finally looks at you. “Do you have a story?”', { duration: 6.5 });
     } else {
+      mentor.lookTarget = me.position.clone().setY(me.position.y + 1.25);
+      setTimeout(setDown, 1800);
       await d.say('', 'He looks at you for a long moment. Then he sets the glass down, very carefully, like it might go off.', { duration: 4.5 });
       await d.say(MENTOR, '“Fine. You’ve got my attention. Don’t waste it.”', { duration: 3.5 });
     }
@@ -196,7 +215,9 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     await d.say('Tam', '“What about training? We get three days, don’t we?”', { duration: 3.4 });
     await d.say(MENTOR, '“Three days to learn what the Careers learned in ten years. So don’t. Learn one thing they never bothered with. And keep your best skill to yourself until the private session.”', { duration: 7 });
     await d.say(MENTOR, '“The recaps start at nine. Last car. Watch every face.”', { duration: 3.6 });
+    setDown(); mentor.lookTarget = null;
     await d.fade(1, 1.2);
+    game.scene.remove(glass);
     for (const sh of duskShafts) { game.tickers.delete(sh.update); game.scene.remove(sh.group); }
     await d.end();
   }
@@ -216,19 +237,22 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     const studio = await buildStudio();
     game.tv.on = true;
     d.begin({ letterbox: true });
-    await d.shot({ from: [TX + 0.9, 1.6, CAR.obs[0] + 6.4], look: [TX, 1.3, CAR.obs[0] + 0.1], duration: 5, fov: 40 });
+    await d.shot({ from: [TX + 0.9, 1.6, CAR.obs[0] + 6.4], look: [TX - 0.45, 1.35, CAR.obs[0] + 0.26], duration: 5, fov: 40 });
     await d.fade(0, 1.2);
     await d.say('', 'Outside, the lights of a district you’ll never visit go by in clusters. Inside, the anthem plays and the screen fills with faces.', { duration: 5.5 });
-    for (const t of studio.tributes) {
+    // a fast cut of the faces that matter; the broadcast moves on before you've finished looking
+    const picks = [[0, 'Marcus Vey, 18. Volunteers before the name is finished. Grinning.'], [1, 'Cassia Rhen, 18. A volunteer. She looks at the camera like it owes her something.', '“Careers. Trained since they could walk. Watch that one.”'],
+      [3, 'Ivy Sorrel, 15. She isn’t watching the stage. She’s watching the exits.'], [5, 'Linnet Ashe, 12. Nobody in Eleven moves. Then the whole district does, very quietly.', '“Twelve years old.” He doesn’t say anything else.']];
+    for (const [i, line, remark] of picks) {
+      const t = studio.tributes[i];
       await studio.show(t);
-      const close = rnd() < 0.35;
-      await d.shot({ from: close ? [TX - 0.2, 1.4, CAR.obs[0] + 2.3] : [TX + 0.6, 1.5, CAR.obs[0] + 3.4], look: [TX, 1.42, CAR.obs[0] + 0.07], duration: 0, fov: close ? 32 : 38 });
-      await d.say(`District ${t.district}`, t.line, { duration: Math.max(4, t.line.split(' ').length * 0.34) });
-      if (t.mentor) await d.say(MENTOR, t.mentor, { duration: Math.max(3.5, t.mentor.split(' ').length * 0.34) });
+      await d.shot({ from: i % 2 ? [TX - 0.2, 1.4, CAR.obs[0] + 2.3] : [TX + 0.6, 1.5, CAR.obs[0] + 3.4], look: [TX - 0.45, 1.45, CAR.obs[0] + 0.26], duration: 0, fov: i % 2 ? 32 : 38 });
+      await d.say(`District ${t.district}`, line, { duration: 3.2 });
+      if (remark) await d.say(MENTOR, remark, { duration: 2.8 });
     }
     // and then Twelve: you watch yourself walk to the stage
     await studio.showSelf(me);
-    await d.shot({ from: [TX - 0.2, 1.4, CAR.obs[0] + 2.3], look: [TX, 1.42, CAR.obs[0] + 0.07], duration: 0, fov: 26 });
+    await d.shot({ from: [TX - 0.2, 1.4, CAR.obs[0] + 2.3], look: [TX - 0.45, 1.45, CAR.obs[0] + 0.26], duration: 0, fov: 26 });
     await d.say('District 12', `${S.name}, sixteen. ${S.flags.salute ? 'The camera catches three fingers raised to her lips, and the silence of the square.' : S.flags.defiant ? 'She looks straight down the lens and doesn\'t blink.' : 'She searches the crowd for someone, and finds them.'}`, { duration: 5.5 });
     await d.shot({ from: [TX + 0.2, 1.35, CAR.obs[0] + 5.6], look: [TX - 0.45, 1.25, CAR.obs[0] + 3.9], duration: 0, fov: 30, handheld: 0.4 });
     await d.say('', 'You look smaller on the screen than you feel. Everyone does.', { duration: 4 });
@@ -236,8 +260,8 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     game.tv.on = false; train.screenMat.map = null; train.screenMat.color.set(0x050505); train.screenMat.needsUpdate = true;
     train.obsLight.intensity = 0.4;
     studio.dispose();
-    escort.walkTo([[TX, CAR.obs[0] + 1.2], [TX, CAR.dining[1] - 1]], { speed: 1.3 });
-    mentor.walkTo([[TX, CAR.obs[0] + 1.2], [TX, CAR.dining[1] - 1]], { speed: 1.0 });
+    escort.walkTo([[TX + 1.0, CAR.obs[0] + 1.0], [TX + 1.0, CAR.obs[0] - 0.3], [TX + 0.4, CAR.dining[1] + 0.3], [TX, CAR.dining[1] - 1]], { speed: 1.3 });
+    mentor.walkTo([[TX + 1.0, CAR.obs[0] + 1.0], [TX + 1.0, CAR.obs[0] - 0.3], [TX + 0.4, CAR.dining[1] + 0.3], [TX, CAR.dining[1] - 1]], { speed: 1.0 });
     await d.say(ESCORT, '“Big, big day tomorrow! Bed, both of you.”', { duration: 3 });
     await d.end();
   }
@@ -257,6 +281,11 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     ui.objective('', '');
     d.begin({ letterbox: true });
     await d.shot({ from: [TX - 1.1, 1.55, CAR.obs[1] - 3.2], look: [TX, 1.3, CAR.obs[1] + 4], duration: 6, fov: 36, handheld: 0.3 });
+    const fog = foggedPane(TX + 0.42, 1.45, CAR.obs[1] - 0.03);
+    tam.halt(); tam.position.set(TX + 0.42, 0, CAR.obs[1] - 0.55); tam.setYaw(0); tam.play('idle'); tam.rest = 'idle';
+    const at = (x, y) => new THREE.Vector3(TX + 0.42 + x, 1.45 + y, CAR.obs[1] - 0.04);
+    const circle = t => { const a = Math.min(1, t / 1.6) * Math.PI * 2; return at(Math.cos(a) * 0.09, Math.sin(a) * 0.09); };
+    setTimeout(() => { tam.gesture('draw', { dur: 2.0, path: circle }); fog.trace(t => circle(t), 1.6); }, 1500);
     await d.say('Tam', '“You can see the lights of the next district already.” He draws a little circle in the fog on the glass. “What are we going to tell them about Twelve?”', { duration: 6 });
     const c = await d.choose('', [
       { label: '“The truth. That we look after each other.”', detail: 'Build trust with Tam.', fx: () => { S.trust += 2; S.flags.tamTrust = true; } },
@@ -265,11 +294,24 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     ]);
     c.fx();
     await d.shot({ from: [TX + 1.0, 1.5, CAR.obs[1] - 2.4], look: [TX + 0.4, 1.5, CAR.obs[1] - 0.9], duration: 0, fov: 30, handheld: 0.3 });
-    if (S.flags.tamTrust) await d.say('Tam', 'He adds two tiny figures inside the circle. “And the bakery dog. He counts as a person.” For the first time today, he laughs.', { duration: 5.5 });
-    else if (S.flags.guarded) await d.say('Tam', '“Right.” He wipes the circle away with his sleeve. “Right. Smart.” He doesn’t look at you again.', { duration: 4.5 });
-    else await d.say('Tam', '“Cold. Tired. Better now.” He leans his head on the glass. “My dad said the train’s the nicest place we’ll ever sleep. He meant it as a joke.”', { duration: 6 });
+    if (S.flags.tamTrust) {
+      const figures = t => { const k = Math.min(1, t / 1.4); return k < 0.5 ? at(-0.03, -0.05 + k * 0.16) : at(0.03, -0.05 + (k - 0.5) * 0.16); };
+      tam.gesture('draw', { dur: 1.8, path: figures }); fog.trace(figures, 1.4, true);
+      setTimeout(() => tam.play('talk'), 3000);
+      await d.say('Tam', 'He adds two tiny figures inside the circle. “And the bakery dog. He counts as a person.” For the first time today, he laughs.', { duration: 5.5 });
+    } else if (S.flags.guarded) {
+      const wipe = t => at(-0.15 + Math.min(1, t / 0.8) * 0.3, Math.sin(t * 9) * 0.05);
+      setTimeout(() => { tam.gesture('draw', { dur: 1.1, path: wipe }); fog.wipe(0.8); }, 600);
+      await d.say('Tam', '“Right.” He wipes the circle away with his sleeve. “Right. Smart.” He doesn’t look at you again.', { duration: 4.5 });
+      tam.setYaw(0.4);
+    } else {
+      // he leans in until his forehead rests on the cold glass
+      tam.walkTo([TX + 0.42, CAR.obs[1] - 0.32], { speed: 0.4 }).then(() => { tam.setYaw(0); tam.lookTarget = at(0, -0.4); });
+      await d.say('Tam', '“Cold. Tired. Better now.” He leans his head on the glass. “My dad said the train’s the nicest place we’ll ever sleep. He meant it as a joke.”', { duration: 6 });
+    }
     await d.say('', 'The lights go by for a long time. Neither of you says the thing you’re both thinking.', { duration: 4.5 });
     await d.fade(1, 2);
+    fog.dispose(); tam.lookTarget = null;
     await d.end();
   }
 
@@ -278,7 +320,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     setTime('day');
     player.setMode('locked');
     me.halt(); me.play('idle'); me.position.set(TX - 1.0, 0, CAR.obs[0] + 9); me.setYaw(-Math.PI / 2);
-    tam.halt(); tam.play('idle'); tam.position.set(TX - 1.0, 0, CAR.obs[0] + 10.2); tam.setYaw(-Math.PI / 2);
+    tam.halt(); tam.play('idle'); tam.position.set(TX - 1.0, 0, CAR.obs[0] + 11.0); tam.setYaw(-Math.PI / 2); // each at a pane, not a pier
     const fans = await capitolCrowd();          // built now, revealed at the platform
     fans.show(false);
     d.begin({ letterbox: true });
@@ -288,7 +330,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     // the tunnel: darkness, lamps flicking past, the roar
     train.outside.setPhase('tunnel'); setTime('tunnel', 0.6);
     rumble(true, 1.8);
-    await d.shot({ from: [TX - 0.2, 1.55, CAR.obs[0] + 9.6], look: [TX - 4, 1.5, CAR.obs[0] + 9.6], duration: 5, fov: 46, handheld: 1.0 });
+    await d.shot({ from: [TX - 0.2, 1.55, CAR.obs[0] + 8.4], look: [TX - 4, 1.5, CAR.obs[0] + 8.4], duration: 5, fov: 46, handheld: 1.0 });
     await d.say('', 'The world goes black. Lamps strobe past the window. The noise is a hand pressed over your ears.', { duration: 5 });
     // and out: the city
     skyline.position.set(-470, -2.2, -260); skyline.rotation.y = Math.PI / 2;
@@ -316,11 +358,13 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     await d.shot({ from: [TX + 0.9, 1.55, CAR.obs[0] + 7.0], look: [TX - 4, 1.4, CAR.obs[0] + 9.6], duration: 5, fov: 38, handheld: 0.6 });
     await d.say('', 'The platform is packed. Pink hair, green skin, gold-dusted cheeks. They scream your names. They know your names.', { duration: 5.5 });
     tam.play('railCall');
+    tam.gesture('reach', { dur: 6, target: new THREE.Vector3(TX - 1.5, 1.62, tam.position.z + 0.1) });
+    setTimeout(() => audio.cheer(1, 3), 900);
     await d.say('Tam', 'Tam lifts a hand to the glass. The crowd roars like he’s done something wonderful.', { duration: 4.5 });
     const c = await d.choose('They\'re waiting for you to do something.', [
-      { label: 'Wave back and smile', detail: 'Give them what they want. Sponsors are watching.', fx: () => { S.sponsors += 2; S.flags.charmedCapitol = true; me.play('railCall'); } },
+      { label: 'Wave back and smile', detail: 'Give them what they want. Sponsors are watching.', fx: () => { S.sponsors += 2; S.flags.charmedCapitol = true; me.gesture('wave', { dur: 6 }); for (const f of fans.slice(0, 30)) if (Math.random() < 0.7) setTimeout(() => f.gesture?.('wave', { dur: 4 }), 300 + Math.random() * 900); } },
       { label: 'Step back from the window', detail: 'You won\'t perform for the people who sent you here.', fx: () => { S.flags.refusedCapitol = true; me.walkTo([TX - 0.2, me.position.z]); } },
-      { label: 'Press your token to the glass', detail: S.token === 'bird' ? 'Show them the paper bird.' : 'Show them where you\'re from.', fx: () => { S.flags.showedToken = true; S.trust++; S.sponsors++; } },
+      { label: 'Press your token to the glass', detail: S.token === 'bird' ? 'Show them the paper bird.' : 'Show them where you\'re from.', fx: () => { S.flags.showedToken = true; S.trust++; S.sponsors++; me.gesture('reach', { dur: 6, target: new THREE.Vector3(TX - 1.5, 1.55, me.position.z) }); } },
     ]);
     c.fx();
     await d.shot({ from: [TX - 6, 1.6, CAR.obs[0] + 9.2], look: [TX - 1.0, 1.5, CAR.obs[0] + 9.4], duration: 4, fov: 34, handheld: 0.6 });
@@ -442,6 +486,31 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     out.cleanup = () => { game.scene.remove(baked.group, plumes, signs.group); platform.tickers.length = 0; };
     out.show = on => { for (const a of out) a.object.visible = on; baked.group.visible = plumes.visible = signs.group.visible = on; };
     return out;
+  }
+
+  /**
+   * Breath-fog on the rear window: a soft grey veil on a canvas. trace() clears a line along a path as a finger
+   * draws it; wipe() clears a smeared band, as a sleeve would.
+   */
+  function foggedPane(x, y, z) {
+    const N = 256, S2 = 0.42, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d');
+    const grd = g.createRadialGradient(N / 2, N / 2, 10, N / 2, N / 2, N / 2); grd.addColorStop(0, 'rgba(160,172,180,0.34)'); grd.addColorStop(0.7, 'rgba(160,172,180,0.22)'); grd.addColorStop(1, 'rgba(160,172,180,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, N, N);
+    for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(255,255,255,${Math.random() * 0.12})`; g.fillRect(Math.random() * N, Math.random() * N, 1 + Math.random() * 2, 1 + Math.random() * 2); }
+    const tex = new THREE.CanvasTexture(c);
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(S2, S2), new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, roughness: 0.9 }));
+    pane.position.set(x, y, z); pane.rotation.y = Math.PI; game.scene.add(pane);
+    const toPx = p => [N / 2 - ((p.x - x) / S2) * N, N / 2 - ((p.y - y) / S2) * N];
+    const run = (fn, secs, onDone) => { let t = 0; const f = dt => { t += dt; fn(Math.min(t, secs)); tex.needsUpdate = true; if (t >= secs) { game.tickers.delete(f); onDone?.(); } }; game.tickers.add(f); };
+    let last = null;
+    return {
+      trace(path, secs, lift = false) {
+        last = null; g.globalCompositeOperation = 'destination-out'; g.lineCap = 'round'; g.lineWidth = 7;
+        run(t => { const [px, py] = toPx(path(t)); if (last && !(lift && Math.hypot(px - last[0], py - last[1]) > 20)) { g.beginPath(); g.moveTo(...last); g.lineTo(px, py); g.stroke(); } last = [px, py]; }, secs, () => (g.globalCompositeOperation = 'source-over'));
+      },
+      wipe(secs) { g.globalCompositeOperation = 'destination-out'; run(t => { const k = t / secs; g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(0, N * 0.3, N * k, N * 0.4); }, secs, () => (g.globalCompositeOperation = 'source-over')); },
+      dispose() { game.scene.remove(pane); tex.dispose(); },
+    };
   }
 
   /** The recap studio: a small lit set far from everything, where each district’s tribute stands for the camera. */

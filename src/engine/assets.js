@@ -210,6 +210,9 @@ function builtMaterial(name, coloured = true) {
     m = glassMat;
   } else if (name === 'lit') {
     m = new THREE.MeshStandardMaterial({ color: 0x3a2814, emissive: 0xffb860, emissiveIntensity: 1.1, roughness: 1 });
+  } else if (name === 'carwindow') {
+    // a carriage window seen from outside: dark glass with the sky in it and the lamplit room glowing behind
+    m = new THREE.MeshPhysicalMaterial({ color: 0x1b2024, roughness: 0.04, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.03, emissive: 0x4a2a14, emissiveIntensity: 0.55, envMapIntensity: 1.4 });
   } else if (name === 'day') {
     m = new THREE.MeshStandardMaterial({ color: 0xdfe6ea, emissive: 0xd8dfe3, emissiveIntensity: 1.5, roughness: 1 });
   } else if (parts[0] === 'paint') {
