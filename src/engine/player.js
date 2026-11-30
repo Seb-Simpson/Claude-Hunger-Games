@@ -43,6 +43,7 @@ export class Player {
   faceCamera(yaw, pitch = 0.1) { this.yaw = yaw; this.pitch = pitch; }
 
   update(dt, cameraOwned) {
+    if (this.mode === 'action' && this.action) { this.action.update(dt, cameraOwned); return; }
     const inp = this.input, a = this.actor;
     if (!cameraOwned) {
       const look = inp.consumeLook();
@@ -89,6 +90,8 @@ export class Player {
 
     if (!cameraOwned) this.#camera(dt);
   }
+
+  cameraNow(dt) { this.#camera(dt); }
 
   #camera(dt) {
     const p = this.actor.position;

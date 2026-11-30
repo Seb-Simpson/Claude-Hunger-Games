@@ -18,6 +18,14 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3
  * character can reach for someone, hug, raise a hand, or give the three-finger salute without a dedicated clip.
  * Each pose returns, per arm, where the upper arm and forearm should point (f = forward, u = up, r = their right).
  */
+/** Two-bone IK: where the elbow goes for a shoulder S to reach T with segment lengths L1, L2, bending toward `pole`. */
+function ik(S, T, L1, L2, pole) {
+  const d = Math.min(L1 + L2 - 1e-3, Math.max(1e-3, S.distanceTo(T))), dir = T.clone().sub(S).normalize();
+  const a = (L1 * L1 - L2 * L2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+  const perp = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize();
+  return S.clone().addScaledVector(dir, a).addScaledVector(perp, h);
+}
+
 const POSES = {
   // the District 12 salute: three fingers to the lips, then held out high toward the crowd
   salute: (t, A) => t < 0.9 ? { r: [A.f(0.55).add(A.u(-0.55)).add(A.r(0.15)), A.u(0.9).add(A.f(0.25)).add(A.r(-0.55))] }
@@ -34,6 +42,18 @@ const POSES = {
   wave: (t, A) => ({ r: [A.f(0.25).add(A.u(0.85)).add(A.r(0.45)), A.u(1).add(A.r(0.35 * Math.sin(t * 7)))] }),
   // a fingertip tracing on a surface: reach for the target, with the path supplied by the scene
   draw: (t, A, g) => { const p = g.path ? g.path(t) : g.target; return { r: [p.clone().sub(A.shoulder('r')).normalize().add(A.u(-0.3)), p.clone().sub(A.elbow('r')).normalize()] }; },
+  // a bow: the left arm straight out toward the aim; the right hand placed by two-bone IK, from the string (at rest)
+  // back to the corner of the mouth (full draw), elbow out behind
+  bow: (t, A, g) => {
+    const k = g.draw ?? 0, S = A.shoulder('r'), aim = g.target.clone().sub(A.shoulder('l')).normalize();
+    const L1 = A.elbow('r').distanceTo(S), L2 = A.hand('r').distanceTo(A.elbow('r'));
+    const anchor = A.head().addScaledVector(aim, 0.1).add(A.r(0.05)).add(A.u(-0.08));
+    const atRest = A.shoulder('l').addScaledVector(aim, 0.25).add(A.r(0.1));
+    const T = atRest.lerp(anchor, k);
+    const pole = A.r(1).addScaledVector(aim, -0.7).add(A.u(0.25)).normalize();
+    const elbow = ik(S, T, L1, L2, pole);
+    return { l: [aim, aim], r: [elbow.clone().sub(S).normalize(), T.clone().sub(elbow).normalize()] };
+  },
   give: (t, A) => ({ r: [A.f(0.8).add(A.u(-0.45)).add(A.r(0.05)), A.f(1).add(A.u(0.05))], l: [A.f(0.8).add(A.u(-0.45)).add(A.r(-0.05)), A.f(1).add(A.u(0.05))] }),
 };
 
@@ -91,7 +111,8 @@ export class Actor {
     const y = this.yaw, F = new THREE.Vector3(Math.sin(y), 0, Math.cos(y)), R = new THREE.Vector3(-Math.cos(y), 0, Math.sin(y)), U = new THREE.Vector3(0, 1, 0);
     const B = this.bones;
     const A = { f: k => F.clone().multiplyScalar(k), u: k => U.clone().multiplyScalar(k), r: k => R.clone().multiplyScalar(k),
-      shoulder: s => B['upperarm_' + s].getWorldPosition(new THREE.Vector3()), elbow: s => B['lowerarm_' + s].getWorldPosition(new THREE.Vector3()) };
+      shoulder: s => B['upperarm_' + s].getWorldPosition(new THREE.Vector3()), elbow: s => B['lowerarm_' + s].getWorldPosition(new THREE.Vector3()),
+      hand: s => B['hand_' + s].getWorldPosition(new THREE.Vector3()), head: () => (this.head ? this.head.getWorldPosition(new THREE.Vector3()) : this.position.clone().setY(this.position.y + 1.6)) };
     const pose = POSES[g.name]?.(g.t, A, g); if (!pose) return;
     for (const side of ['r', 'l']) {
       if (!pose[side]) continue;
@@ -123,14 +144,21 @@ export class Actor {
     return this.actions[name];
   }
 
-  play(name, fade = 0.35, { once = false, speed = 1 } = {}) {
-    const a = this.action(name); if (!a || a === this.current) return;
+  play(name, fade = 0.35, { once = false, speed = 1, restart = false, at = 0 } = {}) {
+    const a = this.action(name); if (!a) return;
+    if (a === this.current) {
+      if (!restart) { if (speed !== a.getEffectiveTimeScale() && !once) a.setEffectiveTimeScale(speed); return; }
+      a.reset(); a.setEffectiveTimeScale(speed); a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat); a.clampWhenFinished = once; a.time = at; a.play(); return;
+    }
     a.reset(); a.setEffectiveTimeScale(speed); a.setEffectiveWeight(1);
-    a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat); a.clampWhenFinished = once;
+    a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat); a.clampWhenFinished = once; a.time = at;
     if (this.current) a.crossFadeFrom(this.current, fade, false); else a.play();
     a.play();
     this.current = a;
   }
+
+  /** Progress through the current clip, 0..1 (clamped one-shots stay at 1). */
+  progress() { const a = this.current; if (!a) return 1; const d = a.getClip().duration || 1; return Math.min(1, a.time / d); }
 
   face(x, z) { this.targetYaw = Math.atan2(x - this.position.x, z - this.position.z); }
   setYaw(y) { this.yaw = y; this.targetYaw = null; this.object.rotation.y = y; }

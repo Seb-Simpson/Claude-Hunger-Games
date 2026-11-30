@@ -87,6 +87,13 @@ Each scene goes through the Logic Pass. Cutscenes are **in-engine** (real charac
 3. **Night on the train**: watch the reaping recaps on TV and see your competitors for the first time. *This is the moment to show the other tributes.*
 4. **Arrival in the Capitol** (cutscene, the scale shock): the mountain tunnel, then the city bursting into view, crowds on the platform pressed against the glass.
 
+### Names (house rule)
+- Capitol figures who appear at every Games keep their canon names: **Caesar Flickerman** (interviews), **President Snow**,
+  **Claudius Templesmith** (announcer), **Seneca Crane** (Head Gamemaker), **Atala** (head trainer). Their looks follow the books in our art style
+  (no actor likenesses) and every line is written for this game, never quoted from the films.
+- The player's own district team and every tribute are original (Lia Hollis, Tam, Corwin Ashby, Livia Sheen, Orrin Vale,
+  Varro of District 2...): this is a different year's Games, not Katniss's story.
+
 ### Chapter III — The Capitol
 1. **The Remake Center** (short): the prep team, mirror, the stylist.
 2. **The opening ceremonies** (cutscene and light interaction): the chariot ride down the avenue, the roar of the crowd, the president's address.
@@ -230,3 +237,39 @@ Rules:
 | Remake Centre | a 6 x 6 m private prep suite: panelled blush walls, a marble-topped vanity with one wide mirror (a live reflection) ringed with bulbs, glass-shelf niches of towels and products, a wash station with basin and tap, the prep trolley by the chair, the stylist's rail of covered costumes and a folding screen, a sofa under a candy painting, the Capitol feed on the wall, a door out to a lit corridor | the prep team works on you here; the stylist meets you here; every object is something a salon uses |
 | City Circle | a 300 m marble avenue; pavements of lamp standards and flower urns; eight-tier grandstands with bunting fans, aisles and striped canopies; Capitol townhouses (lit shopfronts, balconies, roof gardens) behind; banner masts; two giant screens above the canopies showing the live feed; the President's mansion (rusticated base, giant columns, pediment with the seal, the balcony and its red-draped French doors, banners, dome, gilded statues) closing the far end | built for one thing: the parade; the leading chariot stops in the forecourt below the balcony |
 | Training Center, floor 12 | a coffered, panelled room with one wall all glass toward the city; a lounge facing the wall screen (tonight: parade highlights); a table under a white cloth laid for five (chargers, plates, cutlery, goblets), food on gold stands; a sideboard under a painting; plants, a sculpture; the menu panel and the lift on the right wall; the bedroom corridor through the back doorway | the city likes to look in; tributes are fed like guests |
+
+
+## 9. Movement and combat (training, then the arena)
+
+Feel: you're sixteen and from the Seam, not a warrior. Fights are short and costly; stamina makes panic expensive;
+stealth and distance are how the weak win. Code: `src/engine/combat.js`; test room: `src/story/sandbox.js`
+(title screen: *Combat test room*), set in the Training Center gym (`tools/blender/training.py`).
+
+| Action | Keys | Notes |
+|---|---|---|
+| jog / sprint | WASD / Shift | sprint drains stamina; you're heard further away |
+| crouch | C or Ctrl | slow, quiet, shorter sight range for others; in long grass you're nearly invisible |
+| jump / climb | Space | climbs any ledge 0.5–1.45 m high in front (or the next branch up a tree), else jumps |
+| dodge roll | Q | invulnerable for the middle of the roll; 22 stamina |
+| slide | Sprint + C | under bars; ends crouched if there's no headroom |
+| light / heavy | LMB tap / hold | light attacks chain; presses during a swing are buffered |
+| block / parry | RMB (fists, knife) | blocking costs stamina per hit; block within 0.22 s of the hit to parry (attacker staggers) |
+| aim / throw | RMB + LMB (throwing knives, spear) | projectiles arc; pick them up again with E |
+| bow | hold LMB to draw, release | power grows with the draw; arrows drop; hold a full draw past 2.6 s and your aim shakes |
+| lock on | Tab | camera holds the target; you face them when still or attacking |
+
+Honest rules: a hit lands only inside the animation's swing window, within reach, in front of the attacker, with
+nothing solid between. Thrown things hit what they physically reach. A third quick hit in a row doesn't stagger
+(poise), and the one hit answers at once: mashing is punished. Sparring resets after each touch, like fencing.
+
+Animation mapping (library clips only): fists Punch_Jab/Cross, Melee_Hook; knife Sword_Regular_A/B (light),
+Sword_Regular_C (heavy); spear Spell_Simple_Shoot (a straight-arm thrust, held left-handed, moved to the right hand to
+throw); guard Sword_Block held at 42%; roll Roll; mantle ClimbUp_1m (branch to branch on trees); slide Slide_*;
+throw OverhandThrow; hit Hit_Chest/Head, knockdown Hit_Knockback then LayToIdle; death Death01. The bow pose is
+built by the gesture layer (left arm to the target, right hand drawn to the cheek) over Pistol_Aim_Neutral.
+Limits: no continuous climb loop, no strafe cycle (you turn to face your movement unless aiming or blocking), sword
+swings stand in for knife work.
+
+AI tributes perceive by sight (a cone, shortened by crouching and cover, blocked by walls) and hearing (each
+fighter's noise radius); suspicion builds to an alert; they search, chase, telegraph attacks with a guard-up beat,
+block or roll some of your swings (more after being hit), and flee below a quarter health.

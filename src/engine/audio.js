@@ -107,6 +107,30 @@ export class Audio {
     node.connect(g); return g;
   }
 
+  /** Fight and field sounds, synthesised: swing, hit, block, parry, bow, arrow, land, cannon. */
+  sfx(kind, loud = 1) {
+    if (!this.ctx) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const noise = (buf, f0, f1, type, q, peak, a, d, rate = 1) => {
+      const s = ctx.createBufferSource(); s.buffer = buf; s.playbackRate.value = rate;
+      const f = ctx.createBiquadFilter(); f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + a + d);
+      s.connect(f); const g = this.#env(f, peak * loud, a, d); g.connect(this.master); s.start(t, Math.random() * 2); s.stop(t + a + d + 0.1); return g;
+    };
+    const tone = (f0, f1, type, peak, a, d) => {
+      const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + a + d);
+      const g = this.#env(o, peak * loud, a, d); g.connect(this.master); o.start(t); o.stop(t + a + d + 0.1); return g;
+    };
+    if (kind === 'swing') noise(this.noiseBuf, 500, 2400, 'bandpass', 1.2, 0.35, 0.05, 0.16);
+    else if (kind === 'hit') { noise(this.brownBuf, 300, 120, 'lowpass', 0.8, 1.1, 0.003, 0.14); tone(110, 55, 'sine', 0.5, 0.003, 0.12); }
+    else if (kind === 'block') { noise(this.noiseBuf, 2600, 1800, 'bandpass', 6, 0.5, 0.002, 0.18); tone(1450, 1300, 'triangle', 0.12, 0.002, 0.25); }
+    else if (kind === 'parry') { tone(2100, 1900, 'triangle', 0.22, 0.002, 0.5); noise(this.noiseBuf, 3200, 2400, 'bandpass', 8, 0.5, 0.002, 0.25); }
+    else if (kind === 'twang') { tone(180, 150, 'sawtooth', 0.12, 0.002, 0.22); noise(this.noiseBuf, 900, 400, 'bandpass', 2, 0.25, 0.002, 0.1); }
+    else if (kind === 'thunk') { noise(this.brownBuf, 600, 200, 'lowpass', 1, 0.9, 0.002, 0.09); tone(220, 140, 'sine', 0.25, 0.002, 0.08); }
+    else if (kind === 'land') noise(this.brownBuf, 400, 150, 'lowpass', 0.7, 0.8, 0.003, 0.12);
+    else if (kind === 'whiff') noise(this.noiseBuf, 900, 3000, 'bandpass', 1.5, 0.22, 0.03, 0.12);
+    else if (kind === 'cannon') { noise(this.brownBuf, 200, 40, 'lowpass', 0.7, 2.2, 0.005, 2.2); tone(60, 30, 'sine', 1.2, 0.005, 1.6); const w = this.ctx.createGain(); w.gain.value = 0.6; }
+  }
+
   bell(when = 0, pitch = 1) {
     if (!this.ctx) return;
     for (const [r, a, d] of [[0.5, 0.25, 6], [1, 0.3, 4.5], [1.19, 0.18, 3], [1.56, 0.12, 2.4], [2, 0.1, 2], [2.74, 0.06, 1.4]]) {

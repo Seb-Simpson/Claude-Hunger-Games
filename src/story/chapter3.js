@@ -181,9 +181,9 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
     const pres = sets.president;
     await d.shot({ from: [A.x + 2.4, 14.6, A.z - 293], to: [A.x + 1.8, 14.9, A.z - 295], look: [A.x, 15.6, A.z - 302.5], duration: 5, fov: 30 });
     pres.play('talk');
-    await d.say('The President', '“Welcome. Welcome, tributes. We salute your courage, and your sacrifice.”', { duration: 4.5 });
+    await d.say('President Snow', '“Welcome. Welcome, tributes. We salute your courage, and your sacrifice.”', { duration: 4.5 });
     await d.shot({ from: [A.x - 1.5, 15.9, A.z - 298.5], look: [A.x, 15.7, A.z - 302.5], duration: 0, fov: 26 });
-    await d.say('The President', '“And we wish you, all of you: happy Hunger Games.” He smiles. His mouth is very red, and his eyes don’t move at all.', { duration: 6 });
+    await d.say('President Snow', '“And we wish you, all of you: happy Hunger Games.” He smiles. His mouth is very red, and his eyes don’t move at all.', { duration: 6 });
     pres.play('idle');
     audio.music?.sting(1.1); audio.cheer(1, 4);
     await d.wait(2);
@@ -450,7 +450,7 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
       });
     };
     out.president = await game.spawn({ hero: true, sex: 'm', outfit: 'Peasant', hair: 'Hair_Beard', cloth: 0xf6f4ee, cloth2: 0xece8df, skin: SKIN[0], hairColor: 0xf0f0ee }, AVE.x, AVE.z - 302.5, 0);
-    out.president.fixedY = true; out.president.position.y = 14.3; out.president.name = 'The President';
+    out.president.fixedY = true; out.president.position.y = 14.3; out.president.name = 'President Snow';
     const parLights = [0, 1, 2].map(k => { const l = new THREE.PointLight(0xffc8e0, 12, 50, 2); l.position.set(AVE.x, 18, AVE.z - 150 - k * 60); return l; });
     game.zoneLights(parLights, new THREE.Vector3(AVE.x, 0, AVE.z - 200), 200);
 
