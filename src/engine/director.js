@@ -87,6 +87,21 @@ export class Director {
     return this.task(dt => { if (id !== this.shotId) return true; e += dt; const k = ease[curve](Math.min(1, e / duration)); apply(k); return e >= duration; });
   }
 
+  /**
+   * A framing taken from a person, so a shot follows them wherever the scene put them (never aim at hand-typed
+   * coordinates for someone who can move or sit). dist: metres in front of the face; side: fraction of dist to
+   * their right (negative: left); height: camera above eye level; look: aim point above (+) or below (-) the eyes.
+   * Spread into shot(): d.shot({ ...d.on(wren, { side: -0.4 }), duration: 0 }).
+   */
+  on(actor, { dist = 1.4, side = 0.35, height = 0.05, look = -0.05, fov = 36, to } = {}) {
+    const h = (actor.head || actor.object).getWorldPosition(new THREE.Vector3()), y = actor.yaw;
+    const f = new THREE.Vector3(Math.sin(y), 0, Math.cos(y)), r = new THREE.Vector3(-Math.cos(y), 0, Math.sin(y));
+    const from = h.clone().addScaledVector(f, dist).addScaledVector(r, side * dist); from.y += height;
+    const out = { from, look: h.clone().setY(h.y + look), fov };
+    if (to) { const t = this.on(actor, { dist, side, height, look, fov, ...to }); out.to = t.from; out.lookTo = t.look; out.fovTo = t.fov; }
+    return out;
+  }
+
   /** Hold the camera on a moving subject (function returning a Vector3) from an offset. */
   follow(getTarget, offset, { duration = 3, fov = 40, lookOffset = [0, 1.5, 0], handheld = 0.4 } = {}) {
     this.handheld = handheld; this.base.fov = fov;

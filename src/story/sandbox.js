@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { prop, built, builtInstances, seat } from '../engine/assets.js';
+import { sitOn } from '../engine/furniture.js';
 import { SKIN, HAIR, SEAM } from '../engine/people.js';
 import { CombatSystem, ActionController, WEAPONS } from '../engine/combat.js';
 import { HUD } from '../ui/hud.js';
@@ -140,7 +141,7 @@ export async function sandbox(game) {
     const x = -4.2 + k * 1.7;
     const ch = await lighten(await prop('dining_chair_02', { shadows: false }), 0.12); ch.position.set(O.x + x, 5, O.z - 14.2); game.scene.add(ch); seat(ch, 5);
     const gm = await game.spawn({ hero: k === 2, sex: k % 2 ? 'f' : 'm', outfit: 'Peasant', hair: ['Hair_Beard', 'Hair_Buns', 'Hair_SimpleParted', 'Hair_Long', 'Hair_Buzzed', 'Hair_Buns'][k], cloth: CAPITOL_CLOTH[(k * 3) % 10], cloth2: CAPITOL_CLOTH[(k * 7) % 10], skin: SKIN[0], hairColor: k === 2 ? 0x1a1410 : CAPITOL_HAIR[k % 8], lod: 0.6 }, O.x + x, O.z - 14.15, 0);
-    gm.fixedY = true; gm.position.y = 5; gm.play(k % 3 ? 'sit' : 'sitTalk'); gm.rest = gm.current?.getClip().name === 'Sitting_Talking_Loop' ? 'sitTalk' : 'sit';
+    sitOn(gm, ch, { anim: k % 3 ? 'sit' : 'sitTalk' });
     if (k === 2) gm.name = 'Seneca Crane';
   }
 

@@ -14,6 +14,7 @@ import { chapterOne } from './story/chapter1.js';
 import { chapterTwo, prepareChapterTwo } from './story/chapter2.js';
 import { chapterThree } from './story/chapter3.js';
 import { sandbox } from './story/sandbox.js';
+import { installNotes } from './ui/bugnotes.js';
 
 const ASSET = import.meta.env.BASE_URL + 'assets/';
 const canvas = document.getElementById('view');
@@ -28,7 +29,7 @@ const title = ui.screen(`
   <p class="lede">The coal dust never quite settles in the Seam. Today the mines are closed, the square is roped off, and every child between twelve and eighteen will stand in it while two names are drawn.</p>
   <div class="field"><label for="name">Your name</label><input id="name" maxlength="28" autocomplete="off" value="Lia Hollis"></div>
   <div class="row"><button class="btn primary" id="begin">Begin</button><button class="btn" id="ch2">Chapter II · The Journey</button><button class="btn" id="ch3">Chapter III · The Capitol</button><button class="btn" id="sbx">Combat test room</button></div>
-  <p class="note">Headphones recommended · WASD to move · mouse to look · E to interact · Space to advance dialogue</p>
+  <p class="note">Headphones recommended · WASD to move · mouse to look · E to interact · Space to advance dialogue · B to note anything that looks wrong</p>
   <div class="loadbar"><i></i></div>`, ASSET + 'menu/district.webp');
 const bar = title.querySelector('.loadbar i');
 
@@ -99,10 +100,14 @@ async function start() {
 let paused = false;
 const pause = ui.screen('', null); pause.className = 'pause hidden';
 pause.innerHTML = `<div class="panel"><h3>Paused</h3><button class="btn primary" id="resume">Resume</button>
-  <button class="btn" id="quality">Quality: ${renderer.quality}</button><p class="note">WASD move · Shift jog · mouse look · E interact · Space advance dialogue</p></div>`;
+  <button class="btn" id="quality">Quality: ${renderer.quality}</button><button class="btn" id="notesdl">Download playtest notes</button>
+  <label class="vol">Music <input type="range" id="volmusic" min="0" max="1" step="0.05"></label><label class="vol">Sound <input type="range" id="volsound" min="0" max="1" step="0.05"></label><p class="note">WASD move · Shift jog · mouse look · E interact · Space advance dialogue<br>B · note something that looks wrong (saves a picture of the spot)</p></div>`;
 pause.querySelector('#resume').onclick = () => setPause(false);
 pause.querySelector('#quality').onclick = () => { location.search = '?q=' + (renderer.quality === 'high' ? 'low' : 'high'); };
-function setPause(p) { paused = p; pause.classList.toggle('hidden', !p); if (p) input.releaseLock(); }
+function setPause(p, { quiet = false } = {}) { paused = p; pause.classList.toggle('hidden', !p || quiet); if (p) input.releaseLock(); }
+const notes = installNotes({ game, renderer, canvas, setPause, isPaused: () => paused });
+pause.querySelector('#notesdl').onclick = () => notes.download();
+for (const k of ['music', 'sound']) { const el = pause.querySelector('#vol' + k); el.value = audio.volumes[k]; el.oninput = () => audio.setVolumes({ [k]: +el.value }); }
 
 function step(dt) {
   if (input.take('pause') && started) setPause(!paused);

@@ -33,23 +33,31 @@ export const MERCHANT = [0x7d6b56, 0x5f6b7a, 0x7a5f5a, 0x6c7564, 0x8a7a63];
 export const SKIN = [0xf0c8a8, 0xd9a882, 0xc08a66, 0x9a6a4c, 0x7a5038, 0xe8b996];
 export const HAIR = [0x1d1612, 0x2b1d14, 0x3a2a1c, 0x4f3a26, 0x6b5136, 0x14110f, 0x8a6a45];
 
-/** Keep only the triangles of the base body that belong to the head and neck; clothing supplies the rest. */
-const headCache = new Map();
-function headOnly(mesh) {
-  const key = mesh.geometry.uuid;
-  if (headCache.has(key)) return headCache.get(key);
-  const keep = new Set();
-  mesh.skeleton.bones.forEach((b, i) => {
-    let p = b; while (p) { if (p.name === 'Head' || p.name === 'neck_01') { keep.add(i); break; } p = p.parent; }
-  });
+/**
+ * Triangle filters by skinning: each triangle belongs to the bone that weighs most on its vertices. Used to keep only
+ * the head and neck of the base body (clothing supplies the rest), to take bare hands from the base body, and to cut
+ * the leather gloves off outfits that have them (nobody in the Seam wears gloves to the reaping).
+ */
+const subCache = new Map();
+const under = (b, names) => { for (let p = b; p; p = p.parent) if (names.includes(p.name)) return true; return false; };
+function filterTris(mesh, roots, keepInside, tag) {
+  const key = mesh.geometry.uuid + tag;
+  if (subCache.has(key)) return subCache.get(key);
+  const inside = new Set(); mesh.skeleton.bones.forEach((b, i) => { if (under(b, roots)) inside.add(i); });
   const g = mesh.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
   const top = v => { let best = 0, w = -1; for (let k = 0; k < 4; k++) { const ww = sw.getComponent(v, k); if (ww > w) { w = ww; best = si.getComponent(v, k); } } return best; };
-  const idx = g.index.array, out = [];
-  for (let t = 0; t < idx.length; t += 3) if (keep.has(top(idx[t])) && keep.has(top(idx[t + 1])) && keep.has(top(idx[t + 2]))) out.push(idx[t], idx[t + 1], idx[t + 2]);
-  const ng = g.clone(); ng.setIndex(out);
-  headCache.set(key, ng);
+  const idx = g.index ? g.index.array : [...Array(g.attributes.position.count).keys()], out = [];
+  for (let t = 0; t < idx.length; t += 3) {
+    const n = inside.has(top(idx[t])) + inside.has(top(idx[t + 1])) + inside.has(top(idx[t + 2]));
+    if (keepInside ? n === 3 : n < 3) out.push(idx[t], idx[t + 1], idx[t + 2]);
+  }
+  const ng = g.clone(); ng.setIndex(out); ng.userData.tris = out.length / 3;
+  subCache.set(key, ng);
   return ng;
 }
+const headOnly = m => filterTris(m, ['Head', 'neck_01'], true, 'head');
+const handsOnly = m => filterTris(m, ['hand_l', 'hand_r'], true, 'hands');
+const withoutHands = m => filterTris(m, ['hand_l', 'hand_r'], false, 'nohands');
 
 /** Greyscale copy of a cloth texture so any colour can be multiplied in without the original hue fighting it. */
 const greyCache = new Map();
@@ -104,13 +112,16 @@ async function mergedParts(sex, outfit, hair, lod) {
     const baseBones = baseMesh.skeleton.bones, byName = new Map(baseBones.map((b, i) => [b.name, i]));
     const baseBindInv = baseMesh.bindMatrix.clone().invert();
     const pieces = { skin: [], cloth: [], hair: [], brows: [], eyes: [] }, maps = {};
+    let needHands = false;
     for (const { g } of parts) {
       g.scene.updateMatrixWorld(true);
       g.scene.traverse(m => {
         if (!m.isSkinnedMesh) return;
         const name = m.name + ' ' + (m.material.name || '');
         const slot = /Eyes/i.test(name) ? 'eyes' : /Eyebrow/i.test(name) ? 'brows' : /Hair/i.test(name) ? 'hair' : (/superhero/i.test(m.name) || /Regular/.test(m.material.name || '')) ? 'skin' : 'cloth';
-        const geo = /superhero/i.test(m.name) ? headOnly(m) : m.geometry;
+        let geo = /superhero/i.test(m.name) ? headOnly(m) : m.geometry;
+        // gloves: cut the hand part off any cloth mesh, and take bare hands from the base body instead
+        if (slot === 'cloth') { const cut = withoutHands(m); if (cut.userData.tris < (m.geometry.index ? m.geometry.index.count / 3 : 0)) { geo = cut; needHands = true; } }
         if (slot === 'cloth' && !maps.cloth) maps.cloth = { map: m.material.map, normalMap: m.material.normalMap };
         if (slot === 'hair' && !maps.hair) maps.hair = { map: m.material.map, normalMap: m.material.normalMap };
         if (slot === 'eyes' && !maps.eyes) maps.eyes = { map: m.material.map };
@@ -118,6 +129,7 @@ async function mergedParts(sex, outfit, hair, lod) {
         pieces[slot].push({ geo, mesh: m, legs, M: baseBindInv.clone().multiply(m.bindMatrix), remap: m.skeleton.bones.map(b => byName.get(b.name) ?? 0) });
       });
     }
+    if (needHands) pieces.skin.push({ geo: handsOnly(baseMesh), mesh: baseMesh, legs: false, M: new THREE.Matrix4(), remap: baseBones.map((b, i) => i) });
     // build one geometry: compacted vertices, transformed into the base body's bind space, groups by slot
     const pos = [], nor = [], uv = [], si = [], sw = [], legs = [], index = [], groups = [];
     const v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3();

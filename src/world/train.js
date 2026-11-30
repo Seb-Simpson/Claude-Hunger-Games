@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { prop, box, plane, flat, pbr, seat, hang, built } from '../engine/assets.js';
 import { mergeStatic } from '../engine/merge.js';
+import { solidFor } from '../engine/furniture.js';
 import { buildLandscape } from './landscape.js';
 
 /**
@@ -112,6 +113,7 @@ export async function buildTrain(scene, world, quality = 'high') {
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.9), screenMat); screen.position.set(-0.45, 1.45, oz0 + 0.256); root.add(screen);
   S(-0.45, oz0 + 0.3, 1.75, 0.55, { h: 0.6 });
   S(1.0, oz1 - 4.2, 0.5, 0.75, { h: 1 }); // drinks trolley
+  for (const sx of [-1, 1]) S(sx * 1.38, (oz0 + oz1) / 2, 0.24, oz1 - oz0 - 0.6, { h: 0.8 }); // the low panoramic sills along both sides
   for (const z of [oz0 + 6, oz0 + 13]) { const l = new THREE.PointLight(0xffd6a0, 1.4, 5, 2); l.position.set(0, 2.25, z); root.add(l); lights.obs.push(l); }
   const obsLight = new THREE.PointLight(0x9ab6ff, 0, 4, 2); obsLight.position.set(0, 1.4, oz0 + 1.2); root.add(obsLight); lights.obs.push(obsLight); // screen glow
 
@@ -130,8 +132,8 @@ export async function buildTrain(scene, world, quality = 'high') {
   seat(await put('ClassicNightstand_01', -1.22, 0, 15.25, Math.PI / 2, { solid: [0.45, 0.6] }), 0);
   seat(await put('potted_plant_02', -1.22, 0, 18.55, 0, { solid: [0.42, 0.42] }), 0); // in the corner, clear of both doors
   // dining: chairs around the table, a chandelier, the food
-  for (const [k, [x, z, ry]] of Object.entries(SPOTS.diningSeats)) { const c = await put('dining_chair_02', x * 1.25, 0, z, ry); c.userData.seat = k; }
-  for (const [x, z, ry] of [[-0.78, 29.0, Math.PI / 2], [0.78, 33.6, -Math.PI / 2]]) await put('dining_chair_02', x, 0, z, ry);
+  for (const [k, [x, z, ry]] of Object.entries(SPOTS.diningSeats)) { const c = await put('dining_chair_02', x * 1.25, 0, z, ry); c.userData.seat = k; solidFor(world, c, { pad: 0 }); }
+  for (const [x, z, ry] of [[-0.78, 29.0, Math.PI / 2], [0.78, 33.6, -Math.PI / 2]]) solidFor(world, await put('dining_chair_02', x, 0, z, ry), { pad: 0 });
   hang(await put('Chandelier_01', 0, 2.4, tz, 0, { scale: 0.5 }), H - 0.03);
   const table = 0.8;
   void table;

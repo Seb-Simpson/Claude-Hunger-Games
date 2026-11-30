@@ -165,3 +165,17 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .testpanel h4 { margin: 0 0 4px; font: 600 11px/1 var(--cond); letter-spacing: .3em; text-transform: uppercase; color: var(--gold); }
 .testpanel .btn { padding: 9px 12px; font-size: 13px; }
 .testpanel.hidden { display: none; }
+
+/* playtest notes (B) */
+.notes { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: #0b0a08b8; backdrop-filter: blur(4px); }
+.notes.hidden { display: none; }
+.notes .np { width: min(920px, 94vw); display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; background: #1b1814; border: 1px solid #3d362c; border-radius: 10px; padding: 16px; }
+.notes img { width: 100%; border-radius: 6px; display: block; }
+.notes .nf { display: grid; gap: 10px; align-content: start; }
+.notes label { font: 500 20px var(--serif); }
+.notes textarea { width: 100%; box-sizing: border-box; background: #0f0d0b; color: #eee6d8; border: 1px solid #4a4236; border-radius: 6px; padding: 8px; font: 14px system-ui; resize: vertical; }
+.notes .nb { display: flex; gap: 8px; flex-wrap: wrap; }
+.notes .nn { margin: 4px 0 0; color: #a99f8e; font-size: 13px; }
+@media (max-width: 700px) { .notes .np { grid-template-columns: 1fr; } }
+.pause .vol { display: flex; align-items: center; justify-content: space-between; gap: 12px; font: 14px system-ui; color: #cfc6b6; }
+.pause .vol input { width: 160px; accent-color: #c9a24e; }

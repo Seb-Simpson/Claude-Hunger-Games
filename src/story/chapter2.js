@@ -3,6 +3,7 @@ import { buildTrain, trainExterior, TX, CAR, SPOTS } from '../world/train.js';
 import { buildSkyline, buildArrivalPlatform, CAPITOL_CLOTH, CAPITOL_HAIR } from '../world/capitol.js';
 import { STATION } from '../world/district12.js';
 import { prop, built } from '../engine/assets.js';
+import { sitNear } from '../engine/furniture.js';
 import { SKIN, HAIR } from '../engine/people.js';
 import { scatter } from '../world/builders.js';
 import { bakedCrowd, placards } from '../engine/crowd.js';
@@ -58,6 +59,7 @@ export async function prepareChapterTwo(game) {
   return { train, exterior, skyline, platform };
 }
 
+const CH = 'ch2:';
 export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
   const { director: d, ui, audio, world, renderer, player } = game;
   const S = game.state, first = S.name.split(' ')[0];
@@ -87,7 +89,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
   const order = Object.keys(scenes);
   let i = Math.max(0, order.indexOf(skipTo || 'station'));
   if (i > 0) { enterTrain(); setTime(['', 'day', 'dusk', 'night', 'night', 'night'][i]); }
-  for (; i < order.length; i++) await scenes[order[i]]();
+  for (; i < order.length; i++) { game.sceneId = CH + order[i]; await scenes[order[i]](); }
   return { me, tam, mentor, escort };
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -108,7 +110,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     await d.say('', 'They drive you round the back of the square in a car with dark windows. Twelve has one train platform. Today it has thirty cameras.', { duration: 5.5 });
     audio.ripple(0.4, 2);
     flashes(6);
-    await d.shot({ from: [x - 3.2, P.top + 1.7, 3.5], look: [x, P.top + 1.4, -4], duration: 4.5, fov: 30, handheld: 0.4 });
+    await d.shot({ ...d.on(escort, { dist: 2.4, side: 0.35, height: 0.05, look: -0.1, fov: 32 }), duration: 0, handheld: 0.4 }); // on her, under the canopy, all smiles
     await d.say(ESCORT, '“Chins up, both of you! Smile! The whole country is watching you leave.”', { duration: 4 });
     // through your eyes: the train, impossibly clean against coal-black timber
     d.setBroadcast(false);
@@ -166,10 +168,9 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     for (const sh of duskShafts) game.tickers.add(sh.update);
     d.setRig({ key: 4, rim: 10, keyColor: 0xffd8b0, rimColor: 0xffa860 });
     const seats = SPOTS.diningSeats;
-    const sit = (a, k) => { const [x, z, ry] = seats[k]; a.halt(); a.position.set(TX + x * 1.25, 0, z); a.setYaw(ry); a.play('sitTalk'); a.rest = 'sit'; };
+    const sit = (a, k) => { const [x, z] = seats[k]; sitNear(a, game.scene, TX + x * 1.25, z); };
     player.setMode('locked');
     sit(me, 'me'); sit(tam, 'tam'); sit(mentor, 'mentor'); sit(escort, 'escort');
-    mentor.play('sit'); tam.play('sit'); me.play('sit');
     // the mentor's glass stands by his right hand: whisky, not wine
     const glass = await built('goblet', { shadows: false }); glass.scale.setScalar(1.35); const glassSpot = new THREE.Vector3(TX - 0.45, 0.8, 32.45);
     glass.position.copy(glassSpot); game.scene.add(glass);
@@ -231,6 +232,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     }
     await d.shot({ from: [TX - 0.3, 1.45, 28.6], look: [TX + 0.78, 1.25, 30.4], duration: 0, fov: 32 });
     await d.say('Tam', '“What about training? We get three days, don’t we?”', { duration: 3.4 });
+    await d.shot({ ...d.on(mentor, { dist: 1.7, side: -0.45, height: 0.05, look: -0.08, fov: 34 }), duration: 0 }); // onto him for the answer
     await d.say(MENTOR, '“Three days to learn what the Careers learned in ten years. So don’t. Learn one thing they never bothered with. And keep your best skill to yourself until the private session.”', { duration: 7 });
     await d.say(MENTOR, '“The recaps start at nine. Last car. Watch every face.”', { duration: 3.6 });
     mentor.lookTarget = null;
@@ -245,10 +247,12 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     setTime('night');
     const sofa = [TX - 0.55, CAR.obs[0] + 3.6];
     player.setMode('locked');
-    me.halt(); me.position.set(TX - 0.45, 0, CAR.obs[0] + 3.9); me.setYaw(Math.PI); me.play('sit'); me.rest = 'sit';
-    tam.position.set(TX + 0.75, 0, CAR.obs[0] + 4.9); tam.setYaw(-Math.PI / 2 - 0.4); tam.play('sit');
-    mentor.position.set(TX - 0.9, 0, CAR.obs[1] - 2.6); mentor.setYaw(Math.PI); mentor.play('sit');
-    escort.position.set(TX - 0.5, 0, CAR.obs[0] + 3.0); escort.setYaw(Math.PI); escort.play('sit');
+    // everyone on the furniture facing the screen: the two of you and the escort on the long sofa, the partner on the
+    // other, the mentor apart in a lounge chair at the back
+    sitNear(me, game.scene, TX - 0.55, CAR.obs[0] + 4.05);
+    sitNear(escort, game.scene, TX - 0.55, CAR.obs[0] + 3.0);
+    sitNear(tam, game.scene, TX + 0.85, CAR.obs[0] + 5.2);
+    sitNear(mentor, game.scene, TX - 0.9, CAR.obs[1] - 2.6);
     void sofa;
     train.obsLight.intensity = 2.5;
     d.setRig({ key: 2.5, rim: 7, keyColor: 0xffd0a0, rimColor: 0x9ab6ff });
@@ -267,7 +271,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
       await studio.show(t);
       await d.shot({ from: i % 2 ? [TX - 0.2, 1.4, CAR.obs[0] + 2.3] : [TX + 0.6, 1.5, CAR.obs[0] + 3.4], look: [TX - 0.45, 1.45, CAR.obs[0] + 0.26], duration: 0, fov: i % 2 ? 32 : 38 });
       await d.say(`District ${t.district}`, line, { duration: 3.2 });
-      if (remark) await d.say(MENTOR, remark, { duration: 2.8 });
+      if (remark) await d.say(MENTOR, remark, { duration: 2.8, offscreen: true }); // from the dark behind you, while the screen plays
     }
     // and then Twelve: you watch yourself walk to the stage
     await studio.showSelf(me);
@@ -275,6 +279,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     await d.say('District 12', `${S.name}, sixteen. ${S.flags.salute ? 'The camera catches three fingers raised to her lips, and the silence of the square.' : S.flags.defiant ? 'She looks straight down the lens and doesn\'t blink.' : 'She searches the crowd for someone, and finds them.'}`, { duration: 5.5 });
     await d.shot({ from: [TX + 0.2, 1.35, CAR.obs[0] + 5.6], look: [TX - 0.45, 1.25, CAR.obs[0] + 3.9], duration: 0, fov: 30, handheld: 0.4 });
     await d.say('', 'You look smaller on the screen than you feel. Everyone does.', { duration: 4 });
+    await d.shot({ ...d.on(mentor, { dist: 1.9, side: 0.5, height: 0.15, look: -0.1, fov: 36 }), duration: 0 }); // he says it to your face
     await d.say(MENTOR, S.flags.salute ? '“That salute will be on every screen in the Capitol by breakfast. Some of them will love it. Some of them will remember it.”' : '“Not bad. Not memorable either. We’ll fix that.”', { duration: 5 });
     game.tv.on = false; train.screenMat.map = null; train.screenMat.color.set(0x050505); train.screenMat.needsUpdate = true;
     audio.music?.stop(2.5);
@@ -282,6 +287,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     studio.dispose();
     escort.walkTo([[TX + 1.0, CAR.obs[0] + 1.0], [TX + 1.0, CAR.obs[0] - 0.3], [TX + 0.4, CAR.dining[1] + 0.3], [TX, CAR.dining[1] - 1]], { speed: 1.3 });
     mentor.walkTo([[TX + 1.0, CAR.obs[0] + 1.0], [TX + 1.0, CAR.obs[0] - 0.3], [TX + 0.4, CAR.dining[1] + 0.3], [TX, CAR.dining[1] - 1]], { speed: 1.0 });
+    await d.shot({ ...d.on(escort, { dist: 2.2, side: -0.35, height: 0.1, look: -0.05, fov: 40 }), duration: 0 }); // turning back at the door
     await d.say(ESCORT, '“Big, big day tomorrow! Bed, both of you.”', { duration: 3 });
     await d.end();
   }
@@ -368,7 +374,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     exterior.visible = true; exterior.position.set(TX, -1.11, 0);
     const flyStart = [TX + 14, 5, -60], flyEnd = [TX + 9, 3.5, -20];
     await d.shot({ from: flyStart, to: flyEnd, look: [TX - 400, 60, -300], lookTo: [TX - 2, 1.5, 12], duration: 7, fov: 44 });
-    await d.say('Tam', '“Look at them. They’re waving.”', { duration: 3 });
+    await d.say('Tam', '“Look at them. They’re waving.”', { duration: 3, offscreen: true }); // his voice over the train pulling in
     // the platform: they press against the glass to see you
     train.outside.state.target = 0; train.outside.state.speed = 0; rumble(false);
     skyline.position.set(-420, -2.2, -120);
@@ -416,8 +422,8 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     me.halt(); me.position.set(TX - 0.1, 0, SPOTS.myBerth[1] + 0.6);
     for (const a of [tam, mentor, escort]) { if (!game.actors.includes(a)) continue; a.halt(); a.position.set(TX + 1.0, 0, 6 + Math.random() * 4); }
     tam.position.set(TX - 0.3, 0, 12.4); tam.setYaw(Math.PI);
-    mentor.position.set(TX + 0.62 * 1.25, 0, 34.2); mentor.setYaw(-Math.PI / 2); mentor.play('sit');
-    escort.position.set(TX + 1.0, 0, 24.5); escort.setYaw(Math.PI);
+    sitNear(mentor, game.scene, TX + 0.78, 33.6); // the side chair by the window
+    escort.position.set(TX + 0.2, 0, 25.4); escort.setYaw(Math.PI); // in the dining car's aisle
     train.outside.setPhase('country');
     train.outside.state.speed = train.outside.state.target = 46;
   }

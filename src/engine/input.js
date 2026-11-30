@@ -19,7 +19,7 @@ export class Input {
     this.pointerLocked = false;
     addEventListener('keydown', e => {
       if (e.repeat) return;
-      if (e.target.tagName === 'INPUT') return;
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
       this.down.add(e.code);
       for (const [a, keys] of Object.entries(BINDINGS)) if (keys.includes(e.code)) this.pressed.add(a);
       if (e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) e.preventDefault();

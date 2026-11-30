@@ -247,12 +247,67 @@ function builtMaterial(name, coloured = true) {
     m = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff6fb, emissiveIntensity: 1.3, roughness: 0.6 });
   } else if (name === 'day') {
     m = new THREE.MeshStandardMaterial({ color: 0xdfe6ea, emissive: 0xd8dfe3, emissiveIntensity: 1.5, roughness: 1 });
+  } else if (parts[0] === 'fabric') {
+    // fabric:<cotton|ticking|quilt|wool>:<tile metres>:#hex — woven cloth drawn procedurally (any colour, no hue
+    // baked into a photo texture to fight the tint), with a matching weave normal map and a soft sheen
+    const { map, normalMap } = fabricTextures(parts[1], parts[3] || '#8a8a8a');
+    const rep = 1 / (parseFloat(parts[2]) || 0.5);
+    for (const t of [map, normalMap]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.anisotropy = anisotropy; }
+    m = new THREE.MeshPhysicalMaterial({ map, normalMap, roughness: 0.92, sheen: 0.6, sheenRoughness: 0.7, sheenColor: new THREE.Color(parts[3] || '#8a8a8a').lerp(new THREE.Color(1, 1, 1), 0.4).multiplyScalar(0.5) });
+    m.normalScale.setScalar(0.6);
   } else if (parts[0] === 'paint') {
     m = new THREE.MeshStandardMaterial({ map: paintingTexture(+parts[1]), roughness: 0.55 });
   } else m = new THREE.MeshStandardMaterial({ color: 0x888888, roughness: 0.9 });
   if (m !== glassMat) m.vertexColors = coloured;
   builtMats.set(key, m);
   return m;
+}
+
+/** Procedural cloth: colour map and weave normal map for builtMaterial('fabric:...'). */
+const fabricCache = new Map();
+function fabricTextures(kind, hex) {
+  const key = kind + hex; if (fabricCache.has(key)) return fabricCache.get(key);
+  const N = 512, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d');
+  const base = new THREE.Color(hex), css = (col, k = 1) => `rgb(${(col.r * 255 * k) | 0},${(col.g * 255 * k) | 0},${(col.b * 255 * k) | 0})`;
+  let s = 1234; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  g.fillStyle = css(base); g.fillRect(0, 0, N, N);
+  if (kind === 'ticking') { // cream with paired blue-grey stripes
+    g.fillStyle = '#d9d2c0'; g.fillRect(0, 0, N, N);
+    for (let x = 0; x < N; x += 64) { g.fillStyle = css(base); g.fillRect(x + 8, 0, 10, N); g.fillRect(x + 24, 0, 4, N); }
+  }
+  if (kind === 'quilt') { // patchwork of faded squares, each a little different, with running stitches
+    const pal = [base, base.clone().offsetHSL(0.05, -0.1, 0.08), base.clone().offsetHSL(-0.06, -0.05, -0.06), new THREE.Color('#b8ab90'), new THREE.Color('#7f8a78'), new THREE.Color('#9a6f5a'), new THREE.Color('#6f7c8f')];
+    const q = N / 4;
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+      const col = pal[(rnd() * pal.length) | 0].clone().multiplyScalar(0.85 + rnd() * 0.2);
+      g.fillStyle = css(col); g.fillRect(i * q, j * q, q, q);
+      if (rnd() < 0.4) { g.fillStyle = css(col, 0.8); for (let k = 0; k < 6; k++) g.fillRect(i * q, j * q + k * q / 6, q, q / 24); } // a striped patch
+    }
+    g.strokeStyle = 'rgba(235,225,200,0.55)'; g.lineWidth = 2; g.setLineDash([6, 5]);
+    for (let k = 0; k <= 4; k++) { g.beginPath(); g.moveTo(k * q + 3, 0); g.lineTo(k * q + 3, N); g.stroke(); g.beginPath(); g.moveTo(0, k * q + 3); g.lineTo(N, k * q + 3); g.stroke(); }
+    g.setLineDash([]);
+  }
+  // the weave: alternating warp and weft threads, finer for cotton, coarser for wool; plus fading and wear
+  const step = kind === 'wool' ? 8 : 4;
+  const img = g.getImageData(0, 0, N, N), d = img.data, h = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const cx = (x / step) | 0, cy = (y / step) | 0, over = (cx + cy) % 2 === 0;
+    const fx = (x % step) / step, fy = (y % step) / step;
+    const t = over ? Math.sin(fx * Math.PI) : Math.sin(fy * Math.PI);
+    h[y * N + x] = t;
+    const k = 0.86 + 0.14 * t + (rnd() - 0.5) * 0.06, i = (y * N + x) * 4;
+    d[i] *= k; d[i + 1] *= k; d[i + 2] *= k;
+  }
+  g.putImageData(img, 0, 0);
+  const n = document.createElement('canvas'); n.width = n.height = N; const ng = n.getContext('2d'), ni = ng.createImageData(N, N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const dx = h[y * N + ((x + 1) % N)] - h[y * N + ((x + N - 1) % N)], dy = h[((y + 1) % N) * N + x] - h[((y + N - 1) % N) * N + x];
+    const i = (y * N + x) * 4; ni.data[i] = 128 - dx * 60; ni.data[i + 1] = 128 - dy * 60; ni.data[i + 2] = 255; ni.data[i + 3] = 255;
+  }
+  ng.putImageData(ni, 0, 0);
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
+  const out = { map, normalMap: new THREE.CanvasTexture(n) };
+  fabricCache.set(key, out); return out;
 }
 
 /** Stretch a flat picture's UVs to 0..1 across its largest face (canvas textures, not tiled ones). */

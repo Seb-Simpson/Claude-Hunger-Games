@@ -11,7 +11,8 @@ function blob() {
 }
 
 const tmp = new THREE.Vector3();
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _q4 = new THREE.Quaternion();
+const _m = new THREE.Matrix4(), _X = new THREE.Vector3(1, 0, 0), _Yax = new THREE.Vector3(0, 1, 0);
 
 /**
  * Gestures layered over whatever animation is playing: arms are aimed at world-space directions or points, so a
@@ -26,20 +27,33 @@ function ik(S, T, L1, L2, pole) {
   return S.clone().addScaledVector(dir, a).addScaledVector(perp, h);
 }
 
+/** A relaxed hand: the finger rotations of the seated idle (hands resting on the knees, loosely curled), read once. */
+let RELAXED = null;
+function relaxed(bone) {
+  if (!RELAXED) {
+    RELAXED = new Map(); const clip = CLIPS.sit;
+    for (const t of clip?.tracks || []) { const [n, prop] = t.name.split('.'); if (prop === 'quaternion' && /^(thumb|index|middle|ring|pinky)_/.test(n)) RELAXED.set(n, new THREE.Quaternion().fromArray(t.values, 0)); }
+  }
+  return RELAXED.get(bone);
+}
+
+/** clips where the hand holds or grips something: leave their fingers alone */
+const GRIP = /Sword|Punch|Melee|Spell|Torch|Lantern|Carry|Phone|PickUp|Fixing|Push|Rail|Consume|Shoot|Bow/i;
+
 const POSES = {
   // the District 12 salute: three fingers to the lips, then held out high toward the crowd
   salute: (t, A) => t < 0.9 ? { r: [A.f(0.55).add(A.u(-0.55)).add(A.r(0.15)), A.u(0.9).add(A.f(0.25)).add(A.r(-0.55))] }
                             : { r: [A.f(0.85).add(A.u(0.5)).add(A.r(0.1)), A.f(0.75).add(A.u(0.65))] },
-  raiseHand: (t, A) => ({ r: [A.f(0.35).add(A.u(0.9)).add(A.r(0.15)), A.u(1).add(A.f(0.3))] }),
+  raiseHand: (t, A) => ({ r: [A.f(0.35).add(A.u(0.9)).add(A.r(0.15)), A.u(1).add(A.f(0.3))], open: ['r'] }),
   // arms round someone in front: elbows out, forearms wrapping inward
-  hug: (t, A) => ({ r: [A.f(0.75).add(A.r(0.45)).add(A.u(-0.15)), A.f(0.35).add(A.r(-0.95))], l: [A.f(0.75).add(A.r(-0.45)).add(A.u(-0.15)), A.f(0.35).add(A.r(0.95))] }),
+  hug: (t, A) => ({ r: [A.f(0.8).add(A.r(0.5)).add(A.u(-0.2)), A.f(0.55).add(A.r(-0.7)).add(A.u(0.05))], l: [A.f(0.8).add(A.r(-0.5)).add(A.u(-0.25)), A.f(0.55).add(A.r(0.7))], open: ['l', 'r'] }),
   // reach for a point (a face, a hand): upper arm toward it with the elbow low, forearm onto it
-  reach: (t, A, g) => ({ r: [g.target.clone().sub(A.shoulder('r')).normalize().add(A.u(-0.35)), g.target.clone().sub(A.elbow('r')).normalize()] }),
+  reach: (t, A, g) => ({ r: [g.target.clone().sub(A.shoulder('r')).normalize().add(A.u(-0.35)), g.target.clone().sub(A.elbow('r')).normalize()], open: ['r'] }),
   // knife and fork: forearms dip to the plate and the right hand comes up to the mouth every couple of seconds
   eat: (t, A) => { const k = Math.max(0, Math.sin(t * 2.4)) ** 2; return { r: [A.f(0.55).add(A.u(-0.75)).add(A.r(0.25)), A.f(0.95 - 0.7 * k).add(A.u(-0.25 + 1.15 * k)).add(A.r(-0.35 * k))], l: [A.f(0.55).add(A.u(-0.75)).add(A.r(-0.25)), A.f(0.95).add(A.u(-0.3)).add(A.r(0.15))] }; },
   // a glass held up at eye level and turned slowly in the light
   inspect: (t, A) => ({ r: [A.f(0.45).add(A.u(-0.65)).add(A.r(0.35)), A.f(0.55).add(A.u(0.85)).add(A.r(-0.2 + 0.08 * Math.sin(t * 1.3)))] }),
-  wave: (t, A) => ({ r: [A.f(0.25).add(A.u(0.85)).add(A.r(0.45)), A.u(1).add(A.r(0.35 * Math.sin(t * 7)))] }),
+  wave: (t, A) => ({ r: [A.f(0.25).add(A.u(0.85)).add(A.r(0.45)), A.u(1).add(A.r(0.35 * Math.sin(t * 7)))], open: ['r'] }),
   // a fingertip tracing on a surface: reach for the target, with the path supplied by the scene
   draw: (t, A, g) => { const p = g.path ? g.path(t) : g.target; return { r: [p.clone().sub(A.shoulder('r')).normalize().add(A.u(-0.3)), p.clone().sub(A.elbow('r')).normalize()] }; },
   // a bow: the left arm straight out toward the aim; the right hand placed by two-bone IK, from the string (at rest)
@@ -54,7 +68,7 @@ const POSES = {
     const elbow = ik(S, T, L1, L2, pole);
     return { l: [aim, aim], r: [elbow.clone().sub(S).normalize(), T.clone().sub(elbow).normalize()] };
   },
-  give: (t, A) => ({ r: [A.f(0.8).add(A.u(-0.45)).add(A.r(0.05)), A.f(1).add(A.u(0.05))], l: [A.f(0.8).add(A.u(-0.45)).add(A.r(-0.05)), A.f(1).add(A.u(0.05))] }),
+  give: (t, A) => ({ r: [A.f(0.7).add(A.u(-0.6)).add(A.r(0.1)), A.f(1).add(A.u(0.1)), 1], l: [A.f(0.7).add(A.u(-0.6)).add(A.r(-0.1)), A.f(1).add(A.u(0.1)), -1], open: ['l', 'r'] }),
 };
 
 export class Actor {
@@ -78,13 +92,15 @@ export class Actor {
     this.additive = {};
     this.yaw = 0; this.targetYaw = null;
     this.solid = null;
+    this.bones = {};
+    object.traverse(o => { if (o.isBone) { this.bones[o.name] = o; o.userData.rest = o.quaternion.clone(); } if (o.isBone && o.name === 'Head') this.head = o; if (o.isBone && o.name === 'neck_01') this.neck = o; });
+    this.fingers = { l: [], r: [] };
+    for (const [n, b] of Object.entries(this.bones)) { const m = /^(thumb|index|middle|ring|pinky)_0\d_(l|r)$/.exec(n); if (m) this.fingers[m[2]].push(b); }
     object.add(blob());
     this.play(look.anim || 'idle', 0);
     this.mixer.update(Math.random() * 3);
     this.timeScale = 0.9 + Math.random() * 0.2;
     this.mixer.timeScale = this.timeScale;
-    this.bones = {};
-    object.traverse(o => { if (o.isBone) this.bones[o.name] = o; if (o.isBone && o.name === 'Head') this.head = o; if (o.isBone && o.name === 'neck_01') this.neck = o; });
   }
 
   /** Layer a gesture over the current animation for `dur` seconds (Infinity holds it until gesture(null)). */
@@ -114,24 +130,38 @@ export class Actor {
       shoulder: s => B['upperarm_' + s].getWorldPosition(new THREE.Vector3()), elbow: s => B['lowerarm_' + s].getWorldPosition(new THREE.Vector3()),
       hand: s => B['hand_' + s].getWorldPosition(new THREE.Vector3()), head: () => (this.head ? this.head.getWorldPosition(new THREE.Vector3()) : this.position.clone().setY(this.position.y + 1.6)) };
     const pose = POSES[g.name]?.(g.t, A, g); if (!pose) return;
-    for (const side of ['r', 'l']) {
-      if (!pose[side]) continue;
-      this.#aim(B['upperarm_' + side], B['lowerarm_' + side], pose[side][0], g.w);
-      this.#aim(B['lowerarm_' + side], B['hand_' + side], pose[side][1], g.w);
-    }
+    for (const side of ['r', 'l']) if (pose[side]) this.#arm(side, pose[side][0], pose[side][1], g.w, pose[side][2]);
+    // an open hand (offering, waving, reaching): fingers ease out of the clip's grip toward the relaxed rest pose
+    for (const side of pose.open || []) for (const f of this.fingers[side]) f.quaternion.slerp(f.userData.rest, g.w * 0.6);
   }
 
-  /** Rotate `bone` (in world space) so the direction to `child` points along `dir`, blended by w. */
-  #aim(bone, child, dir, w) {
-    if (!bone || !child || !bone.parent) return;
-    const bp = bone.getWorldPosition(_a), cp = child.getWorldPosition(_b);
-    const cur = _c.subVectors(cp, bp).normalize();
-    _q.setFromUnitVectors(cur, dir.clone().normalize());
-    const wq = bone.getWorldQuaternion(_q2);
-    const target = _q.multiply(wq);
-    const local = bone.parent.getWorldQuaternion(_q3).invert().multiply(target);
-    bone.quaternion.slerp(local, w);
-    bone.updateMatrixWorld(true);
+  /**
+   * Pose one arm as a real limb: the upper arm points along d1 and turns about its own length so the elbow's hinge
+   * lies across the bend; the forearm then only bends about that hinge (an elbow can't twist), so the sleeve and
+   * skin around the joint never corkscrew. Any turn of the palm goes to the wrist, capped at what a wrist can do.
+   * Rig facts (measured in tools/lab/riglab): each arm bone runs along local +Y and the elbow bends about the
+   * upper arm's local +X, the forearm swinging toward +Z.
+   */
+  #arm(side, d1, d2, w, palm = 0) {
+    const B = this.bones, ua = B['upperarm_' + side], la = B['lowerarm_' + side], hand = B['hand_' + side];
+    if (!ua || !la || !ua.parent) return;
+    const Y = _a.copy(d1).normalize(), F = _b.copy(d2).normalize();
+    // hinge: across the bend; for a nearly straight arm keep the animation's own twist
+    const X = _c.crossVectors(Y, F);
+    const straight = X.length() < 0.15;
+    if (straight) { _m.extractRotation(ua.matrixWorld); X.setFromMatrixColumn(_m, 0); }
+    X.addScaledVector(Y, -X.dot(Y)).normalize();
+    const Z = _d.crossVectors(X, Y).normalize();
+    _m.makeBasis(X, Y, Z); _q.setFromRotationMatrix(_m);
+    // world -> parent-local, blended over the animated pose
+    const local = ua.parent.getWorldQuaternion(_q3).invert().multiply(_q);
+    ua.quaternion.slerp(local, w); ua.updateMatrixWorld(true);
+    // forearm: a pure bend about local X, by the angle between upper arm and forearm
+    const bend = Math.acos(Math.max(-1, Math.min(1, Y.dot(F))));
+    _q2.setFromAxisAngle(_X, Math.min(bend, 2.6));
+    if (palm) _q2.multiply(_q4.setFromAxisAngle(_Yax, Math.max(-0.5, Math.min(0.5, palm * 0.35)))); // the radius rolls a little
+    la.quaternion.slerp(_q2, w); la.updateMatrixWorld(true);
+    if (palm && hand) { _q2.setFromAxisAngle(_Yax, Math.max(-1.2, Math.min(1.2, palm * 0.65))); hand.quaternion.slerp(_q4.copy(hand.quaternion).multiply(_q2), w); hand.updateMatrixWorld(true); }
   }
 
   get position() { return this.object.position; }
@@ -166,6 +196,7 @@ export class Actor {
   /** Walk along waypoints. Resolves on arrival. */
   walkTo(points, { speed = 1.35, run = false, rest = 'idle' } = {}) {
     if (!Array.isArray(points[0])) points = [points];
+    if (this.seated) { this.seated = null; this.fixedY = false; } // getting up: the floor carries them again
     this.path = points.map(p => new THREE.Vector3(p[0], 0, p[1]));
     this.routed = false;
     this.speed = speed; this.run = run;
@@ -175,7 +206,11 @@ export class Actor {
   }
   stop() { this.path = null; this.play(this.rest || 'idle'); this.arrive?.(); this.arrive = null; }
   /** Stop on the spot (used when a scene repositions someone): no path, resting pose, pending walk resolved. */
-  halt(rest) { if (rest) this.rest = rest; this.path = null; this.play(this.rest || 'idle', 0.2); const a = this.arrive; this.arrive = null; a?.(); }
+  halt(rest) {
+    if (rest) this.rest = rest;
+    // moved somewhere by a scene without walking: they're no longer on the seat (sitOn re-seats them if wanted)
+    if (this.seated && rest !== 'sit' && rest !== 'sitTalk') { this.seated = null; this.fixedY = false; if (/sit/i.test(this.rest || '')) this.rest = 'idle'; }
+    this.path = null; this.play(this.rest || 'idle', 0.2); const a = this.arrive; this.arrive = null; a?.(); }
 
   update(dt, world) {
     // route around walls, ropes and furniture: any straight leg that would pass through something is replaced by a path
@@ -219,8 +254,45 @@ export class Actor {
     if (!this.path?.length && walking && !this.externalMotion) this.play(this.rest || 'idle', 0.25);
     if (this.path?.length && !walking) this.play(this.run ? 'jog' : (this.formal ? 'walkFormal' : 'walk'), 0.25, { speed: this.run ? this.speed / 2.6 : Math.max(0.6, this.speed / 1.3) });
     this.mixer.update(dt);
+    // the library clips clench every hand into a claw; ease idle hands toward a relaxed curl (close up only —
+    // nobody sees fingers past a few metres). Clips that hold something keep their grip.
+    if (this.relaxHands !== false && !GRIP.test(this.current?.getClip().name || '') && (this.nearCamera ?? true))
+      for (const s of ['l', 'r']) for (const f of this.fingers[s]) { const q = relaxed(f.name); if (q) f.quaternion.slerp(q, 0.75); }
+    // seated on something that isn't the clip's 46 cm: bend the knees so the feet still rest on the floor
+    if (this.seated?.floor !== undefined && this.plantFeet !== false) this.#plantFeet(this.seated.floor);
     if (this.lookTarget && this.head) this.#lookAt(dt);
     if (this.g || this.nodT > 0) this.#applyGesture(dt);
+  }
+
+  /**
+   * Two-bone leg IK: move each foot straight up or down until the ball of the foot is on the floor, bending at the
+   * knee (in the plane the clip already bends it) and keeping the foot's angle to the shin.
+   */
+  #plantFeet(floorY) {
+    const B = this.bones;
+    this.object.updateMatrixWorld(true);
+    for (const s of ['l', 'r']) {
+      const th = B['thigh_' + s], ca = B['calf_' + s], ft = B['foot_' + s], ball = B['ball_' + s] || ft;
+      if (!th || !ca || !ft) continue;
+      const H = th.getWorldPosition(new THREE.Vector3()), K = ca.getWorldPosition(new THREE.Vector3()), F = ft.getWorldPosition(new THREE.Vector3()), Bl = ball.getWorldPosition(new THREE.Vector3());
+      const dy = floorY + 0.017 - Bl.y; if (Math.abs(dy) < 0.008) continue;
+      const T = F.clone(); T.y += dy;
+      const L1 = K.distanceTo(H), L2 = F.distanceTo(K);
+      const mid = H.clone().lerp(T, 0.5), pole = K.clone().sub(mid);
+      if (pole.lengthSq() < 1e-6) pole.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+      const knee = ik(H, T, L1, L2, pole.normalize());
+      this.#turn(th, K, knee.clone().sub(H));
+      const K2 = ca.getWorldPosition(new THREE.Vector3()), F2 = ft.getWorldPosition(new THREE.Vector3());
+      this.#turn(ca, F2, T.clone().sub(K2));
+    }
+  }
+  /** rotate `bone` (smallest turn, in world space) so the direction to its child's world position `cp` becomes `dir` */
+  #turn(bone, cp, dir) {
+    const bp = bone.getWorldPosition(_a), cur = _c.subVectors(cp, bp).normalize();
+    _q.setFromUnitVectors(cur, dir.normalize());
+    const target = _q.multiply(bone.getWorldQuaternion(_q2));
+    bone.quaternion.copy(bone.parent.getWorldQuaternion(_q3).invert().multiply(target));
+    bone.updateMatrixWorld(true);
   }
 
   #lookAt() {

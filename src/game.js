@@ -24,6 +24,16 @@ export class Game {
     this.actors.push(a);
     return a;
   }
+  /** The nearest spot to (x, z) where someone of radius r can stand clear of every solid (searching toward `toward`). */
+  freeSpot(x, z, r = 0.3, toward) {
+    if (!this.world.blocked(x, z, r, this.world.heightAt(x, z))) return [x, z];
+    const [tx, tz] = toward || [x, z];
+    for (let d = 0.2; d < 4; d += 0.2) for (let k = 0; k < 16; k++) {
+      const a = Math.atan2(tx - x, tz - z) + (k % 2 ? 1 : -1) * Math.floor((k + 1) / 2) * Math.PI / 8, px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d;
+      if (!this.world.blocked(px, pz, r, this.world.heightAt(px, pz))) return [px, pz];
+    }
+    return [x, z];
+  }
   despawn(a) { this.scene.remove(a.object); this.actors = this.actors.filter(x => x !== a); }
 
   /** Random District 12 resident. */
@@ -77,16 +87,43 @@ export class Game {
     };
   }
 
-  /** A hinged leaf that swings open when anyone in `who` comes within reach, and stays open while they pass. */
-  autoDoor(leaf, at, open = 1.5, who = [], reach = 2.3) {
-    const closed = leaf.rotation.y; let target = closed, sounded = false;
+  /**
+   * A real door. The leaf (origin on its hinge line) swings into `inside` when anyone in `who` (or the player) comes
+   * within `reach` of the opening `at`, eases open and shut (no snapping), and closes again behind them; while it's
+   * shut a solid fills the opening so nobody walks through the leaf. Registered in this.doors so the audit can check
+   * it fills its frame ({width, height} is the clear opening). `ajar` leaves it slightly open at rest.
+   * Returns { open(), close(), stop() } for scripted moments.
+   */
+  door(leaf, { at, inside, who = [], width, height = 2.05, sill = 0, label = 'door', reach = 1.7, angle = 1.6, ajar = 0, stayOpen = false, solid = true, locked = false } = {}) {
+    const closed = leaf.userData.closedYaw ??= leaf.rotation.y;
+    // which way is "in": try both swings and keep the one that carries the leaf toward the inside point
+    const c = new THREE.Vector3(), test = s => { leaf.rotation.y = closed + s * 1.2; leaf.updateMatrixWorld(true); new THREE.Box3().setFromObject(leaf).getCenter(c); return c.distanceTo(inside); };
+    const dir = inside ? (test(1) < test(-1) ? 1 : -1) : 1;
+    leaf.rotation.y = closed; leaf.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(leaf), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+    const along = size.x > size.z; // the leaf's long side when shut
+    const block = solid ? this.world.solid(mid.x, mid.z, along ? size.x : 0.12, along ? 0.12 : size.z, { h: 2.2, y: at?.y ?? 0, tag: label }) : null;
+    leaf.userData.door = true;
+    const ease = k => k * k * (3 - 2 * k);
+    let p = ajar / angle, target = p, away = 0, sounding = false;
+    const set = () => { leaf.rotation.y = closed + dir * angle * ease(p); if (block) block.disabled = !locked && p > 0.25; };
+    set();
+    const openers = () => (locked ? [] : [...who, this.player?.actor].filter(Boolean));
     const f = dt => {
-      const near = who.some(a => a && Math.hypot(a.position.x - at.x, a.position.z - at.z) < reach);
-      target = near ? open : target;
-      if (near && !sounded) { sounded = true; this.audio?.step?.('wood', 0.6); }
-      leaf.rotation.y += (target - leaf.rotation.y) * Math.min(1, dt * 3.5);
+      if (!stayOpen || target < 1) {
+        const near = openers().some(a => Math.hypot(a.position.x - at.x, a.position.z - at.z) < reach);
+        if (near) { target = 1; away = 0; } else if (target === 1 && !stayOpen && (away += dt) > 1.4) target = ajar / angle;
+      }
+      if (p === target) return;
+      if (target > p && !sounding) { sounding = true; this.audio?.sfx?.('creak', 0.5); }
+      p = target > p ? Math.min(target, p + dt / 0.85) : Math.max(target, p - dt / 1.1);
+      if (p === target) { sounding = false; if (p <= 0.001) this.audio?.sfx?.('thud', 0.5); }
+      set();
     };
-    this.tickers.add(f); return () => this.tickers.delete(f);
+    this.tickers.add(f);
+    (this.doors ||= []).push({ leaf, frame: { w: width ?? (along ? size.x : size.z), h: height }, sill, label, closed, normal: along ? [0, 1] : [1, 0] });
+    return { open: () => { target = 1; }, close: () => { target = 0; }, stop: () => this.tickers.delete(f), get openness() { return p; },
+      /** let people through (a locked door stays shut and solid, whatever its ajar) */ unlock: (list = who) => { locked = false; who = list; set(); } };
   }
 
   /** Register lights that belong to an area; they're only switched on while the camera is inside it. */
@@ -153,13 +190,21 @@ export class Game {
     if (!this.tv.rt) {
       const hi = renderer.quality === 'high';
       this.tv.rt = new THREE.WebGLRenderTarget(hi ? 512 : 384, hi ? 288 : 216, { type: THREE.HalfFloatType });
-      for (const s of screens) { s.userData.standby = s.material; s.material = new THREE.MeshBasicMaterial({ map: this.tv.rt.texture }); }
+      this.tv.mat = new THREE.MeshBasicMaterial({ map: this.tv.rt.texture, toneMapped: false });
     }
+    // every screen gets the feed the first time it's shown (the square's, the train's, the apartment's...)
+    for (const s of screens) if (s.material !== this.tv.mat) { s.userData.standby ??= s.material; s.material = this.tv.mat; }
     if (this.frame % (renderer.quality === 'high' ? 6 : 12)) return;
     for (const s of screens) s.visible = false;
     const r = renderer.renderer, prev = r.getRenderTarget(), auto = r.shadowMap.autoUpdate;
     r.shadowMap.autoUpdate = false; // reuse this frame's shadows rather than rendering them again for the screen
-    r.setRenderTarget(this.tv.rt); r.render(this.scene, this.tv.cam); r.setRenderTarget(prev);
+    r.setRenderTarget(this.tv.rt); r.render(this.scene, this.tv.cam);
+    // recording for a replay later (the evening recap on the apartment TV): a small frame every few feed updates
+    const rec = this.tv.record;
+    if (rec && rec.frames.length < rec.max && (rec.tick = (rec.tick || 0) + 1) % rec.every === 0) {
+      const f = new THREE.WebGLRenderTarget(320, 180, { type: THREE.HalfFloatType }); r.setRenderTarget(f); r.render(this.scene, this.tv.cam); rec.frames.push(f);
+    }
+    r.setRenderTarget(prev);
     r.shadowMap.autoUpdate = auto;
     for (const s of screens) s.visible = true;
   }
