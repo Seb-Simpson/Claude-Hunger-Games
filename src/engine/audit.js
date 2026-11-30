@@ -18,7 +18,7 @@ import * as THREE from 'three';
  */
 export const RIG = { seatDrop: 0.085, seatHeight: 0.455, seatBack: 0.33, ball: 0.017 };
 
-const visible = o => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
+const visible = o => { for (let p = o; p; p = p.parent) if (!p.visible && !p.userData.culled) return false; return true; }; // culled indoors = still there
 const label = o => {
   for (let p = o; p; p = p.parent) if (p.userData.prop || p.userData.built || p.userData.label) return p.userData.prop || p.userData.built || p.userData.label;
   for (let p = o; p; p = p.parent) if (p.name && !/^(Scene|merged|blend_export|)$/.test(p.name) && !p.isBone) return p.name;

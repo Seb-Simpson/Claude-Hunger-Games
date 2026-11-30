@@ -98,8 +98,9 @@ each thing to use, and a look round at eye height. Read it against this list:
 ## 4. Playtesting: notes from the player
 
 In the game, press **B** at anything that looks wrong: the game freezes on that frame, you type a few words, and the
-note keeps a picture with the scene, objective, your position and the camera. **Esc → Download playtest notes**
-saves them all as one .html file. `node tools/qa/notes.cjs notes.html out --reshoot` lists them and re-shoots each
+note keeps a picture with the scene, objective, your position, the camera and the frame rate. **Esc → Download
+playtest notes** saves them all as one PDF (a page per note: picture, words and every number; attach it anywhere,
+including a chat) and an .html copy. `node tools/qa/notes.cjs notes.html out --reshoot` lists them and re-shoots each
 from the same camera in the current build, so every note can be checked off with a before and after.
 
 ## 5. Rules learned the hard way

@@ -126,6 +126,37 @@ export class Game {
       /** let people through (a locked door stays shut and solid, whatever its ajar) */ unlock: (list = who) => { locked = false; who = list; set(); } };
   }
 
+  /**
+   * A room you can be inside (a house, a hall). While the camera is in it, everything further than `radius` from
+   * its centre is hidden: it's behind the walls, and drawing it anyway is what makes a small room slow on a laptop.
+   * (Keep `radius` past whatever the windows and door look out on.)
+   */
+  interior({ x0, x1, z0, z1, y0 = -10, y1 = 50, radius = 30 }) {
+    const room = { x0, x1, z0, z1, y0, y1, radius, centre: new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), hidden: null };
+    (this.interiors ||= []).push(room);
+    return room;
+  }
+  #cullInteriors() {
+    const c = this.camera.position;
+    for (const r of this.interiors || []) {
+      const inside = c.x > r.x0 && c.x < r.x1 && c.z > r.z0 && c.z < r.z1 && c.y > r.y0 && c.y < r.y1;
+      if (inside && !r.hidden) {
+        r.hidden = []; const s = new THREE.Sphere(), cx = r.centre.x, cz = r.centre.z;
+        this.scene.traverse(o => {
+          if (!o.visible || !(o.isMesh || o.isPoints || o.isInstancedMesh)) return;
+          const g = o.geometry; if (!g) return;
+          if (!g.boundingSphere) g.computeBoundingSphere();
+          s.copy(o.isInstancedMesh ? (o.boundingSphere || g.boundingSphere) : g.boundingSphere).applyMatrix4(o.matrixWorld);
+          if (s.radius > 150) return; // ground, hills, sky: seen through the window
+          if (Math.hypot(s.center.x - cx, s.center.z - cz) - s.radius > r.radius) { o.visible = false; o.userData.culled = true; r.hidden.push(o); }
+        });
+        // indoors the outdoor sun's shadow map is wasted work (rooms light themselves; sunlight comes in through
+        // their own lights): skip it while inside
+        const sun = this.renderer?.sun; if (sun) { r.sunShadow = sun.castShadow; sun.castShadow = false; }
+      } else if (!inside && r.hidden) { for (const o of r.hidden) { o.visible = true; delete o.userData.culled; } r.hidden = null; if (this.renderer?.sun && r.sunShadow !== undefined) this.renderer.sun.castShadow = r.sunShadow; }
+    }
+  }
+
   /** Register lights that belong to an area; they're only switched on while the camera is inside it. */
 
   zoneLights(lights, centre, radius) {
@@ -135,6 +166,7 @@ export class Game {
 
   update(dt) {
     this.frame++;
+    if (this.interiors) this.#cullInteriors();
     this.lightPool?.update(this.camera);
     this.world.routeBudget = 3;
     for (const t of this.tickers) t(dt);

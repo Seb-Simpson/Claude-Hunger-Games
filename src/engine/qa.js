@@ -14,7 +14,7 @@ export function installQA(game, director, world) {
   const issues = [];
   const add = (kind, msg, data = {}) => { const key = kind + msg; if (issues.some(i => i.key === key)) return; issues.push({ key, kind, msg, ...data, at: subtitle() }); };
   const subtitle = () => (document.querySelector('.subtitle')?.innerText || document.querySelector('.objective .what')?.innerText || '').replace(/\s+/g, ' ').slice(0, 70);
-  const visible = o => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
+  const visible = o => { for (let p = o; p; p = p.parent) if (!p.visible && !p.userData.culled) return false; return true; }; // culled indoors = still there
   const label = o => {
     for (let p = o; p; p = p.parent) if (p.userData.prop || p.userData.built) return p.userData.prop || p.userData.built;
     for (let p = o; p; p = p.parent) if (p.name && !/^(Scene|merged|blend_export|)$/.test(p.name) && !p.isBone) return p.name;
@@ -65,6 +65,22 @@ export function installQA(game, director, world) {
       qa.props(area); qa.audit.people(area); qa.audit.screens(); qa.audit.doors();
       const w = walk && game.player?.actor && game.player.mode !== 'none' ? qa.audit.walk() : null;
       return { found: issues.slice(before).map(i => `[${i.kind}] ${i.msg}${i.where ? ' @' + i.where.join(',') : ''}`), walk: w && { area: w.area, bounds: w.bounds, edge: w.edge } };
+    },
+    /**
+     * What the camera is paying for right now: triangles and meshes inside the view, grouped by the scene object
+     * they belong to (people separately). Find what to cull or simplify. Returns the top entries.
+     */
+    cost(top = 14) {
+      const c = game.camera; c.updateMatrixWorld(); const F = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
+      const by = {};
+      game.scene.traverse(o => {
+        if (!(o.isMesh || o.isInstancedMesh) || !visible(o)) return;
+        if (o.frustumCulled !== false && !o.isInstancedMesh && !F.intersectsObject(o)) return;
+        const g = o.geometry, t = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1);
+        let k = o.isSkinnedMesh ? 'people' : label(o);
+        by[k] ??= [0, 0]; by[k][0] += t; by[k][1]++;
+      });
+      return Object.entries(by).sort((a, b) => b[1][0] - a[1][0]).slice(0, top).map(([k, [t, n]]) => `${k}: ${(t / 1e3).toFixed(0)}k tris, ${n} meshes`);
     },
     /**
      * Keep a scene moving in an unattended run: pick the first option of any choice, otherwise walk the player to the

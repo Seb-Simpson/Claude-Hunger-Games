@@ -253,6 +253,20 @@ export class Actor {
     const walking = name === CLIPS.walk?.name || name === CLIPS.jog?.name || name === CLIPS.walkFormal?.name;
     if (!this.path?.length && walking && !this.externalMotion) this.play(this.rest || 'idle', 0.25);
     if (this.path?.length && !walking) this.play(this.run ? 'jog' : (this.formal ? 'walkFormal' : 'walk'), 0.25, { speed: this.run ? this.speed / 2.6 : Math.max(0.6, this.speed / 1.3) });
+    // the library's talking clips gesture like a semaphore: blend the calm pose (standing or seated) under them,
+    // so people talk with their hands rather than signal with them
+    const clipName = this.current?.getClip().name || '', talking = /Talking/.test(clipName);
+    if (talking || this._calmW) {
+      const seatedTalk = /Sitting/.test(clipName);
+      for (const [key, src] of [['_calmStand', CLIPS.idle], ['_calmSit', CLIPS.sit]]) {
+        if (!src) continue;
+        if (!this[key]) { this[key] = this.mixer.clipAction(src.clone()); this[key].play(); this[key].setEffectiveWeight(0); }
+        const want = talking && (key === '_calmSit') === seatedTalk ? 0.85 : 0;
+        const w = this[key].getEffectiveWeight();
+        this[key].setEffectiveWeight(w + (want - w) * Math.min(1, dt * 4));
+      }
+      this._calmW = (this._calmStand?.getEffectiveWeight() || 0) + (this._calmSit?.getEffectiveWeight() || 0) > 0.01;
+    }
     this.mixer.update(dt);
     // the library clips clench every hand into a claw; ease idle hands toward a relaxed curl (close up only —
     // nobody sees fingers past a few metres). Clips that hold something keep their grip.

@@ -132,11 +132,14 @@ renderer.renderer.setAnimationLoop(() => {
   const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000), rawDt = (now - last) / 1000; last = now;
   if (simOnly) return;
   fpsShowT += rawDt; fpsShowN++;
-  if (fpsShowT > 0.5) { const i = renderer.renderer.info.render; fpsEl.textContent = `${(fpsShowN / fpsShowT).toFixed(0)} fps · ${renderer.quality}${renderer.adaptLevel ? ' −' + renderer.adaptLevel : ''} · ${(i.triangles / 1e6).toFixed(1)}M tris`; fpsShowT = fpsShowN = 0; }
+  if (fpsShowT > 0.5) { const i = game.frameStats || { triangles: 0, calls: 0 }; game.perf = { fps: Math.round(fpsShowN / fpsShowT), tris: i.tris || 0, calls: i.calls || 0 }; i.triangles = i.tris; fpsEl.textContent = `${(fpsShowN / fpsShowT).toFixed(0)} fps · ${renderer.quality}${renderer.adaptLevel ? ' −' + renderer.adaptLevel : ''} · ${(i.triangles / 1e6).toFixed(1)}M tris`; fpsShowT = fpsShowN = 0; }
   step(dt);
   if (started && !game.loading) {
+    // count the whole frame (scene, shadows, feed, post passes), not just the last fullscreen pass
+    renderer.renderer.info.autoReset = false; renderer.renderer.info.reset();
     if (d12) game.renderFeed(renderer, game.tvScreens || d12.screens);
     renderer.render(dt, now / 1000);
+    { const i = renderer.renderer.info.render; game.frameStats = { tris: i.triangles, calls: i.calls }; } // the whole frame, just drawn
     // measure real frame rate in 4-second windows and step quality down if it's struggling
     const frameS = (now - fpsLast) / 1000; fpsLast = now;
     if (frameS > 3) { fpsFrames = fpsTime = 0; } // a long loading stall, not steady slowness

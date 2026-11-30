@@ -69,6 +69,9 @@ export async function chapterOne(game, { skipTo } = {}) {
   game.loading = false; game.onLoaded?.();
   ui.hint('<span class="key">WASD</span> Move <span class="key">Shift</span> Jog <span class="key">E</span> Interact');
 
+  // indoors, the rest of the district is behind the walls: don't draw it (see Game.interior)
+  game.interior({ x0: L.home.x - 3.7, x1: L.home.x + 3.7, z0: L.home.z - 3.1, z1: L.home.z + 3.1, y1: 3.4, radius: 22 });
+  game.interior({ x0: -5, x1: 5, z0: -38, z1: -30, y0: 0.9, y1: 5, radius: 12 }); // the goodbye room
   const scenes = { home, road, signin, pen, reaping, walk, partner, hall };
   const order = Object.keys(scenes);
   let i = Math.max(0, order.indexOf(skipTo || 'home'));
