@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { box, plane, flat, pbr, signTexture } from '../engine/assets.js';
+import { box, plane, flat, pbr, signTexture, built } from '../engine/assets.js';
 import { mergeStatic } from '../engine/merge.js';
 import { banner, sealTexture } from './builders.js';
 
@@ -37,8 +37,9 @@ export function buildSkyline() {
   const g = new THREE.Group(); g.name = 'skyline';
   const statics = new THREE.Group(); g.add(statics);
   let seed = 21; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const pastel = ['#f4efe6', '#f1dfe4', '#e0eee7', '#e8e1f2', '#f3e8cc', '#ffffff', '#e5edf4'];
-  const glassC = ['#5f7f96', '#8aa7b5', '#6f8f8a', '#9a8aa8', '#c9a85c'];
+  // the Capitol as processed food: sugared, glossy, too bright, colours with no names in District 12
+  const pastel = ['#ff8cc2', '#86f2d8', '#fff07a', '#cfa8ff', '#ffb36b', '#fff6fb', '#8fd8ff', '#ff6f91'];
+  const glassC = ['#ff4fa3', '#2ee6c4', '#a77cff', '#ffcc33', '#4fb0ff'];
   const mats = [];
   for (let i = 0; i < 14; i++) {
     const style = ['ribbon', 'grid', 'curtain', 'fins'][i % 4];
@@ -88,8 +89,21 @@ export function buildSkyline() {
   // the President's mansion and tower at the centre
   statics.add(box(140, 30, 70, stone, { y: 27, z: -300 }));
   for (let i = 0; i < 12; i++) { const col = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.4, 26, 12), stone); col.position.set(-60 + i * 11, 25, -262); statics.add(col); }
-  const tower = new THREE.Mesh(cylUV(new THREE.CylinderGeometry(6, 22, 420, 8), 14, 420), mats[2]); tower.position.set(0, 220, -340); statics.add(tower);
-  const crown = new THREE.Mesh(new THREE.ConeGeometry(10, 60, 8), gold); crown.position.set(0, 460, -340); statics.add(crown);
+  // landmarks modelled in tools/blender/capitol.py: the President's spire, the Training Center dome, twisted glass towers, a ziggurat of gardens
+  const land = [['capitol_spire', 0, -340, 1.15], ['capitol_dome', -190, -230, 1], ['capitol_twist', 170, -250, 1], ['capitol_twist', -330, -390, 0.85], ['capitol_ziggurat', 310, -420, 1]];
+  g.ready = Promise.all(land.map(([n, x, z, s]) => built(n, { shadows: false }).then(o => { o.position.set(x, 12, z); o.scale.setScalar(s); o.rotation.y = rnd() * 6; g.add(o); })));
+  // giant broadcast billboards: the Games are on every wall
+  const boards = [];
+  for (let i = 0; i < 7; i++) {
+    const [x, z, y] = [[-120, -150, 70], [90, -170, 85], [260, -200, 60], [-260, -180, 95], [30, -120, 50], [-60, -210, 120], [200, -320, 140]][i];
+    const tex = billboardTexture(i);
+    // a free-standing screen on its own mast: its frame is 4 m behind the picture, so the two never fight for depth at distance
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(36, 20), new THREE.MeshBasicMaterial({ map: tex, color: 0xd8d8d8, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    m.position.set(x, y, z + 12); m.userData.keep = true; g.add(m); boards.push(m);
+    statics.add(box(38, 22, 1.5, flat(0x111114, { roughness: 0.4 }), { x, y, z: z + 12 - 4 }));
+    statics.add(box(2.5, y, 2.5, flat(0xd7b061, { metalness: 1, roughness: 0.3 }), { x, y: y / 2, z: z + 12 - 4 }));
+  }
+  g.userData.boards = boards;
   // waterfront: a promenade of low arcaded buildings, trees, and banners on poles
   statics.add(box(1400, 2, 30, stone, { y: 1, z: -55 }));
   for (let x = -680; x < 680; x += 26 + rnd() * 14) {
@@ -116,6 +130,20 @@ export function buildSkyline() {
   mergeStatic(statics);
   return g;
 }
+/** What the city's giant screens show: the Games, the tributes, the seal, in saturated broadcast colour. */
+function billboardTexture(i) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 288; const g = c.getContext('2d');
+  const bgs = [['#ff2e88', '#ffcc33'], ['#1fd1c1', '#a24bff'], ['#ffd400', '#ff5a36'], ['#c42bff', '#2ee6ff'], ['#ff6f91', '#ffe66d'], ['#00c2a8', '#ff3d7f'], ['#ffb000', '#ff2e88']][i % 7];
+  const grd = g.createLinearGradient(0, 0, 512, 288); grd.addColorStop(0, bgs[0]); grd.addColorStop(1, bgs[1]); g.fillStyle = grd; g.fillRect(0, 0, 512, 288);
+  g.fillStyle = 'rgba(255,255,255,0.18)'; for (let k = 0; k < 12; k++) { g.beginPath(); g.arc(Math.random() * 512, Math.random() * 288, 10 + Math.random() * 60, 0, 7); g.fill(); }
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const lines = [['THE 74TH', 'HUNGER GAMES'], ['HAPPY', 'HUNGER GAMES!'], ['MAY THE ODDS', 'BE EVER IN YOUR FAVOUR'], ['MEET THE', 'TRIBUTES'], ['DISTRICT 12', 'ARRIVING TODAY'], ['TRIBUTE PARADE', 'TONIGHT'], ['PANEM', 'TODAY · TOMORROW · FOREVER']][i % 7];
+  g.font = '700 64px "Barlow Condensed", Arial'; g.fillText(lines[0], 256, 112);
+  g.font = '600 40px "Barlow Condensed", Arial'; g.fillText(lines[1], 256, 182);
+  g.strokeStyle = '#fff'; g.lineWidth = 6; g.strokeRect(14, 14, 484, 260);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
 function boxGeoUV(w, h, d) {
   const geo = new THREE.BoxGeometry(w, h, d), uv = geo.attributes.uv, dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
   for (let f = 0; f < 6; f++) for (let i = 0; i < 4; i++) { const k = f * 4 + i; uv.setXY(k, uv.getX(k) * dims[f][0], uv.getY(k) * dims[f][1]); }

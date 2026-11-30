@@ -47,9 +47,22 @@ export async function chapterOne(game, { skipTo } = {}) {
   for (const sh of shafts) game.tickers.add(sh.update);
   const bounce = new THREE.PointLight(0xffc890, 1.2, 4.5, 2); bounce.position.set(L.home.x + 1.5, 1.1, L.home.z - 0.4); game.scene.add(bounce);
   game.zoneLights([bounce], new THREE.Vector3(L.home.x, 0, L.home.z), 9);
+  game.zoneLights(game.d12.hall.lights, new THREE.Vector3(0, 0, -34), 8); // the goodbye room's lamps, managed from the start
   game.d12Atmos = { smk, dust, shafts };
   game.loadProgress?.(0.45, 'Gathering every family in District 12');
   const crowd = await populateSquare(game, rnd);
+  // build Chapter II now, behind the loading screen, and compile every shader you'll meet in District 12,
+  // so nothing stalls the game while you play (walking out of the house, starting cutscenes, the road)
+  game.loadProgress?.(0.93, 'Readying the train to the Capitol');
+  if (game.onPrep) { game.onPrep(); await game.prep; }
+  game.loadProgress?.(0.98, 'Polishing the brass');
+  const hallWas = game.d12.hall.group.visible; game.d12.hall.group.visible = true;
+  try { await game.renderer.renderer.compileAsync(game.scene, game.camera); } catch { /* older drivers: compile on first draw instead */ }
+  { // upload every texture to the GPU now, not the first time it comes into view
+    const seen = new Set(), r = game.renderer.renderer;
+    game.scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const k of ['map', 'normalMap', 'roughnessMap', 'aoMap', 'emissiveMap', 'alphaMap', 'metalnessMap']) if (m[k] && !seen.has(m[k])) { seen.add(m[k]); try { r.initTexture(m[k]); } catch { /* ignore */ } } });
+  }
+  game.d12.hall.group.visible = hallWas;
   game.loadProgress?.(1, 'Ready');
   game.loading = false; game.onLoaded?.();
   ui.hint('<span class="key">WASD</span> Move <span class="key">Shift</span> Jog <span class="key">E</span> Interact');
@@ -67,15 +80,22 @@ export async function chapterOne(game, { skipTo } = {}) {
     game.surface = 'wood';
     const H = game.d12.home;
     const hx = L.home.x, hz = L.home.z;
-    me.position.set(hx - 0.4, L.home.floor, hz + 0.1); me.setYaw(-2.3); player.faceCamera(-2.3 + Math.PI, 0.18);
+    // she's up before anyone tells her to be: at the east window, watching the Seam wake on reaping day
+    me.position.set(hx + 3.0, L.home.floor, hz - 1.44); me.setYaw(Math.PI / 2); player.faceCamera(-Math.PI / 2, 0.18);
     mother.position.set(hx - 2.5, L.home.floor, hz + 1.9); mother.setYaw(-0.5); mother.play('interact'); mother.rest = 'idle';
     wren.position.set(hx + 0.2, L.home.floor, hz + 1.7); wren.setYaw(Math.PI * 0.85); wren.play('sit'); wren.rest = 'sit'; wren.seated = true;
+    // outside, a neighbour is already on the road with a bucket: the Seam is awake
+    const neighbour = await game.spawn(game.resident(rnd, { sex: 'f' }), -2.6, 127, Math.PI);
+    neighbour.walkTo([[-2.8, 118], [-2.4, 104]], { speed: 0.75 });
     renderer.grade.uniforms.fade.value = 1;
     d.begin({ letterbox: true });
-    // Through your eyes: morning light through a dirty window, a quiet house.
-    d.shot({ from: [hx + 3.1, 1.7, hz - 2.4], to: [hx + 2.7, 1.65, hz - 2.0], look: [hx - 2.4, 1.0, hz + 1.8], duration: 10, fov: 50, handheld: 0.5 });
+    // a slow push in behind her: her silhouette against the dirty glass, dust turning in the light
+    d.shot({ from: [hx + 0.3, 1.62, hz + 0.7], to: [hx + 1.3, 1.66, hz - 0.2], look: [hx + 3.6, 1.82, hz - 1.5], duration: 10, fov: 44, handheld: 0.35 });
     await d.fade(0, 3);
     await d.say('', 'Reaping day. The mines are closed. Nobody in the Seam sleeps in.', { duration: 4 });
+    // her mother's voice: she turns from the window
+    me.face(mother.position.x, mother.position.z);
+    mother.face(me.position.x, me.position.z); // she turns from the stove to say it
     await d.shot({ from: [hx - 0.9, 1.55, hz + 0.3], look: [hx - 2.5, 1.45, hz + 1.9], duration: 0, fov: 40 });
     mother.play('talk');
     d.handheld = 0.4;
@@ -118,13 +138,14 @@ export async function chapterOne(game, { skipTo } = {}) {
     await d.end();
     ui.objective('The Seam', 'Walk to the square with your family.');
     game.follow(mother, me, [-1.0, 0, 0.35]); game.follow(wren, me, [1.0, 0, 0.5]);
+    game.despawn(neighbour);
     game.autoDoor(H.door, H.doorAt, 1.55, [me, mother, wren]);
     player.setMode('free');
     await new Promise(res => world.zone('leftHome', H.exit.x + 1.5, H.exit.z, 1.6, res));
   }
 
   async function road() {
-    setTimeout(() => game.onPrep?.(), 4000); // start building the train while you walk
+    // (the train and the Capitol are built during loading now, not while you walk)
     player.distTarget = 2.6;
     renderer.setMood(MOOD.outdoor); audio.setBeds({ room: 0, wind: 0.7, birds: 0.6, mine: 0.5, clanks: 0.4, crowd: 0.15, dogs: 0.8 }, 3);
     game.surface = 'dirt'; audio.mineWhistle();
@@ -398,7 +419,7 @@ export async function chapterOne(game, { skipTo } = {}) {
     const hs = lightShaft(game.scene, new THREE.Vector3(4.75, 3.7, -34), new THREE.Vector3(-0.8, -0.5, 0.25).normalize(), { length: 4.8, width: 1.3, height: 2.2, strength: 0.18 });
     game.tickers.add(hs.update);
     const hb = new THREE.PointLight(0xffcfa0, 2.2, 4, 2); hb.position.set(1.8, 1.2, -33.4); game.scene.add(hb);
-    game.zoneLights([hb, hall.light], new THREE.Vector3(0, 0, -34), 7);
+    game.zoneLights([hb], new THREE.Vector3(0, 0, -34), 7);
     me.halt(); me.position.copy(hall.spawn); me.setYaw(Math.PI * 0.85);
     for (const a of [mother, wren]) { a.halt(); game.unfollow(a); }
     mother.position.set(hall.door.x, 0.9, hall.door.z + 3); wren.position.set(hall.door.x + 0.4, 0.9, hall.door.z + 3.2);
@@ -546,7 +567,8 @@ async function furnishHome(game) {
   // warm light from the stove side, cool daylight from the window
   const warm = new THREE.PointLight(0xff9a50, 5, 5, 2); warm.position.set(H.x - 2.8, 1.0, H.z + 2.2); game.scene.add(warm);
   // daylight pouring through the front window, with shadows so it reads as a beam
-  const sun = new THREE.SpotLight(0xffe6c4, 60, 12, 0.55, 0.6, 1.6); sun.position.set(H.x + 3.3, 2.45, H.z - 1.44); sun.target.position.set(H.x - 1.0, 0.3, H.z - 0.2);
+  // the sun is outside: its light reaches the room only through the window opening
+  const sun = new THREE.SpotLight(0xffe6c4, 90, 16, 0.42, 0.6, 1.4); sun.position.set(H.x + 6.2, 3.1, H.z - 1.9); sun.target.position.set(H.x - 1.0, 0.3, H.z - 0.6);
   sun.castShadow = true; sun.shadow.mapSize.setScalar(1024); sun.shadow.bias = -0.0004; game.scene.add(sun, sun.target);
   const fill = new THREE.PointLight(0xc9d6e0, 3.5, 8, 2); fill.position.set(H.x + 0.5, 2.2, H.z + 0.2); game.scene.add(fill);
   game.homeLights = [warm, sun, fill];

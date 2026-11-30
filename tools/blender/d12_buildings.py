@@ -407,8 +407,10 @@ def goodbye_room():
     leaf = panelled_leaf('leaf', 1.18, 2.48, panels=((0.08, 0.42), (0.48, 0.92)), knob_x=-0.5)
     for o in leaf: o.location = Vector(o.location) + Vector((-0.59, 0, 0))
     leaf_obj = join(leaf, 'door_leaf')
-    # origin to the hinge: leaf spans x in [-1.18, 0] relative to the hinge at x=+0.6
-    leaf_obj.location = (0.6, -D / 2 - 0.1 + 0.0, 0.0)
+    # pivot on the hinge line (x=0 in leaf space), then hang it in the doorway: the leaf spans x in [-1.18, 0]
+    from lib import set_origin
+    set_origin(leaf_obj, (0.0, 0.0, 0.0))
+    leaf_obj.location = (0.6, -D / 2 - 0.1, 0.0)
     # window: tall sash with shutters folded into the reveal, velvet curtains on a gilt pole, pelmet with fringe
     parts, c = sash_window('win', 0, 2.1, 1.3, 2.4, 0, surround=WALNUT, frame=SASH_WHITE, rows=3, keystone=False, depth=0.16, backing='day')
     rotate_about_z(parts, math.pi / 2)  # outside toward +X

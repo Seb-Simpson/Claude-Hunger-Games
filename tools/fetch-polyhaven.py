@@ -32,7 +32,9 @@ MODELS = ['WoodenTable_01', 'WoodenChair_01', 'wooden_crate_01', 'Barrel_01', 's
           'vintage_grandfather_clock_01', 'ClassicConsole_01', 'Ottoman_01', 'fancy_picture_frame_01', 'fancy_picture_frame_02', 'mantel_clock_01',
           'marble_bust_01', 'decorative_book_set_01', 'antique_ceramic_vase_01', 'Chandelier_03', 'sofa_02', 'vintage_cabinet_01', 'side_table_tall_01',
           'GothicCommode_01', 'vintage_oil_lamp', 'wooden_cutting_board', 'wooden_spoon', 'yellow_onion', 'wooden_broom', 'wooden_bucket_02',
-          'wicker_basket_02', 'CashRegister_01', 'wooden_barrels_01', 'street_lamp_02', 'standing_chalkboard_01', 'wooden_ladder', 'wall_clock']
+          'wicker_basket_02', 'CashRegister_01', 'wooden_barrels_01', 'street_lamp_02', 'standing_chalkboard_01', 'wooden_ladder', 'wall_clock',
+          'vintage_day_bed', 'desk_lamp_arm_01', 'wooden_display_shelves_01', 'painted_wooden_nightstand',
+          'BarberShopChair_01', 'CoffeeCart_01', 'modern_coffee_table_01']
 
 def hdri(name, res):
     f = json.loads(get(API + name))['hdri'][res]['hdr']

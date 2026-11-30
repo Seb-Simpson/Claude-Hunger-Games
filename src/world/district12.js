@@ -493,7 +493,7 @@ async function buildHall(root, world) {
   const fireGlow = new THREE.PointLight(0xffb070, 2.5, 4, 2); fireGlow.position.set(0, R.y + 2.3, R.z0 + 0.6); g.add(fireGlow);
   const corridor = new THREE.PointLight(0xffc890, 2, 4, 2); corridor.position.set(cx, R.y + 2.4, R.z1 + 2.5); g.add(corridor);
   g.visible = false;
-  return { group: g, light, hinge: leaf, spawn: new THREE.Vector3(0.4, R.y, -33.4), door: new THREE.Vector3(cx, R.y, R.z1 - 0.6) };
+  return { group: g, light, lights: [light, fireGlow, corridor], hinge: leaf, spawn: new THREE.Vector3(0.4, R.y, -33.4), door: new THREE.Vector3(cx, R.y, R.z1 - 0.6) };
 }
 
 let pennantGeo;

@@ -36,6 +36,21 @@ W, H = 1.5, 2.5
 CARS = {'sleeper': (0, 20), 'dining': (21.5, 41.5), 'obs': (43, 63)}
 
 
+def blob(name, r, loc, material, seed=1, squash=(1, 1, 1), rough=0.18):
+    """A soft irregular lump (a piece of meat, a scoop, a roll): a subdivided sphere pushed about by noise."""
+    rnd = random.Random(seed)
+    bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=2, radius=r)
+    ph = [rnd.random() * 6.28 for _ in range(3)]
+    for v in bm.verts:
+        n = v.co.normalized()
+        k = 1 + rough * (math.sin(n.x * 3.1 + ph[0]) * math.sin(n.y * 2.7 + ph[1]) + 0.5 * math.sin(n.z * 4.3 + ph[2]))
+        v.co = n * r * k
+        v.co.x *= squash[0]; v.co.y *= squash[2]; v.co.z *= squash[1]
+    ob = obj_from_bm(bm, name, material); ob.location = G(*loc)
+    for f in ob.data.polygons: f.use_smooth = True
+    return ob
+
+
 def G(x, y, z):
     return (x, -z, y)
 
@@ -109,7 +124,7 @@ def shell(p, name, z0, z1, winH=(1.0, 1.9), panoramic=False):
         xm = math.sin((a0 + a1) / 2) * R
         ym = H + (math.cos((a0 + a1) / 2) - math.cos(A)) * R
         wseg = R * (a1 - a0) * 1.04
-        p.append(box(f'{name}_vault{i}', (wseg, L, 0.03), G(xm, ym, cz), CEIL, rot=(0, -(a0 + a1) / 2, 0)))
+        p.append(box(f'{name}_vault{i}', (wseg, L, 0.03), G(xm, ym, cz), CEIL, rot=(0, (a0 + a1) / 2, 0)))  # outer edges fall toward the walls
     p.append(gbox(f'{name}_roofback', (2 * W + 0.3, 0.05, L), (0, H + (1 - math.cos(A)) * R + 0.06, cz), DARK))  # nothing shows through
     for k in range(int(L)):
         z = z0 + 0.5 + k
@@ -177,21 +192,16 @@ def writing_table(p, name, z):
     p.append(lathe(f'{name}_glass', [(0.0, 0.0), (0.025, 0.0), (0.03, 0.09), (0.0, 0.09)], loc=G(x + 0.09, 0.73, z + 0.12), material='glass', segments=12))
 
 
-def wardrobe(p, name, z):
-    """Walnut wardrobe on the partition wall, doors open: Capitol clothes left for a tribute who arrived with nothing."""
-    x = -0.3
-    p.append(gbox(f'{name}_carcass', (0.55, 1.95, 0.08), (x, 0.975, z - 0.3), WALNUT))
-    p.append(gbox(f'{name}_carcass2', (0.55, 1.95, 0.08), (x, 0.975, z + 0.3), WALNUT))
-    p.append(gbox(f'{name}_top', (0.6, 0.06, 0.7), (x, 1.98, z), WALNUT, bevel=0.01))
-    p.append(gbox(f'{name}_back', (0.04, 1.95, 0.64), (x + 0.26, 0.975, z), WALNUT))
-    p.append(tube(f'{name}_rail', [G(x, 1.75, z - 0.28), G(x, 1.75, z + 0.28)], 0.01, BRASS))
-    rnd = random.Random(3)
-    for k, col in enumerate(['flat:#d93a8a:0.6', 'flat:#2fb3a8:0.5', 'flat:#f2c84b:0.5', 'flat:#8a4ad8:0.55']):
-        zz = z - 0.2 + k * 0.13
-        p.append(gbox(f'{name}_cloth{k}', (0.4, 0.9 + rnd.random() * 0.3, 0.025), (x - 0.03, 1.25 - rnd.random() * 0.1, zz), col, bevel=0.01))
-        p.append(tube(f'{name}_hanger{k}', [G(x - 0.2, 1.7, zz), G(x, 1.76, zz), G(x + 0.2, 1.7, zz)], 0.005, BRASS))
-    for sx in (-1, 1):  # doors swung open against the partition
-        p.append(gbox(f'{name}_door{sx}', (0.03, 1.85, 0.32), (x - 0.42, 0.975, z + sx * 0.48), WALNUT, bevel=0.01, rot=(0, 0, 0)))
+def wardrobe(p, name, z, closed=False):
+    """Walnut wardrobe standing against the car's end wall, doors closed: the Capitol clothes are inside."""
+    x = -0.75
+    p.append(gbox(f'{name}_body', (1.1, 2.1, 0.6), (x, 1.05, z), WALNUT, bevel=0.01))
+    p.append(gbox(f'{name}_cornice', (1.18, 0.08, 0.66), (x, 2.12, z), WALNUT, bevel=0.015, segs=2))
+    p.append(gbox(f'{name}_plinth', (1.16, 0.1, 0.64), (x, 0.05, z), WALNUT, bevel=0.01))
+    for sx in (-1, 1):
+        p.append(gbox(f'{name}_door{sx}', (0.52, 1.85, 0.03), (x + sx * 0.27, 1.07, z - 0.31), WALNUT, bevel=0.01))
+        p.append(gbox(f'{name}_panel{sx}', (0.38, 1.2, 0.02), (x + sx * 0.27, 1.17, z - 0.33), WALNUT, bevel=0.02, segs=2))
+        p.append(gbox(f'{name}_handle{sx}', (0.015, 0.14, 0.03), (x + sx * 0.03, 1.1, z - 0.345), BRASS))
 
 
 def interior():
@@ -218,11 +228,12 @@ def interior():
     p.append(gbox('rear_sill', (2 * W, 0.3, 0.12), (0, 0.15, 63.0), WALNUT))
     p.append(tube('rear_rail', [G(-1.3, 0.95, 62.75), G(1.3, 0.95, 62.75)], 0.02, BRASS))
 
-    # ── sleeper: partition with doorways, sliding doors open, four compartments
+    # ── sleeper: three compartments off a corridor (escort, mentor, Tam), then your suite across the car's full width.
+    # Every wall stands on a pier between windows, never across a pane.
     z0, z1 = CARS['sleeper']
     px = 0.45
-    for c in range(4):
-        a, b = z0 + c * 5, z0 + c * 5 + 5
+    SUITE = 13.75
+    for c, (a, b) in enumerate(((0.0, 3.75), (3.75, 8.75), (8.75, SUITE))):
         d0, d1 = b - 1.35, b - 0.5
         p.append(gbox(f'part{c}a', (0.08, H, d0 - a), (px, H / 2, (a + d0) / 2), WALNUT))
         p.append(gbox(f'part{c}b', (0.08, H, b - d1), (px, H / 2, (d1 + b) / 2), WALNUT))
@@ -234,14 +245,23 @@ def interior():
         p.append(gbox(f'num{c}', (0.01, 0.12, 0.12), (px + 0.045, 1.75, d1 + 0.2), BRASS))
         if c > 0:
             p.append(gbox(f'wall{c}', (W + px, H, 0.08), ((px - W) / 2, H / 2, a), WALNUT))
-        berth(p, f'b{c}', a + 2.1, green=(c == 3))
-        writing_table(p, f'wt{c}', b - 0.55)
-        if c == 3:
-            wardrobe(p, 'wardrobe', a + 0.48)  # against the end wall, clear of the berth and the doorway
-        p.append(gbox(f'mirror{c}', (0.02, 0.7, 0.45), (px - 0.05, 1.5, a + 1.35), 'flat:#c9d2d6:0.04'))
-        p.append(gbox(f'mframe{c}', (0.025, 0.76, 0.51), (px - 0.045, 1.5, a + 1.35), BRASS))
+        berth(p, f'b{c}', a + (1.15 if c == 0 else 2.1))
+        if c > 0:
+            writing_table(p, f'wt{c}', b - 0.55)
+    # the suite: a full-width wall with a panelled doorway on the corridor side
+    p.append(gbox('suite_wall', (0.98 - 0.45 + W, H, 0.08), ((-W + 0.53) / 2, H / 2, SUITE), WALNUT))
+    p.append(gbox('suite_wall2', (W - 1.43, H, 0.08), ((1.43 + W) / 2, H / 2, SUITE), WALNUT))
+    p.append(gbox('suite_lintel', (0.9, H - 2.1, 0.08), (0.98, 2.1 + (H - 2.1) / 2, SUITE), WALNUT))
+    for sx in (-1, 1):
+        p.append(gbox(f'suite_arch{sx}', (0.07, 2.12, 0.14), (0.98 + sx * 0.48, 1.06, SUITE), WALNUT, bevel=0.012))
+    p.append(gbox('suite_archt', (1.06, 0.09, 0.15), (0.98, 2.15, SUITE), WALNUT, bevel=0.015))
+    # suite dressing (the furniture itself is from the library, placed by the game): a closed wardrobe, a rug, a mirror
+    wardrobe(p, 'wardrobe', 19.55, closed=True)
+    p.append(gbox('suite_rug', (2.2, 0.012, 3.2), (0.1, 0.008, 16.9), 'tex:quatrefoil_jacquard_fabric:0.9:#6e3a2e'))
+    p.append(gbox('suite_mirror', (0.02, 0.9, 0.6), (0.0, 1.5, SUITE + 0.05), 'flat:#c9d2d6:0.04'))
+    p.append(gbox('suite_mframe', (0.03, 0.98, 0.68), (0.0, 1.5, SUITE + 0.045), BRASS))
     # corridor: a brass handrail under the windows
-    p.append(tube('corr_rail', [G(W - 0.06, 1.0, 0.4), G(W - 0.06, 1.0, 19.6)], 0.018, BRASS))
+    p.append(tube('corr_rail', [G(W - 0.06, 1.0, 0.4), G(W - 0.06, 1.0, SUITE - 0.2)], 0.018, BRASS))
 
     # ── dining car: the table, sideboards, serving
     dz0, dz1 = CARS['dining']
@@ -271,6 +291,14 @@ def interior():
         p.append(gbox(f'fork_{k}', (0.02, 0.006, 0.19), (x, 0.8, z - 0.19), 'flat:#d8d8d8:0.2'))
         p.append(gbox(f'knife_{k}', (0.02, 0.006, 0.21), (x, 0.8, z + 0.19), 'flat:#d8d8d8:0.2'))
         p.append(gbox(f'napkin_{k}', (0.11, 0.025, 0.11), (x - side * 0.02, 0.81, z + 0.32 * (1 if z < 31 else -1) * 0), 'flat:#f2ece0:0.9', rot=(0, 0, 0.3)))
+        # a served portion: lamb in its sauce, with a few peas
+        p.append(blob(f'sauce_{k}', 0.07, (x, 0.806, z), 'flat:#5e2a12:0.25', seed=hash(k) % 97, squash=(1.3, 0.08, 1.0), rough=0.1))
+        if k != 'mentor' or True:
+            for j in range(3):
+                a = j * 2.1 + len(k)
+                p.append(blob(f'meat_{k}{j}', 0.028, (x + math.cos(a) * 0.035, 0.82, z + math.sin(a) * 0.035), 'flat:#7a4228:0.45', seed=j + len(k), squash=(1.2, 0.7, 0.9)))
+        for j in range(5):
+            p.append(blob(f'pea_{k}{j}', 0.007, (x + 0.06 + (j % 2) * 0.012, 0.812, z - 0.04 + j * 0.014), 'flat:#5f9a3a:0.4', seed=j, rough=0.05))
         p.append(lathe(f'wine_{k}', [(0.0, 0.0), (0.035, 0.0), (0.035, 0.006), (0.004, 0.012), (0.004, 0.09), (0.03, 0.11), (0.04, 0.16), (0.035, 0.2), (0.0, 0.2)], loc=G(x - side * 0.17, 0.798, z - 0.16), material='glass', segments=14))
     # the meal itself: lamb in a thick sauce (tureen), orange ice in a bowl of ice, pomegranates, bread
     p.append(lathe('tureen', [(0.0, 0.0), (0.08, 0.0), (0.1, 0.02), (0.15, 0.07), (0.15, 0.12), (0.14, 0.13), (0.0, 0.13)], loc=G(0, 0.8, tz - 0.35), material='flat:#f4f0e6:0.2', segments=24))
@@ -280,20 +308,18 @@ def interior():
     for v in bm.verts:
         v.co.z = max(-0.01, v.co.z * 0.35) + (0.012 * rr.random() if v.co.z > 0 else 0)
     bm.to_mesh(stew.data); bm.free(); stew.location = G(0, 0.92, tz - 0.35); stew.data.materials.append(mat('flat:#6a3418:0.45')); p.append(stew)
-    for k in range(5):  # chunks of lamb breaking the surface
-        a = k / 5 * math.tau
-        p.append(gbox(f'lamb{k}', (0.05, 0.035, 0.045), (math.cos(a) * 0.06, 0.95, tz - 0.35 + math.sin(a) * 0.06), 'flat:#8a5236:0.6', bevel=0.012, segs=2, rot=(a, 0.3, a)))
+    for k in range(6):  # chunks of lamb breaking the surface of the sauce
+        a = k / 6 * math.tau
+        p.append(blob(f'lamb{k}', 0.03, (math.cos(a) * 0.065, 0.945, tz - 0.35 + math.sin(a) * 0.065), 'flat:#7e4a2c:0.5', seed=k, squash=(1.2, 0.7, 1.0)))
     p.append(lathe('icebowl', [(0.0, 0.0), (0.06, 0.0), (0.13, 0.06), (0.16, 0.1), (0.15, 0.11), (0.0, 0.03)], loc=G(0, 0.8, tz + 0.45), material='glass', segments=24))
     for k in range(9):  # crushed ice
         a = k * 2.4
         p.append(gbox(f'ice{k}', (0.03, 0.025, 0.03), (math.cos(a) * 0.09, 0.87, tz + 0.45 + math.sin(a) * 0.09), 'flat:#e8f2f4:0.1', rot=(a, a, 0)))
     for k in range(3):  # scoops of orange ice
         a = k / 3 * math.tau
-        s = lathe(f'scoop{k}', [(0.0, 0.0), (0.035, 0.005), (0.04, 0.03), (0.03, 0.055), (0.0, 0.065)], loc=G(math.cos(a) * 0.04, 0.88, tz + 0.45 + math.sin(a) * 0.04), material='flat:#f2892e:0.6', segments=12)
-        p.append(s)
+        p.append(blob(f'scoop{k}', 0.036, (math.cos(a) * 0.04, 0.9, tz + 0.45 + math.sin(a) * 0.04), 'flat:#f2892e:0.55', seed=k + 7, squash=(1, 0.85, 1), rough=0.12))
     p.append(lathe('breadbasket', [(0.0, 0.0), (0.09, 0.0), (0.12, 0.06), (0.11, 0.065), (0.0, 0.01)], loc=G(-0.3, 0.8, tz - 1.15), material='tex:rough_wood:0.6:#a07a40', segments=16))
-    for k in range(3):
-        p.append(gbox(f'roll{k}', (0.08, 0.05, 0.06), (-0.3 + (k - 1) * 0.05, 0.87, tz - 1.15 + (k % 2) * 0.03), 'flat:#c48a4a:0.7', bevel=0.02, segs=3))
+    # (the basket is filled with croissants by the game, from the asset library)
     # candelabra: the table is lit because they dine after dark
     p.append(lathe('candelabra', [(0.0, 0.0), (0.06, 0.0), (0.04, 0.02), (0.012, 0.05), (0.012, 0.26), (0.0, 0.26)], loc=G(0, 0.8, tz + 1.15), material=BRASS, segments=14))
     for k in (-1, 0, 1):

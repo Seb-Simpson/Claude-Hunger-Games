@@ -152,6 +152,9 @@ export class Actor {
   update(dt, world) {
     // route around walls, ropes and furniture: any straight leg that would pass through something is replaced by a path
     if (this.path?.length && world && !this.routed && !this.noRoute) {
+      // a few route searches per frame at most: a crowd setting off at once waits a frame or two instead of freezing it
+      if (world.routeBudget !== undefined && world.routeBudget <= 0) { this.mixer.update(dt); return; }
+      if (world.routeBudget !== undefined) world.routeBudget--;
       this.routed = true;
       const out = []; let ax = this.position.x, az = this.position.z;
       for (const t of this.path) {
@@ -175,7 +178,7 @@ export class Actor {
         this.targetYaw = Math.atan2(tmp.x, tmp.z);
       }
     }
-    if (world) this.position.y += (world.heightAt(this.position.x, this.position.z, this.position.y) - this.position.y) * Math.min(1, dt * 12);
+    if (world && !this.fixedY) this.position.y += (world.heightAt(this.position.x, this.position.z, this.position.y) - this.position.y) * Math.min(1, dt * 12);
     if (this.targetYaw !== null) {
       let d = this.targetYaw - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
       this.yaw += d * Math.min(1, dt * 7);

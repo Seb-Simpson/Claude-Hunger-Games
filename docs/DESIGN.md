@@ -202,3 +202,31 @@ Each scene goes through the Logic Pass. Cutscenes are **in-engine** (real charac
 7. Arena AI, combat, weapons, crafting.
 8. Gamemakers, sponsors, the fallen in the sky, alliances, endings.
 9. Polish passes after each milestone, against the Logic Pass.
+
+## 7. Dressing sheet and logic rules (Update 3)
+
+Every object in a scene is there for a reason a player could guess. Before anything is placed, write the reason.
+
+| Place | What's there | Why |
+|---|---|---|
+| Home | bed with the blue dress laid out; curtain drawn back on its wire; stove with a pot; table with jug, bowl, lantern, onion, board | Morning of the reaping: Mother has laid out the dress; breakfast things are out |
+| Goodbye room | armchairs either side of a cold fireplace; sofa; rug worn pale from the door; portraits of past mayors and the President; a corridor behind the door | A room the Capitol keeps for show; visitors are walked in from the corridor |
+| Sleeper | a made-up berth, luggage rack, writing table with lamp and welcome tray (carafe, glass), a wardrobe of Capitol clothes | Tributes arrive with nothing; the Capitol has already dressed them |
+| Dining car | table laid for four (Escort, Mentor, you, Tam); lamb in sauce, orange ice, pomegranates, bread; candelabra; desserts on the window sideboard; decanters by the mentor's seat | Tonight's dinner, exactly as the narration describes it |
+| Observation car | sofas facing the broadcast cabinet; drinks trolley; panoramic glass at the rear; door off-centre so the screen doesn't block it | Recaps at nine |
+
+Rules:
+1. **Narration must happen.** Any line that describes an action (a hand on the glass, a nod, a hug, setting a glass down) is either performed on screen (clips, the gesture layer, held props) or rewritten.
+2. **Choices have reasons.** If the player eats, the scene says why, and the choice says how.
+3. **Nothing floats, nothing blocks.** Props are seated on their support; furniture never stands in a doorway; cameras never look through walls.
+4. **People route.** NPCs path around walls, ropes and furniture (grid A*); nobody crosses a pen rope.
+
+## 8. Testing
+
+- `?fast` runs the story without drawing (screenshots render on demand). A full chapter runs in 1–2 minutes.
+- `?qa` adds the logic checker: floating or sunk props, blocked cutscene shots, impossible routes. `__qa.summary()` lists findings.
+- Workflow: fast QA run of both chapters after every change, then a rendered look at the moments that changed.
+
+| Remake Centre | salon chair facing a mirror wall ringed with bulbs, a ring light, a vanity of pots and bottles, a cosmetics cart | the prep team works on you here; the stylist meets you here |
+| City Circle | an avenue between tiered stands, banner masts, two giant screens showing the live feed, the President's mansion and balcony closing the far end | built for one thing: the parade |
+| Training Center, floor 12 | one wall all glass toward the city; a lounge, a white dining table for the team, a menu panel, the lift | the city likes to look in; tributes are fed like guests |

@@ -15,7 +15,7 @@ import { buildLandscape } from './landscape.js';
 export const TX = 3000;
 export const CAR = { w: 3.0, h: 2.5, sleeper: [0, 20], dining: [21.5, 41.5], obs: [43, 63] };
 export const SPOTS = {
-  myBerth: [-0.6, 17.2], myDoor: [0.5, 19.0], corridor: [1.0, 12],
+  myBerth: [-1.05, 16.9], myDoor: [0.98, 13.75], corridor: [1.0, 10],
   diningSeats: { me: [-0.62, 30.4, Math.PI / 2], tam: [0.62, 30.4, -Math.PI / 2], mentor: [-0.62, 32.2, Math.PI / 2], escort: [0.62, 32.2, -Math.PI / 2] },
   obsSofa: [0, 47.6], screen: [0, 43.4], rearWindow: [0, 61.8], obsWindow: [-1.1, 56],
 };
@@ -84,15 +84,17 @@ export async function buildTrain(scene, world, quality = 'high') {
   // ── Sleeper car: corridor partition, four compartments ───────────────────
   {
     const [z0, z1] = CAR.sleeper, px = 0.45;
-    for (let c = 0; c < 4; c++) {
-      const a = z0 + c * 5, b = a + 5, d0 = b - 1.35, d1 = b - 0.5; // door near the forward end
-      // partition with doorway
+    // three compartments off the corridor (escort, mentor, Tam); walls stand on piers between windows
+    [[0, 3.75], [3.75, 8.75], [8.75, 13.75]].forEach(([a, b], c) => {
+      const d0 = b - 1.35, d1 = b - 0.5; // door near the forward end
       S(px, (a + d0) / 2, 0.1, d0 - a, { h: 3 }); S(px, (d1 + b) / 2, 0.1, b - d1, { h: 3 });
       if (c > 0) S((px - W) / 2, a, W + px, 0.1, { h: 3 });
-      S(-W + 0.45, a + 2.1, 0.9, 2.05, { h: 0.6 }); // berth
-      S(-1.05, b - 0.55, 0.5, 0.6, { h: 0.8 }); // writing table
-      if (c === 3) S(-0.3, a + 0.48, 0.65, 0.75, { h: 2 }); // your wardrobe, against the end wall
-    }
+      S(-W + 0.45, a + (c === 0 ? 1.15 : 2.1), 0.9, 2.05, { h: 0.6 }); // berth
+      if (c > 0) S(-1.05, b - 0.55, 0.5, 0.6, { h: 0.8 }); // writing table
+    });
+    // your suite: the full width of the car from 13.75 to the end, its door on the corridor side
+    S((-W + 0.53) / 2, 13.75, 0.53 + W, 0.1, { h: 3 }); S((1.43 + W) / 2, 13.75, W - 1.43, 0.1, { h: 3 });
+    S(-0.75, 19.55, 1.15, 0.65, { h: 2.2 }); // wardrobe against the end wall
     // corridor lamps
     for (let z = 5; z < z1; z += 10) { const l = new THREE.PointLight(0xffcf90, 2.2, 7, 2); l.position.set(1.0, 2.25, z); root.add(l); lights.sleeper.push(l); }
   }
@@ -120,7 +122,13 @@ export async function buildTrain(scene, world, quality = 'high') {
     if (solid) S(x, z, solid[0], solid[1], { h: 1 });
     return o;
   };
-  // compartments are fully dressed in the model (berths made up, lamps, the welcome tray, your wardrobe)
+  // compartments are dressed in the model (berths made up, lamps, the welcome tray); your suite gets real furniture
+  seat(await put('vintage_day_bed', -W + 0.46, 0, 16.9, Math.PI / 2, { solid: [0.9, 2.0] }), 0);
+  seat(await put('ArmChair_01', 0.85, 0, 15.2, -Math.PI * 0.62, { solid: [0.8, 0.8] }), 0);
+  seat(await put('side_table_tall_01', 1.15, 0, 16.2, 0, { solid: [0.4, 0.4] }), 0);
+  seat(await put('antique_ceramic_vase_01', 1.15, 0.77, 16.2, 0.4, { scale: 0.8 }), 0.765);
+  seat(await put('ClassicNightstand_01', -1.22, 0, 15.25, Math.PI / 2, { solid: [0.45, 0.6] }), 0);
+  seat(await put('potted_plant_02', -1.22, 0, 18.55, 0, { solid: [0.42, 0.42] }), 0); // in the corner, clear of both doors
   // dining: chairs around the table, a chandelier, the food
   for (const [k, [x, z, ry]] of Object.entries(SPOTS.diningSeats)) { const c = await put('dining_chair_02', x * 1.25, 0, z, ry); c.userData.seat = k; }
   for (const [x, z, ry] of [[-0.78, 29.0, Math.PI / 2], [0.78, 33.6, -Math.PI / 2]]) await put('dining_chair_02', x, 0, z, ry);
@@ -129,6 +137,8 @@ export async function buildTrain(scene, world, quality = 'high') {
   void table;
   // tonight's dinner is laid in the model (lamb, orange ice, bread); the fruit with red seeds sits in the middle
   for (const [x, z] of [[0.14, tz + 0.02], [0.05, tz - 0.08], [-0.06, tz + 0.06]]) seat(await put('food_pomegranate_01', x, 0.8, z, Math.random() * 6), 0.803);
+  // the bread basket holds croissants from the asset library (soft, flaky, real)
+  for (const [x, z, ry] of [[-0.33, tz - 1.17, 0.3], [-0.27, tz - 1.12, 2.1], [-0.3, tz - 1.2, 4.0]]) seat(await put('croissant', x, 0.84, z, ry, { scale: 0.6 }), 0.83);
   // desserts wait on the window sideboard for later; the mentor's decanters are on the other one
   for (const [n, z] of [['strawberry_chocolate_cake', dz0 + 1.3], ['carrot_cake', dz0 + 2.4]]) seat(await put(n, W - 0.3, 0.92, z, 0.4), 0.92, { x0: W - 0.55, x1: W - 0.05, z0: -1e9, z1: 1e9 });
   // observation car: sofas facing the screen, a coffee table, plants
