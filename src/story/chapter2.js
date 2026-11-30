@@ -88,6 +88,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
   let i = Math.max(0, order.indexOf(skipTo || 'station'));
   if (i > 0) { enterTrain(); setTime(['', 'day', 'dusk', 'night', 'night', 'night'][i]); }
   for (; i < order.length; i++) await scenes[order[i]]();
+  return { me, tam, mentor, escort };
 
   // ══════════════════════════════════════════════════════════════════════════
   async function station() {
@@ -398,9 +399,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     for (const f of fans) game.despawn(f);
     fans.cleanup?.();
     await ui.card('Chapter III', 'The Capitol', 'The prep team is waiting. They have a lot of work to do on you.', 4);
-    ui.screen(`<div class="kicker"><span class="tag">End of Chapter II</span></div><h1 class="title" style="font-size:64px">To be continued</h1>
-      <p class="lede">Choices so far: ${S.flags.askedSurvival ? 'asked how to survive' : S.flags.askedSponsors ? 'asked how to win sponsors' : 'made your mentor put the glass down'} · ${S.flags.tamTrust ? 'trusted Tam' : S.flags.guarded ? 'kept Tam at arm\'s length' : 'listened to Tam'} · ${S.flags.charmedCapitol ? 'charmed the Capitol' : S.flags.refusedCapitol ? 'refused to perform' : 'showed them your token'}. Sponsor interest: ${S.sponsors}. Trust: ${S.trust}.</p>
-      <div class="row"><button class="btn primary" onclick="location.reload()">Play again</button></div>`, null).style.opacity = 1;
+    train.root.visible = false; skyline.visible = false;
   }
 
   // ── helpers ───────────────────────────────────────────────────────────────

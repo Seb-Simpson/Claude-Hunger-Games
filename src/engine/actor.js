@@ -178,7 +178,7 @@ export class Actor {
         this.targetYaw = Math.atan2(tmp.x, tmp.z);
       }
     }
-    if (world) this.position.y += (world.heightAt(this.position.x, this.position.z, this.position.y) - this.position.y) * Math.min(1, dt * 12);
+    if (world && !this.fixedY) this.position.y += (world.heightAt(this.position.x, this.position.z, this.position.y) - this.position.y) * Math.min(1, dt * 12);
     if (this.targetYaw !== null) {
       let d = this.targetYaw - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
       this.yaw += d * Math.min(1, dt * 7);

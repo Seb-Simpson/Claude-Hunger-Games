@@ -226,3 +226,7 @@ Rules:
 - `?fast` runs the story without drawing (screenshots render on demand). A full chapter runs in 1–2 minutes.
 - `?qa` adds the logic checker: floating or sunk props, blocked cutscene shots, impossible routes. `__qa.summary()` lists findings.
 - Workflow: fast QA run of both chapters after every change, then a rendered look at the moments that changed.
+
+| Remake Centre | salon chair facing a mirror wall ringed with bulbs, a ring light, a vanity of pots and bottles, a cosmetics cart | the prep team works on you here; the stylist meets you here |
+| City Circle | an avenue between tiered stands, banner masts, two giant screens showing the live feed, the President's mansion and balcony closing the far end | built for one thing: the parade |
+| Training Center, floor 12 | one wall all glass toward the city; a lounge, a white dining table for the team, a menu panel, the lift | the city likes to look in; tributes are fed like guests |
