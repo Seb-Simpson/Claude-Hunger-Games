@@ -404,8 +404,14 @@ def goodbye_room():
     for sx in (-1, 1):
         p.append(box(f'djamb{sx}', (0.04, 0.2, 2.5), loc=(sx * 0.62, -D / 2 - 0.1, 1.25), material=WALNUT))
     p.append(box('dsoffit', (1.2, 0.2, 0.04), loc=(0, -D / 2 - 0.1, 2.5), material=WALNUT))
-    leaf = panelled_leaf('leaf', 1.18, 2.48, panels=((0.08, 0.42), (0.48, 0.92)), knob_x=-0.5)
-    for o in leaf: o.location = Vector(o.location) + Vector((-0.59, 0, 0))
+    # stops on the corridor side of the closed leaf (it swings into the room): the leaf shuts against them, so no
+    # light shows round its edges; the leaf itself hangs 3 mm off the jambs and the soffit
+    for sx in (-1, 1):
+        p.append(box(f'dstop{sx}', (0.02, 0.03, 2.48), loc=(sx * 0.59, -D / 2 - 0.142, 1.24), material=WALNUT))
+    p.append(box('dstophead', (1.2, 0.03, 0.02), loc=(0, -D / 2 - 0.142, 2.47), material=WALNUT))
+    p.append(box('dsill', (1.2, 0.2, 0.012), loc=(0, -D / 2 - 0.1, 0.006), material=WALNUT))
+    leaf = panelled_leaf('leaf', 1.194, 2.462, panels=((0.08, 0.42), (0.48, 0.92)), knob_x=-0.5)
+    for o in leaf: o.location = Vector(o.location) + Vector((-0.6, 0, 0.014))
     leaf_obj = join(leaf, 'door_leaf')
     # pivot on the hinge line (x=0 in leaf space), then hang it in the doorway: the leaf spans x in [-1.18, 0]
     from lib import set_origin

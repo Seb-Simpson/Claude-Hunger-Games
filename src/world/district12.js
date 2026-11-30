@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { prop, box, plane, flat, signTexture, pbr, built, builtInstances, seat, hang } from '../engine/assets.js';
+import { solidFor, restOn } from '../engine/furniture.js';
 import { mergeStatic } from '../engine/merge.js';
 import { M, ropeLine, banner, sealTexture, scatter } from './builders.js';
 
@@ -158,13 +159,36 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
   // back-row houses for depth
   for (let i = 0; i < 12; i++) for (const side of [-1, 1]) {
     const v = 'cadb'[(i + (side > 0 ? 2 : 0)) % 4];
-    backRow[v].push({ x: side * (26 + (i % 3) * 2), z: 44 + i * 8, ry: side < 0 ? Math.PI / 2 : -Math.PI / 2 });
+    const x = side * (26 + (i % 3) * 2), z = 44 + i * 8, V = VARIANT[v];
+    backRow[v].push({ x, z, ry: side < 0 ? Math.PI / 2 : -Math.PI / 2 });
+    S(x, z, V.d, V.w, { h: 4 }); // you can reach them across the yards: they're solid like the front row
+    if (V.porch) S(x - side * (V.d / 2 + 0.75), z + side * 0.27 * V.w, 1.5, V.w * 0.62, { h: 0.25 });
   }
   for (const v of 'abcd') {
     root.add(await builtInstances('seam_house_' + v, placements[v]));
     root.add(await builtInstances('seam_house_' + v, backRow[v], { shadows: false })); // skyline filler: no shadow pass
   }
   progress(0.5);
+
+  // ── The fence ───────────────────────────────────────────────────────────
+  // District 12 is closed in by a high chain-link fence topped with barbed wire, supposedly live day and night. It runs
+  // behind the last yards of the Seam: the reason you can't walk off into the hills, and the first thing you'd see
+  // if you tried. (Collision follows it exactly.)
+  root.add(fence([[-36, 34], [-36, 152], [36, 152], [36, 34]], S));
+  // reaping day: the streets out of the square's far corners are barricaded, a Peacekeeper post at each
+  // (chapter1 posts the guards at `barricadePosts`)
+  // (the walk audit found the openings: past the last shop at each far corner, and a sliver at each near corner)
+  for (const sx of [-1, 1]) {
+    root.add(barricade(sx * 30.3, -36.9, sx * 30.3, -42.7, S));          // the side street past the last shop
+    root.add(barricade(sx * 30.3, -42.7, sx * 14.0, -42.7, S));          // across the street behind the last shop
+    root.add(barricade(sx * 14.0, -42.7, sx * 14.0, -40.6, S));          // and up to the Justice Building's back corner
+    S(sx * 30.6, 31, 0.6, 6.5, { h: 2, tag: 'the corner of the shop row' }); // close the gap where the row meets the road
+    // the alleys between the shops are barricaded across their mouths; behind the shop fronts a continuous line
+    // (inside the buildings) makes sure no gap is missed
+    for (const z of [-26.5, -13, 1, 15, 28.5]) root.add(barricade(sx * 29.8, z - 1.3, sx * 29.8, z + 1.3, S));
+    S(sx * 31.2, -4.6, 0.4, 76.2, { h: 3, tag: 'the backs of the shops' });
+  }
+  const barricadePosts = [[-29.2, -39.8], [-24, -41.6], [24, -41.6], [29.2, -39.8]];
 
   // ── Home (hollow, enterable) ─────────────────────────────────────────────
   const home = await buildHome(root, world);
@@ -201,6 +225,7 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
     // rope in front of the stage
     statics.add(ropeLine(mats, [[-L.pens.outer, -12.2], [-L.stairs.w / 2 - 0.3, -12.2]], { posts }));
     statics.add(ropeLine(mats, [[L.stairs.w / 2 + 0.3, -12.2], [L.pens.outer, -12.2]], { posts }));
+    for (const sx of [-1, 1]) S(sx * (L.pens.outer + L.stairs.w / 2 + 0.3) / 2, -12.2, L.pens.outer - L.stairs.w / 2 - 0.3, 0.2, { h: 1, tag: 'the rope in front of the stage' });
   }
   progress(0.6);
 
@@ -232,7 +257,7 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
     // the platform camera is live: it pans, so it stays a separate object (see chapter1, "swivels toward the stage")
     const cam = await built('broadcast_camera'); cam.position.set(16.8, 1.2, -6.3); cam.userData.aim = Math.atan2(0 - 16.8, -18 + 6.3) + Math.PI; cam.rotation.y = cam.userData.aim + 0.7; root.add(cam); platformCam = cam;
     const cam2 = await built('broadcast_camera'); cam2.position.set(-11.5, 0, -13.2); cam2.rotation.y = Math.atan2(11.5, -18 + 13.2) + Math.PI; statics.add(cam2); S(-11.5, -13.2, 1.1, 1.1, { h: 1.8 });
-    const lights = await prop('flood_lights'); lights.position.set(18.6, 1.2, -6.5); lights.rotation.y = -2.0; statics.add(lights);
+    const lights = await prop('flood_lights'); lights.position.set(18.6, 1.2, -6.5); lights.rotation.y = -2.0; statics.add(lights); solidFor(world, lights);
   }
   const screens = [];
   for (const sx of [-1, 1]) {
@@ -265,7 +290,7 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
   const place = async (name, x, z, ry = 0, solid = 0.5) => {
     if (!placed.has(name)) placed.set(name, await prop(name));
     const o = placed.get(name).clone(); o.position.set(x, 0, z); o.rotation.y = ry; statics.add(o);
-    if (solid) S(x, z, solid, solid, { h: 1 });
+    if (solid !== false) solidFor(world, o); // its real footprint, whatever its shape
     return o;
   };
   // by each Seam porch: a bucket or barrel, a bench, a washtub
@@ -275,7 +300,7 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
     const side = h.position.x < 0 ? -1 : 1;
     const px = h.position.x - side * 3.6, pz = h.position.z + (rnd() - 0.5) * 3;
     await place(clutter[(rnd() * 3) | 0], px, pz, rnd() * 6);
-    if (rnd() < 0.5) await place('painted_wooden_bench', h.position.x - side * 3.4, h.position.z - side * 1.8, side < 0 ? Math.PI / 2 : -Math.PI / 2, 0);
+    if (rnd() < 0.5) await place('painted_wooden_bench', h.position.x - side * 3.4, h.position.z - side * 1.8, side < 0 ? Math.PI / 2 : -Math.PI / 2);
   }
   // the square: crates and barrels outside shops, a bench under each lamp
   for (const [x, z, n] of [[-28.8, -14, 'wooden_crate_01'], [-28.6, -12.6, 'Barrel_01'], [28.8, 5, 'wooden_crate_01'], [28.4, 6.4, 'wooden_crate_01'], [-28.6, 19, 'metal_trash_can'], [28.6, -24, 'Barrel_01']]) await place(n, x, z, rnd() * 6);
@@ -318,7 +343,11 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
   // collisions with walls also stop the camera
   world.occluders = statics.children.filter(c => c.name === 'merged').flatMap(g => g.children);
   progress(1);
-  return { root, balls, screens, home, hall, mats, station, chimneys, platformCam };
+  // the stage is off limits until you're called: Peacekeepers hold the foot of the stairs and the portico steps at
+  // each end of the building (scenes open the gates: d12.stageGates.forEach(g => (g.disabled = true)))
+  const stageGates = [S(0, L.stairs.z1 + 0.15, L.stairs.w + 0.6, 0.3, { h: 2, tag: 'the Peacekeepers at the stage steps' }),
+    ...[-1, 1].map(sx => S(sx * 9.4, L.justice.z + L.justice.d / 2 + 1.6, 0.4, 3.4, { h: 2, tag: 'the Peacekeepers at the portico steps' }))];
+  return { root, balls, screens, home, hall, mats, station, chimneys, platformCam, stageGates, barricadePosts };
 }
 
 /** A ground layer whose edges fade out over `feather` metres, so it blends into whatever is under it. */
@@ -407,7 +436,7 @@ async function buildHome(root, world) {
   const H = L.home, F = H.floor;
   const g = await built('home'); g.position.set(H.x, 0, H.z); g.rotation.y = Math.PI / 2; root.add(g);
   g.userData.keep = true;
-  const leaf = g.getObjectByName('door_leaf'); leaf.rotation.y = 0.35; // left ajar: morning air
+  const leaf = g.getObjectByName('door_leaf'); leaf.userData.closedYaw = leaf.rotation.y; // shut; chapter1 opens it a crack (game.door ajar)
   // walls (the door gap on the east wall is z ∈ [0.31, 1.29])
   const W = (x, z, w, d) => world.solid(H.x + x, H.z + z, w, d, { h: 3 });
   W(-3.6, 0, 0.25, 6.2); W(0, -3, 7.4, 0.25); W(0, 3, 7.4, 0.25);
@@ -461,33 +490,32 @@ async function buildHall(root, world) {
   const leaf = room.getObjectByName('door_leaf');
   const rug = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 3.3).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: rugTexture(), roughness: 1 }));
   rug.position.set(cx + 0.2, R.y + 0.024, cz - 0.4); rug.receiveShadow = true; g.add(rug);
-  const put = async (n, x, z, ry = 0, { y = R.y, scale = 1, on } = {}) => {
+  // furniture stands on the floor and is solid; ornaments are rested on whatever they're put on (looked up, not typed)
+  const put = async (n, x, z, ry = 0, { y = R.y, scale = 1, onto = false, solid = true } = {}) => {
     const o = await prop(n, { scale }); o.position.set(x, y, z); o.rotation.y = ry; g.add(o);
-    if (on !== undefined) seat(o, on);
+    if (onto) { o.position.y = R.y + 2.5; restOn(o, g); } else if (y === R.y) { seat(o, R.y); if (solid) solidFor(world, o); }
     return o;
   };
   // visitors' seating: a sofa against the mirror wall, two armchairs either side of the fireplace, an ottoman
   await put('Sofa_01', R.x0 + 0.7, cz + 0.4, Math.PI / 2);
   await put('coffee_table_round_01', cx - 1.6, cz + 0.4);
-  await put('tea_set_01', cx - 1.6, cz + 0.4, 0.4, { on: R.y + 0.47 });
+  await put('tea_set_01', cx - 1.6, cz + 0.4, 0.4, { onto: true });
   await put('ArmChair_01', -2.2, -35.6, 0.6); await put('ArmChair_01', 2.4, -36.3, -0.5);
   await put('Ottoman_01', 0.3, -35.2, 0.2);
   // the fireplace wall: a clock and candlesticks on the marble mantel
-  await put('mantel_clock_01', 0, R.z0 + 0.22, 0, { on: R.y + 1.44 });
-  for (const sx of [-0.85, 0.85]) await put('brass_candleholders', sx, R.z0 + 0.22, 0, { on: R.y + 1.44, scale: 0.8 });
+  await put('mantel_clock_01', 0, R.z0 + 0.22, 0, { onto: true });
+  for (const sx of [-0.85, 0.85]) await put('brass_candleholders', sx, R.z0 + 0.22, 0, { onto: true, scale: 0.8 });
   await put('vintage_grandfather_clock_01', R.x0 + 0.45, R.z0 + 0.35, 0);
   // consoles under the paintings by the door: a marble bust, a vase
   await put('ClassicConsole_01', -3.0, R.z1 - 0.3, Math.PI);
-  await put('marble_bust_01', -3.0, R.z1 - 0.3, Math.PI, { on: R.y + 0.82 });
+  await put('marble_bust_01', -3.0, R.z1 - 0.3, Math.PI, { onto: true });
   await put('GothicCommode_01', 3.0, R.z1 - 0.32, Math.PI);
-  await put('antique_ceramic_vase_01', 3.2, R.z1 - 0.3, 0, { on: R.y + 0.86 });
+  await put('antique_ceramic_vase_01', 3.2, R.z1 - 0.3, 0, { onto: true });
   await put('side_table_01', R.x1 - 0.5, cz - 2.3);
-  await put('brass_vase_01', R.x1 - 0.5, cz - 2.3, 0, { on: R.y + 0.62, scale: 0.6 });
+  await put('brass_vase_01', R.x1 - 0.5, cz - 2.3, 0, { onto: true, scale: 0.6 });
   await put('potted_plant_02', R.x1 - 0.5, R.z0 + 0.5); await put('potted_plant_02', R.x1 - 0.55, R.z1 - 0.6, 1.3);
   const mir = await put('ornate_mirror_01', R.x0 + 0.06, cz + 0.4, Math.PI / 2, { y: R.y + 2.25 });
   const ch = await put('Chandelier_02', cx, cz, 0, { y: R.y + R.h, scale: 0.7 }); hang(ch, R.y + R.h - 0.2);
-  // fix floating/clipping: everything that stands rests on the floor
-  for (const o of g.children) if (o !== room && o !== rug && o !== mir && o !== ch && o.position.y === R.y) seat(o, R.y);
   root.add(g);
   const light = new THREE.PointLight(0xffd8a8, 9, 10, 2); light.position.set(cx, R.y + 3.4, cz); g.add(light);
   const fireGlow = new THREE.PointLight(0xffb070, 2.5, 4, 2); fireGlow.position.set(0, R.y + 2.3, R.z0 + 0.6); g.add(fireGlow);
@@ -508,6 +536,67 @@ async function loadPennant() {
 }
 
 /** Low hills with forest and the mine headframe: what you see over the rooftops. */
+/** A line of Peacekeeper sawhorse barriers (white and red rails on A-frame legs) with a stencilled board. */
+function barricade(x0, z0, x1, z1, S) {
+  const g = new THREE.Group(); g.name = 'barricade';
+  const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / 2.3)), ry = Math.atan2(x1 - x0, z1 - z0);
+  const c = document.createElement('canvas'); c.width = 512; c.height = 64; const x = c.getContext('2d');
+  for (let i = 0; i < 16; i++) { x.fillStyle = i % 2 ? '#b3141c' : '#f2efe8'; x.beginPath(); x.moveTo(i * 40 - 20, 64); x.lineTo(i * 40 + 20, 0); x.lineTo(i * 40 + 60, 0); x.lineTo(i * 40 + 20, 64); x.fill(); }
+  const rail = new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(c), roughness: 0.7 }); rail.map.colorSpace = THREE.SRGBColorSpace;
+  const leg = new THREE.MeshStandardMaterial({ color: 0xe8e4da, roughness: 0.8 });
+  const sc = document.createElement('canvas'); sc.width = 512; sc.height = 160; const sx = sc.getContext('2d');
+  sx.fillStyle = '#f4f1ea'; sx.fillRect(0, 0, 512, 160); sx.fillStyle = '#1b1b1b'; sx.font = '700 54px Arial'; sx.textAlign = 'center'; sx.fillText('PEACEKEEPERS', 256, 70); sx.font = '600 38px Arial'; sx.fillText('NO ENTRY · REAPING', 256, 128);
+  const sign = new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(sc), roughness: 0.85 }); sign.map.colorSpace = THREE.SRGBColorSpace;
+  for (let k = 0; k < n; k++) {
+    const t = (k + 0.5) / n, b = new THREE.Group(); b.position.set(x0 + (x1 - x0) * t, 0, z0 + (z1 - z0) * t); b.rotation.y = ry + Math.PI / 2;
+    for (const y of [0.95, 0.6]) { const r = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.16, 0.04), rail); r.position.y = y; b.add(r); }
+    for (const e of [-0.9, 0.9]) for (const s of [-1, 1]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.1, 0.06), leg); l.position.set(e, 0.52, s * 0.18); l.rotation.x = -s * 0.32; b.add(l); }
+    if (k % 2 === 0) { const p = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.28), sign); p.position.set(0, 0.78, 0.03); b.add(p); }
+    b.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    g.add(b);
+  }
+  S((x0 + x1) / 2, (z0 + z1) / 2, 0.5, L, { ry, h: 1.2, tag: 'the Peacekeepers\' barricade' });
+  return g;
+}
+
+/** Chain-link on concrete-footed steel posts every 3 m, three strands of barbed wire on outward arms. */
+function fence(points, S) {
+  const g = new THREE.Group(); g.name = 'fence';
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+  x.strokeStyle = '#c9ccc8'; x.lineWidth = 5; x.lineCap = 'round';
+  for (const [a, b, d, e] of [[0, 0, 64, 64], [64, 64, 128, 0], [0, 128, 64, 64], [64, 64, 128, 128]]) { x.beginPath(); x.moveTo(a, b); x.lineTo(d, e); x.stroke(); }
+  const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace;
+  const H = 3.0, mesh = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.4, side: THREE.DoubleSide, metalness: 0.6, roughness: 0.55, color: 0x9a9c98 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0x6d706c, metalness: 0.7, roughness: 0.5 }), conc = new THREE.MeshStandardMaterial({ color: 0x8d877c, roughness: 0.95 });
+  const posts = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const [ax, az] = points[i], [bx, bz] = points[i + 1], L = Math.hypot(bx - ax, bz - az), ry = Math.atan2(bx - ax, bz - az);
+    const n = Math.ceil(L / 3);
+    for (let k = 0; k <= n; k++) posts.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n, ry]);
+    const net = new THREE.Mesh(new THREE.PlaneGeometry(L, H - 0.05), mesh);
+    net.geometry.attributes.uv.array.forEach((v, j, arr) => { arr[j] = j % 2 ? v * (H / 0.06) : v * (L / 0.06); });
+    net.position.set((ax + bx) / 2, H / 2 + 0.05, (az + bz) / 2); net.rotation.y = ry + Math.PI / 2; g.add(net);
+    // barbed wire: three strands leaning outward over the top
+    const out = [-(bz - az) / L, (bx - ax) / L], sgn = (ax + bx) / 2 * out[0] + (az + bz) / 2 * out[1] > 0 ? 1 : -1;
+    for (let w = 0; w < 3; w++) {
+      const o = (0.12 + w * 0.13) * sgn, y = H + 0.08 + w * 0.12;
+      const curve = new THREE.LineCurve3(new THREE.Vector3(ax + out[0] * o, y, az + out[1] * o), new THREE.Vector3(bx + out[0] * o, y, bz + out[1] * o));
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 1, 0.006, 4), steel));
+    }
+    S((ax + bx) / 2, (az + bz) / 2, 0.2, L, { ry, h: 3.4, tag: 'the fence' });
+  }
+  const pg = new THREE.CylinderGeometry(0.045, 0.045, H + 0.45, 8), fg = new THREE.CylinderGeometry(0.16, 0.18, 0.12, 10), ag = new THREE.BoxGeometry(0.04, 0.04, 0.5);
+  const P = new THREE.InstancedMesh(pg, steel, posts.length), F = new THREE.InstancedMesh(fg, conc, posts.length), A = new THREE.InstancedMesh(ag, steel, posts.length);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion();
+  posts.forEach(([px, pz, ry], k) => {
+    P.setMatrixAt(k, m.makeTranslation(px, (H + 0.45) / 2, pz)); F.setMatrixAt(k, m.makeTranslation(px, 0.06, pz));
+    const sgn = px * Math.cos(ry) - pz * Math.sin(ry) > 0 ? 1 : -1; // tilt the arm outward
+    q.setFromEuler(new THREE.Euler(0.7 * sgn, ry + Math.PI / 2, 0, 'YXZ')); A.setMatrixAt(k, m.compose(new THREE.Vector3(px, H + 0.25, pz), q, new THREE.Vector3(1, 1, 1)));
+  });
+  for (const o of [P, F, A]) { o.castShadow = true; o.receiveShadow = true; g.add(o); }
+  return g;
+}
+
 function horizon(mats) { // eslint-disable-line no-unused-vars
   const g = new THREE.Group();
   const geo = new THREE.RingGeometry(150, 420, 256, 48); geo.rotateX(-Math.PI / 2);
@@ -544,7 +633,8 @@ function horizon(mats) { // eslint-disable-line no-unused-vars
   // the mine: headframe, winding house and stack (built), slag heaps around it
   const mine = new THREE.Group(); mine.position.set(70, 0, 70);
   built('mine').then(m => mine.add(m));
-  builtInstances('coal_heap', [0, 1, 2, 3, 4].map(i => ({ x: -10 - i * 9, z: 10 + i * 6, ry: i * 1.3, s: 0.7 + i * 0.18 }))).then(h => mine.add(h));
+  // slag heaps round the pithead, outside the district fence (x > 36), not in anyone's yard
+  builtInstances('coal_heap', [0, 1, 2, 3, 4].map(i => ({ x: -2 - i * 3.5, z: 8 + i * 8, ry: i * 1.3, s: 0.7 + i * 0.18 }))).then(h => mine.add(h));
   g.add(mine);
   return g;
 }

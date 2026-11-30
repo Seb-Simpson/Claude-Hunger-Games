@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { prop, box, flat, seat, built } from '../engine/assets.js';
+import { sitNear, solidFor } from '../engine/furniture.js';
 import { L, penZ } from '../world/district12.js';
 import { scatter } from '../world/builders.js';
 import { SKIN, HAIR, recolourCloth } from '../engine/people.js';
@@ -16,6 +17,7 @@ const MOTHER = 'Mother', SISTER = 'Wren';
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const yawTo = (a, x, z) => Math.atan2(x - a.position.x, z - a.position.z);
 
+const CH = 'ch1:';
 export async function chapterOne(game, { skipTo } = {}) {
   const { director: d, ui, audio, world, renderer, player } = game;
   const rnd = scatter(1, () => {}, 12);
@@ -71,7 +73,7 @@ export async function chapterOne(game, { skipTo } = {}) {
   const order = Object.keys(scenes);
   let i = Math.max(0, order.indexOf(skipTo || 'home'));
   if (i > 0) await prepareSkip(order[i]);
-  for (; i < order.length; i++) await scenes[order[i]]();
+  for (; i < order.length; i++) { game.sceneId = CH + order[i]; await scenes[order[i]](); }
   return { me, tam: crowd.partner, mentor: crowd.stage.victor, escort: crowd.stage.escort };
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -80,10 +82,12 @@ export async function chapterOne(game, { skipTo } = {}) {
     game.surface = 'wood';
     const H = game.d12.home;
     const hx = L.home.x, hz = L.home.z;
+    // the door stands a crack open for the morning air, but nobody's going anywhere until you're dressed
+    const homeDoor = game.door(H.door, { at: H.doorAt, inside: new THREE.Vector3(L.home.x, 1, L.home.z), width: 0.93, height: 2.045, sill: 0.05, label: 'home door', ajar: 0.22, locked: true });
     // she's up before anyone tells her to be: at the east window, watching the Seam wake on reaping day
     me.position.set(hx + 3.0, L.home.floor, hz - 1.44); me.setYaw(Math.PI / 2); player.faceCamera(-Math.PI / 2, 0.18);
     mother.position.set(hx - 2.5, L.home.floor, hz + 1.9); mother.setYaw(-0.5); mother.play('interact'); mother.rest = 'idle';
-    wren.position.set(hx + 0.2, L.home.floor, hz + 1.7); wren.setYaw(Math.PI * 0.85); wren.play('sit'); wren.rest = 'sit'; wren.seated = true;
+    sitNear(wren, game.scene, hx + 0.2, hz + 1.62, { face: [hx + 0.65, hz + 0.75] }); // on the stool by the table, turned to the room
     // outside, a neighbour is already on the road with a bucket: the Seam is awake
     const neighbour = await game.spawn(game.resident(rnd, { sex: 'f' }), -2.6, 127, Math.PI);
     neighbour.walkTo([[-2.8, 118], [-2.4, 104]], { speed: 0.75 });
@@ -92,6 +96,7 @@ export async function chapterOne(game, { skipTo } = {}) {
     // a slow push in behind her: her silhouette against the dirty glass, dust turning in the light
     d.shot({ from: [hx + 0.3, 1.62, hz + 0.7], to: [hx + 1.3, 1.66, hz - 0.2], look: [hx + 3.6, 1.82, hz - 1.5], duration: 10, fov: 44, handheld: 0.35 });
     await d.fade(0, 3);
+    audio.music?.district({ level: 0.4 }); // home: a quiet tune, until the square
     await d.say('', 'Reaping day. The mines are closed. Nobody in the Seam sleeps in.', { duration: 4 });
     // her mother's voice: she turns from the window
     me.face(mother.position.x, mother.position.z);
@@ -101,7 +106,7 @@ export async function chapterOne(game, { skipTo } = {}) {
     d.handheld = 0.4;
     await d.say(MOTHER, `“I let out the hem of my blue dress last night. It's on your bed, ${first}.”`);
     mother.play('idle');
-    await d.shot({ from: [hx - 0.6, 1.3, hz + 0.6], look: [hx + 0.2, 1.05, hz + 1.75], duration: 0, fov: 38 });
+    await d.shot({ ...d.on(wren, { dist: 1.4, side: 0.5, height: 0.42, look: -0.22, fov: 40 }), duration: 0 }); // on Wren at her stool, over the table
     await d.say(SISTER, '“It\'s my first reaping. My name\'s only in once. That\'s nothing, right?”');
     const c = await d.choose('', [
       { label: '“Once is nothing. They won\'t pick you.”', detail: 'Reassure her.', fx: () => (S.flags.reassured = true) },
@@ -139,7 +144,7 @@ export async function chapterOne(game, { skipTo } = {}) {
     ui.objective('The Seam', 'Walk to the square with your family.');
     game.follow(mother, me, [-1.0, 0, 0.35]); game.follow(wren, me, [1.0, 0, 0.5]);
     game.despawn(neighbour);
-    game.autoDoor(H.door, H.doorAt, 1.55, [me, mother, wren]);
+    homeDoor.unlock([me, mother, wren]); // dressed: now you can all go
     player.setMode('free');
     await new Promise(res => world.zone('leftHome', H.exit.x + 1.5, H.exit.z, 1.6, res));
   }
@@ -168,6 +173,7 @@ export async function chapterOne(game, { skipTo } = {}) {
   }
 
   async function signin() {
+    audio.music?.stop(6); // the square is silent: only the crowd, the Peacekeepers, the cameras
     renderer.setMood(MOOD.outdoor);
     ui.objective('The Square', 'Join the girls\' registration line.');
     crowd.queue.trim(3);
@@ -253,7 +259,7 @@ export async function chapterOne(game, { skipTo } = {}) {
     await d.shot({ from: [8.4, 3.05, -18.0], look: [6.5, 2.3, -21.5], duration: 3.5, fov: 32, handheld: 0.15 });
     st.victor.lookTarget = new THREE.Vector3(st.victor.position.x + Math.sin(st.victor.yaw) * 0.8, 0.6, st.victor.position.z + Math.cos(st.victor.yaw) * 0.8); // eyes on the boards
     await d.say('', 'District 12 has had two victors in seventy years. Only one is alive. He hasn\'t looked up once.', { duration: 4.2 });
-    st.mayor.walkTo([[0.4, -19], [2.2, -20.8], [2.2, -21.3]]).then(() => { st.mayor.setYaw(0); st.mayor.play('idle'); });
+    st.mayor.walkTo([[0.4, -19], [2.2, -20.5]]).then(() => sitNear(st.mayor, game.scene, 2.2, -21.15)); // back to his chair
     st.escort.walkTo([[-2.2, -20.4], [0, -17.3]]).then(() => { st.escort.setYaw(0); st.escort.play('talk'); });
     await d.shot({ from: [-1.2, 3.2, -12.6], to: [-0.8, 3.25, -13.4], look: [0, 3.1, -17.3], duration: 5, fov: 30 });
     await d.say('Escort', '“Happy Hunger Games! And may the odds be ever in your favour!”', { duration: 3.8 });
@@ -304,6 +310,7 @@ export async function chapterOne(game, { skipTo } = {}) {
     d.shock(0.55, 1);
     // you walk. There's nowhere else to go: a corridor from your spot to the stage, and two Peacekeepers behind you
     const path = [V(me.position.x, 0, me.position.z), V(-2.0, 0, (penZ(PLAYER_AGE)[1] - 0.6)), V(0, 0, (penZ(PLAYER_AGE)[1] - 0.8)), V(0, 0, -11.6), V(0, 0, -15.6), V(-1.9, 0, -16.6)];
+    for (const g of game.d12.stageGates) g.disabled = true; // they stand aside for you
     player.setMode('guided', { speed: 0.55, leash: corridor(path, 0.55) });
     player.faceCamera(Math.PI * 0.15, 0.1);
     ui.objective('The Square', 'Walk to the stage.');
@@ -428,8 +435,9 @@ export async function chapterOne(game, { skipTo } = {}) {
     await d.fade(0, 1.5);
     await d.say('', 'The Justice Building. Velvet chairs. A carpet worn through in a path from the door. They give you three minutes with each visitor.', { duration: 5 });
     audio.step('wood', 1); audio.step('wood', 0.8);
-    const swing = (to, secs) => new Promise(res => { const from = hall.hinge.rotation.y; let t = 0; const f = dt => { t += dt; const k = Math.min(1, t / secs); hall.hinge.rotation.y = from + (to - from) * k * k * (3 - 2 * k); if (k >= 1) { game.tickers.delete(f); res(); } }; game.tickers.add(f); });
-    audio.step('wood', 0.8); await swing(-1.45, 0.9);
+    // the door is opened from the corridor by a Peacekeeper (it swings into the room), and shut again behind them
+    const hallDoor = game.door(hall.hinge, { at: hall.door, inside: new THREE.Vector3(0, 1.9, -34), width: 1.2, height: 2.48, label: 'goodbye room door', reach: 0, stayOpen: true, angle: 1.45 });
+    audio.step('wood', 0.8); hallDoor.open(); await d.wait(0.9);
     wren.walkTo([[hall.door.x, hall.door.z], [0.4, -32.4]], { speed: 2.4 }).then(() => wren.face(me.position.x, me.position.z));
     mother.walkTo([[hall.door.x, hall.door.z], [1.2, -32.6]], { speed: 1.2 }).then(() => mother.face(me.position.x, me.position.z));
     await d.shot({ from: [-1.6, 2.40, -34.6], look: [0.5, 2.10, -32.6], duration: 3.5, fov: 34, handheld: 0.4 });
@@ -459,11 +467,12 @@ export async function chapterOne(game, { skipTo } = {}) {
     promise.fx();
     await d.say(MOTHER, S.flags.promised ? '“Then come home.” She says it like it\'s an order, and you love her for it.' : '“We will. You look after you.”');
     await d.say('Peacekeeper', '“Time.”', { duration: 1.6 });
-    mother.walkTo([[hall.door.x, hall.door.z], [hall.door.x, hall.door.z + 3]], { speed: 1 });
-    wren.walkTo([[hall.door.x + 0.3, hall.door.z], [hall.door.x + 0.3, hall.door.z + 3]], { speed: 0.9 });
+    // out through the door one after the other (it's one leaf wide), Wren a step behind her mother
+    mother.walkTo([[hall.door.x - 0.1, hall.door.z], [hall.door.x - 0.3, hall.door.z + 3]], { speed: 1 });
+    wren.walkTo([[hall.door.x + 0.15, hall.door.z - 0.9], [hall.door.x + 0.15, hall.door.z], [hall.door.x + 0.45, hall.door.z + 2.2]], { speed: 0.8 });
     await d.shot({ from: [-1.0, 2.45, -34.0], look: [hall.door.x, 2.3, hall.door.z], duration: 5, fov: 34, handheld: 0.5 });
     await d.say('', 'Wren looks back at the door. Then it closes.', { duration: 2.2 });
-    await swing(0, 1.1); audio.step('wood', 1.2);
+    hallDoor.close(); await d.wait(1.1); audio.step('wood', 1.2);
     await d.wait(1.2);
     await d.fade(1, 2);
     d.end();
@@ -482,6 +491,7 @@ export async function chapterOne(game, { skipTo } = {}) {
     else { wren.position.copy(crowd.wrenSpot); wren.setYaw(Math.PI); }
     if (['reaping', 'walk', 'partner'].includes(scene)) { crowd.queue.flush(); audio.setBeds({ crowd: 0.12, hum: 0.6 }, 0.1); }
     if (scene === 'walk' || scene === 'partner') { game.tv.on = true; d.begin({ letterbox: false }); }
+    if (scene === 'partner' || scene === 'hall') for (const g of game.d12.stageGates) g.disabled = true;
     if (scene === 'partner') { me.setYaw(0); crowd.stage.escort.position.set(0, 1.6, -17.3); crowd.stage.escort.setYaw(0); d.begin({ letterbox: true, broadcast: true }); }
     player.setMode('free');
   }
@@ -538,11 +548,15 @@ async function furnishHome(game) {
     if (solid) game.world.solid(H.x + x, H.z + z, solid[0], solid[1], { h: 1, y, ry });
     return o;
   };
-  await put('old_bed_frame', -2.5, -1.6, Math.PI / 2, [2.0, 1.1]);
+  const bed = await put('old_bed_frame', -2.5, -1.6, Math.PI / 2, [2.0, 1.1]);
+  // the iron frame came bare: a thin mattress, a pillow and a worn quilt (tools/blender/d12_props.py bedding), built in
+  // the frame's own coordinates so they take its transform and sit exactly on its spring
+  const onBed = o => { o.position.copy(bed.position); o.rotation.copy(bed.rotation); game.scene.add(o); return o; };
+  onBed(await built('home_bedding')).userData.label = 'bedding';
   await put('WoodenTable_03', 1.2, 1.6, 0, [1.5, 0.9]);
-  await put('wooden_stool_02', 0.2, 1.62, 0.3, null);
-  await put('wooden_stool_02', 2.2, 1.5, -0.4, null);
-  await put('folding_wooden_stool', 1.3, 2.55, 0.1, null);
+  solidFor(game.world, await put('wooden_stool_01', 0.2, 1.62, 0.3, null)); // a stool you can sit at the table on (Wren's)
+  solidFor(game.world, await put('wooden_stool_02', 2.2, 1.5, -0.4, null));
+  solidFor(game.world, await put('folding_wooden_stool', 1.3, 2.55, 0.1, null));
   await put('barrel_stove', -3.0, 2.4, 0, [0.7, 0.7]);
   await put('pot_enamel_01', -3.0, 2.4, 0.5, null).then(o => seat(o, surfaceTop(game, H.x - 3.0, H.z + 2.4, o)));
   await put('painted_wooden_cabinet', 2.3, -2.72, 0, [1.0, 0.5]);
@@ -557,12 +571,8 @@ async function furnishHome(game) {
   await put('vintage_oil_lamp', -2.5, -1.6, 0, null).then(o => { o.position.set(H.x - 3.25, 0, H.z - 2.6); seat(o, surfaceTop(game, H.x - 3.25, H.z - 2.6, o)); });
   await put('wooden_cutting_board', 1.75, 1.55, 0.2, null).then(o => seat(o, surfaceTop(game, H.x + 1.75, H.z + 1.55, o)));
   await put('yellow_onion', 1.85, 1.45, 0, null).then(o => seat(o, surfaceTop(game, H.x + 1.85, H.z + 1.45, o)));
-  // the folded dress on the bed
-  // the blue dress laid out on the bed, one sleeve and the hem falling over the edge (cloth-simulated in Blender)
-  const dress = await built('dress'); game.scene.add(dress); game.homeDress = dress;
-  // modelled lying along +x with its loose edge toward +z: turn it so it runs along the bed and spills toward the room
-  dress.rotation.y = Math.PI / 2; dress.position.set(H.x - 2.15, 0, H.z - 1.06);
-  dress.position.y = surfaceTop(game, H.x - 2.45, H.z - 1.6, dress) + 0.02;
+  // her mother's blue dress, laid out on the quilt for her (cloth-simulated onto this bed in Blender)
+  const dress = onBed(await built('dress')); game.homeDress = dress; dress.userData.label = 'blue dress';
   dress.traverse(m => { if (m.isMesh) m.castShadow = true; });
   // warm light from the stove side, cool daylight from the window
   const warm = new THREE.PointLight(0xff9a50, 5, 5, 2); warm.position.set(H.x - 2.8, 1.0, H.z + 2.2); game.scene.add(warm);
@@ -633,12 +643,14 @@ async function populateSquare(game, rnd) {
   const gatePK = pks.at(-1);
   // the Capitol camera operator on the scaffold, behind the platform camera
   const opYaw = Math.atan2(0 - 17.4, -18 + 5.7);
-  const operator = await game.spawn({ sex: 'm', outfit: 'Peasant', hair: 'Hair_Buzzed', cloth: 0xc23f8e, cloth2: 0x2b2f6a, skin: SKIN[0], hairColor: 0x8fd3e8 }, 17.45, -5.75, opYaw);
+  const operator = await game.spawn({ sex: 'm', outfit: 'Peasant', hair: 'Hair_Buzzed', cloth: 0xc23f8e, cloth2: 0x2b2f6a, skin: SKIN[0], hairColor: 0x8fd3e8 }, ...game.freeSpot(17.45, -5.75, 0.3), opYaw);
   operator.name = 'camera operator'; operator.uniform = true;
   const aislePKs = [pks[0], pks[1]];
   game.loadProgress?.(0.82, 'Peacekeepers taking their posts');
   const clerk = await game.spawn({ ...game.peacekeeper(rnd), hero: true }, -5, 15.0, 0); pks.push(clerk);
   const clerk2 = await game.spawn(game.peacekeeper(rnd), 5, 15.0, 0); pks.push(clerk2);
+  // the guards on the barricades at the square's far corners, facing in
+  for (const [x, z] of game.d12.barricadePosts) { const g = await game.spawn(game.peacekeeper(rnd), ...game.freeSpot(x, z + 0.8, 0.3, [x, -20]), 0); g.play('idle'); pks.push(g); }
   // the stage party
   const stage = {
     mayor: await game.spawn({ hero: true, sex: 'm', outfit: 'Peasant', hair: 'Hair_Beard', cloth: 0x2a2f3a, cloth2: 0x22262e, skin: SKIN[0], hairColor: 0x8c8378 }, 2.2, -21.3, 0),
@@ -646,8 +658,8 @@ async function populateSquare(game, rnd) {
     victor: await game.spawn({ hero: true, sex: 'm', outfit: 'Peasant', hair: 'Hair_Beard', cloth: 0x3e3a34, cloth2: 0x2c2a27, skin: SKIN[1], hairColor: HAIR[3] }, 6.5, -21.5, 0),
   };
   for (const a of Object.values(stage)) a.position.y = 1.6;
-  stage.victor.play('sit'); stage.victor.position.y = 1.6; stage.escort.formal = true;
-  stage.escort.play('foldArms');
+  // the stage party in the dignitaries' chairs: mayor and escort in the middle pair, the victor alone at the end
+  sitNear(stage.mayor, game.scene, 2.2, -21.15); sitNear(stage.escort, game.scene, -2.2, -21.15); sitNear(stage.victor, game.scene, 6.5, -21.15); stage.escort.formal = true;
   // the registration queue
   const queue = makeQueue(game, rnd, all, penSpot, facing);
   game.loadProgress?.(0.9, 'The queue forms at the sign-in tables');

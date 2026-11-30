@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { collectSeats } from './furniture.js';
 
 /**
  * Merge every static, non-skinned mesh under `root` into one mesh per material.
  * Cuts thousands of draw calls down to a few dozen. Objects flagged userData.keep stay separate.
  */
 export function mergeStatic(root) {
+  collectSeats(root); // read the chairs and sofas before they're melted into one mesh
   if (globalThis.__noMerge) return new THREE.Group(); // QA runs keep objects separate so checks can name them
   root.updateMatrixWorld(true);
   const groups = new Map();

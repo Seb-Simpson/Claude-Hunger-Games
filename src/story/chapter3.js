@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { prop, built, builtInstances, flat, seat, hang, loadGLTF, painting } from '../engine/assets.js';
+import { sitOn, sitNear, solidFor } from '../engine/furniture.js';
+import { flameCape } from '../engine/fire.js';
 import { SKIN, HAIR, recolourCloth } from '../engine/people.js';
 import { bakedCrowd, placards } from '../engine/crowd.js';
 import { buildSkyline, CAPITOL_CLOTH, CAPITOL_HAIR } from '../world/capitol.js';
@@ -43,6 +45,7 @@ const MOOD = {
 const COSTUMES = [[0xf2d58a, 0xffffff], [0x8a8f96, 0x5d6168], [0x2ec4c9, 0x1b6f8a], [0x2a7fd4, 0x9fe3ff], [0xffe14a, 0x2a2a2a], [0xc9ced6, 0x7e858f],
   [0x3f8a3a, 0x7a5a32], [0x9b4dff, 0xff7ad9], [0xe8c776, 0x9a7b3a], [0x8a5a32, 0xe8d6b8], [0x6f8a3a, 0xc9b27a]];
 
+const CH = 'ch3:';
 export async function chapterThree(game, cast = {}, { skipTo } = {}) {
   const { director: d, ui, audio, world, renderer, player } = game;
   const S = game.state, first = S.name.split(' ')[0];
@@ -73,12 +76,13 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
   const ls = game.loading ? null : new LoadingScreen(ASSET);
   if (ls) { ls.show(); game.loadProgress = (p, s) => ls.set(p, s); }
   const sets = await buildSets();
+  game.ch3 = sets; // handle for test probes (tools/qa/probe.cjs)
   game.loading = false; game.onLoaded?.(); ls?.hide();
 
   const scenes = { remake, parade, apartment };
   const order = Object.keys(scenes);
   let i = Math.max(0, order.indexOf(skipTo || 'remake'));
-  for (; i < order.length; i++) await scenes[order[i]]();
+  for (; i < order.length; i++) { game.sceneId = CH + order[i]; await scenes[order[i]](); }
   return { me, tam, mentor, escort };
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -90,7 +94,7 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
     const R = REMAKE, chair = sets.chair;
     sets.mirror.visible = true;
     recolourCloth(me.object, 0xf4f1ec, 0xefebe4); // a white robe
-    me.halt(); me.fixedY = true; me.position.set(chair.position.x, 0.22, chair.position.z + 0.02); me.setYaw(Math.PI); me.play('sit'); me.rest = 'sit'; // in the chair, facing the mirror
+    sitOn(me, chair); // in the styling chair, facing the mirror
     player.setMode('locked');
     const prep = sets.prep;
     prep.forEach((a, k) => { a.position.set(R.x + [-0.72, 0.78, 0.35][k], 0, R.z + [-1.2, -1.05, -0.3][k]); a.face(me.position.x, me.position.z); a.play(k === 1 ? 'talk' : 'idle'); a.lookTarget = me.position.clone().setY(1.25); });
@@ -131,17 +135,20 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
     // The Tribute Parade: twelve chariots down the City Circle at dusk, the crowd in the stands, the President waiting.
     const A = AVE;
     setMood('parade', 'aarfontein_dawn_2_2k.hdr', 2.4);
-    sets.skyline.position.set(A.x, -12, A.z - 360); sets.skyline.rotation.y = 0;
+    sets.skyline.position.set(A.x, -12, A.z - 360); sets.skyline.rotation.y = 0; sets.cityLights.visible = false;
     audio.setBeds({ room: 0, hum: 0, wind: 0.2, crowd: 0.9 }, 1.5);
+    S.costume ??= 'ember'; // straight into the parade (no Remake Centre): the stylist's fire
     const costume = { ember: [0x1a1512, 0x0d0b0a], gilded: [0xe2b24c, 0xb08a2a], miner: [0x4a4a46, 0x2b2b2a] }[S.costume || 'ember'];
     recolourCloth(me.object, ...costume); recolourCloth(tam.object, ...costume);
     const ours = sets.chariots.at(-1);
     for (const [a, dx] of [[me, -0.32], [tam, 0.32]]) { a.halt(); a.fixedY = true; a.play('idle'); a.rest = 'idle'; ours.riders.push([a, dx]); }
     me.setYaw(Math.PI); tam.setYaw(Math.PI);
-    // the ember costume: real particles streaming back from your shoulders as the chariot moves
-    const embers = S.costume === 'ember' ? emberTrail(ours) : null;
-    sets.placeChariots(0);
+    // the ember costume: capes of real flame from both your shoulders, a crown of it, sparks thrown off behind
+    const capes = S.costume === 'ember' ? [me, tam].map(a => flameCape(a, { scene: game.scene })) : [];
+    const glow = capes.length ? new THREE.PointLight(0xff7a2a, 6, 7, 2) : null; const glowZone = glow && game.zoneLights([glow], new THREE.Vector3(), Infinity);
+    sets.resetChariots();
     game.tv.on = true; game.tvScreens = sets.screens;
+    game.tv.record = { frames: [], max: 48, every: 3 }; // tonight's recap on the apartment screen is this broadcast
     d.begin({ letterbox: true, broadcast: true });
     d.setBroadcast(true, { tag: 'Tribute Parade', title: 'The City Circle', sub: 'Live · the 74th Hunger Games' });
     audio.music?.anthem({ level: 1.1, bars: 16 });
@@ -149,8 +156,13 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
     d.shot({ from: [A.x + 7, 19, A.z - 70], to: [A.x + 5, 16, A.z - 92], look: [A.x, 3, A.z - 170], duration: 9, fov: 50 });
     renderer.grade.uniforms.fade.value = 1;
     await d.fade(0, 1.5);
-    let t = 0; const SPEED = 2.1;
-    const roll = dt => { t += dt; sets.placeChariots(Math.min(t * SPEED, 62)); embers?.update(dt); const p = ours.group.position; game.setFeed([p.x + 2.2, 2.3, p.z - 4.5], [p.x, 1.55, p.z], 30); };
+    const roll = dt => {
+      sets.driveChariots(dt);
+      for (const c of capes) c.update(dt, ours.v, game.camera);
+      const p = ours.group.position;
+      if (glow) { glow.position.set(p.x, 2.0, p.z + 0.3); glow.intensity = 4 + Math.sin(performance.now() * 0.021) * 1.2 + Math.random() * 1.2; }
+      game.setFeed([p.x + 2.2, 2.3, p.z - 4.5], [p.x, 1.55, p.z], 30);
+    };
     game.tickers.add(roll);
     audio.cheer(0.8, 4);
     await d.say('', 'The City Circle. Stands twenty rows deep, and every seat filled. The noise arrives before the light does.', { duration: 5 });
@@ -176,7 +188,7 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
     await d.wait(1.5);
     await d.say('', S.flags.raisedHands ? 'You find his hand and lift it. The roar is a physical thing: it hits your chest like heat from a furnace.' : S.flags.wavedParade ? 'You wave. A thousand hands wave back, and somebody throws a rose that lands at your feet.' : 'You stand like you’re waiting for a shift whistle. The cameras can’t get anything out of you, and they keep trying.', { duration: 5.5 });
     // the President's balcony
-    await new Promise(res => { const f = () => { if (t * SPEED >= 62) { game.tickers.delete(f); res(); } }; game.tickers.add(f); });
+    await new Promise(res => { const f = () => { if (sets.parked()) { game.tickers.delete(f); res(); } }; game.tickers.add(f); });
     audio.music?.stop(2); audio.cheer(0.4, 2);
     const pres = sets.president;
     await d.shot({ from: [A.x + 2.4, 14.6, A.z - 293], to: [A.x + 1.8, 14.9, A.z - 295], look: [A.x, 15.6, A.z - 302.5], duration: 5, fov: 30 });
@@ -188,7 +200,7 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
     audio.music?.sting(1.1); audio.cheer(1, 4);
     await d.wait(2);
     await d.fade(1, 2);
-    game.tickers.delete(roll); embers?.dispose(); game.tv.on = false;
+    game.tickers.delete(roll); for (const c of capes) c.dispose(); glowZone?.remove(); game.tv.on = false;
     d.end();
   }
 
@@ -197,22 +209,37 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
     const P = APT;
     setMood('night', null, 2);
     game.scene.background = new THREE.Color(0x0d0816);
-    sets.skyline.position.set(P.x, -12, P.z - 240); sets.skyline.rotation.y = 0;
+    sets.skyline.rotation.y = 0;
     audio.setBeds({ crowd: 0, room: 0.7, hum: 0.35, wind: 0.05 }, 2);
+    // the wall screen plays tonight's recap: the parade as the Capitol broadcast it (recorded from the live feed)
+    const reel = sets.recordedReel(); void reel;
+    game.tv.record = null; game.tv.on = false;
     audio.music?.train({ level: 0.7 });
     for (const a of [me, tam]) { a.fixedY = false; a.gesture(null); }
     recolourCloth(me.object, 0x2f3a52, 0x1f2638); recolourCloth(tam.object, 0x3a3f46, 0x25282d); // evening clothes from the stylist
-    me.halt(); me.position.set(P.x + 6.0, 0, P.z + 1.5); me.setYaw(-Math.PI / 2);
-    tam.halt(); tam.position.set(P.x + 5.4, 0, P.z + 2.3); tam.setYaw(-Math.PI / 2 - 0.4);
+    // the lift: you arrive in it with Tam and the escort; the doors part on the twelfth floor
+    sets.skyline.position.set(P.x, -45, P.z - 240); sets.cityLights.visible = true; // forty-odd metres up, the city below
+    me.halt(); me.position.set(P.x + 7.55, 0, P.z + 1.25); me.setYaw(-Math.PI / 2);
+    tam.halt(); tam.position.set(P.x + 7.55, 0, P.z + 1.85); tam.setYaw(-Math.PI / 2);
+    escort.halt(); escort.position.set(P.x + 8.3, 0, P.z + 1.55); escort.setYaw(-Math.PI / 2); escort.play('idle');
     mentor.halt(); mentor.position.set(P.x - 2.0, 0, P.z - 3.7); mentor.setYaw(Math.PI); mentor.play('idle'); mentor.rest = 'idle'; // at the glass, looking down at the city
-    escort.halt(); escort.position.set(P.x + 2.6, 0, P.z + 0.5); escort.setYaw(-Math.PI / 2); escort.play('talk');
     const st = sets.stylist; st.halt(); st.position.set(P.x + 0.9, 0, P.z + 1.4); st.setYaw(-0.6);
     player.setMode('locked');
     d.begin({ letterbox: true });
-    await d.shot({ from: [P.x + 6.6, 1.7, P.z + 2.2], to: [P.x + 5.6, 1.65, P.z + 1.6], look: [P.x - 4.0, 1.3, P.z - 2.2], duration: 7, fov: 54 });
+    // inside the car behind your shoulder, the gold doors shut in front of you
+    await d.shot({ from: [P.x + 8.65, 1.7, P.z + 1.0], look: [P.x + 6.4, 1.5, P.z + 1.6], duration: 0, fov: 50 });
     renderer.grade.uniforms.fade.value = 1;
-    await d.fade(0, 1.5);
-    await d.say('', 'The lift opens on the twelfth floor. One whole wall is glass, and on the other side of it the Capitol is lit like a cake on fire.', { duration: 6 });
+    await d.fade(0, 1.2);
+    audio.sfx('ding', 0.8);
+    await d.say('', 'The lift doesn’t stop until the very top. Twelve floors up, a chime, and the doors slide apart.', { duration: 4 });
+    sets.openLift(1);
+    await d.wait(1.4);
+    d.shot({ from: [P.x + 8.6, 1.7, P.z + 1.2], to: [P.x + 6.4, 1.7, P.z + 1.9], look: [P.x - 4.0, 1.3, P.z - 2.2], duration: 6, fov: 54 });
+    me.walkTo([[P.x + 6.0, P.z + 1.5]], { speed: 1.0 }).then(() => me.setYaw(-Math.PI / 2));
+    tam.walkTo([[P.x + 5.4, P.z + 2.3]], { speed: 1.0 }).then(() => tam.setYaw(-Math.PI / 2 - 0.4));
+    escort.walkTo([[P.x + 2.6, P.z + 0.5]], { speed: 1.2 }).then(() => { escort.setYaw(-Math.PI / 2); escort.play('talk'); });
+    await d.say('', 'One whole wall is glass, and on the other side of it the Capitol is lit like a cake on fire. The street is so far down the cars are sparks.', { duration: 6 });
+    sets.openLift(0);
     await d.say(ESCORT, '“Our floor! Twelve gets the top. It’s the only advantage of being last, darling.”', { duration: 4 });
     await d.end();
     player.setMode('free'); player.distTarget = 2.2;
@@ -224,12 +251,50 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
       [[P.x + 6.6, P.z + 1.5], 'Look at the lift', 'Tomorrow it takes you down to the Training Center, where the other twenty-two will be watching you too.'],
     ];
     for (const [[x, z], label, text] of look) game.interactable(new THREE.Vector3(x, 0, z), label, async () => { player.setMode('locked'); await d.say('', text, { duration: 5.5 }); player.setMode('free'); }, 1.3);
+    // before dinner, the people on this floor (each once): what you ask them changes what you know and who trusts you
+    tam.walkTo([[P.x + 1.2, P.z - 3.5]], { speed: 0.9 }).then(() => { tam.setYaw(Math.PI); tam.rest = 'idle'; }); // to the glass, alone
+    const scene = async fn => { player.setMode('locked'); d.begin({ letterbox: true }); await fn(); await d.end(); player.setMode('free'); };
+    game.interactable(new THREE.Vector3(P.x + 1.2, 0, P.z - 2.9), 'Talk to Tam', () => scene(async () => {
+      me.walkTo([[P.x + 0.6, P.z - 3.2]], { speed: 1 }).then(() => me.face(tam.position.x, tam.position.z)); tam.face(P.x + 0.6, P.z - 3.2);
+      await d.shot({ ...d.on(tam, { dist: 1.7, side: -0.5, height: 0.1, fov: 40 }), duration: 0 });
+      await d.say('Tam', '“From up here you can’t hear any of it. The crowd. It’s like it never happened.”', { duration: 4.5 });
+      const c = await d.choose('', [
+        { label: 'Ask about his family', detail: 'Two little brothers, a father on the night shift.', fx: () => { S.flags.askedFamily = true; S.trust++; } },
+        { label: '“It happened. Tomorrow they’ll all be watching.”', detail: 'Keep him sharp.', fx: () => { S.flags.keptSharp = true; } },
+        { label: 'Say nothing. Stand with him.', detail: 'The city doesn’t need any more noise.', fx: () => { S.flags.stoodWithTam = true; S.trust++; } },
+      ]);
+      c.fx();
+      await d.say('Tam', S.flags.askedFamily ? '“Two brothers. Ash is nine, he cried at the station. Dad didn’t.” He stops. “Dad doesn’t.”' : S.flags.keptSharp ? '“I know.” He straightens up. “I know. Thanks.”' : 'For a minute neither of you says anything. It’s the best minute you’ve had since the reaping.', { duration: 5 });
+    }), 1.3);
+    game.interactable(new THREE.Vector3(P.x - 2.0, 0, P.z - 3.0), 'Talk to ' + MENTOR, () => scene(async () => {
+      mentor.face(me.position.x, me.position.z);
+      await d.shot({ ...d.on(mentor, { dist: 1.8, side: 0.4, height: 0.1, fov: 38 }), duration: 0 });
+      await d.say(MENTOR, '“You want advice already. Good. Ask me one thing.”', { duration: 3.5 });
+      const c = await d.choose('', [
+        { label: '“How did you win?”', detail: 'Everyone in Twelve has wondered.', fx: () => (S.flags.askedHowWon = true) },
+        { label: '“What will the Careers do in training?”', detail: 'Know who you’re up against.', fx: () => { S.flags.knowsCareers = true; } },
+        { label: '“Will you actually help us?”', detail: 'He hasn’t sobered up all week.', fx: () => { S.flags.challengedMentor = true; S.trust--; } },
+      ]);
+      c.fx();
+      await d.say(MENTOR, S.flags.askedHowWon ? '“Badly.” He turns back to the glass. “That’s all you get tonight.”' : S.flags.knowsCareers ? '“Show off. The swords, the spears, the heaviest weights. They want the others scared by day one. Let them. Watch which ones they ignore.”' : '“I’m standing here sober, aren’t I?” He isn’t smiling. “Ask me again after training.”', { duration: 5 });
+    }), 1.3);
+    game.interactable(new THREE.Vector3(P.x - 3.0, 0, P.z - 0.9), 'Watch the recap', () => scene(async () => {
+      sitNear(me, game.scene, P.x - 3.4, P.z - 0.9);
+      await d.shot({ from: [P.x - 1.9, 1.5, P.z - 0.1], look: [P.x - 6.9, 1.6, P.z - 0.9], duration: 7, fov: 46 });
+      await d.say('', game.tv.lastReel?.length ? 'The Capitol is replaying the parade. Twelve chariots, then the last one: you. On the screen you look like someone else. Someone they might bet on.' : 'Highlights from the parade, again and again. The commentators can’t agree on anything except District 12’s chariot.', { duration: 6 });
+      S.sponsors += S.costume === 'ember' ? 1 : 0;
+      await me.walkTo([[P.x - 2.6, P.z - 0.4]], { speed: 1 });
+    }), 1.3);
+    game.interactable(new THREE.Vector3(P.x - 2.6, 0, P.z + 5.2), 'Open your door', () => scene(async () => {
+      await d.shot({ from: [P.x - 2.6, 1.6, P.z + 4.9], look: [P.x - 2.6, 1.3, P.z + 6.8], duration: 0, fov: 50 });
+      await d.say('', 'A bed wider than your whole house is long. A shower with a hundred buttons. A window that shows whatever you tell it to. You tell it the woods. It gets them almost right.', { duration: 6 });
+    }), 1.2);
     await new Promise(res => game.interactable(new THREE.Vector3(P.x + 3.0, 0, P.z - 0.6), 'Sit down to dinner', res, 1.6));
     ui.objective('', ''); ui.hint('');
     // dinner: the team at the white table; dessert arrives before anyone has finished the soup
     player.setMode('locked');
     const seats = sets.seats;
-    const sit = (a, k) => { const [x, z, ry] = seats[k]; a.halt(); a.position.set(x, 0, z); a.setYaw(ry); a.play('sit'); a.rest = 'sit'; };
+    const sit = (a, k) => sitOn(a, seats[k]);
     sit(me, 0); sit(tam, 1); sit(mentor, 2); sit(escort, 3); sit(st, 4);
     d.setRig({ key: 1.6, rim: 4, keyColor: 0xffe2c8, rimColor: 0xc8b8ff }); // soft: a white table throws a strong key straight back at the lens
     d.begin({ letterbox: true });
@@ -244,6 +309,7 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
     ]);
     c1.fx();
     tam.lookTarget = me.position.clone().setY(1.2);
+    await d.shot({ ...d.on(tam, { dist: 1.6, side: 0.45, height: 0.05, look: -0.08, fov: 34 }), duration: 0 });
     await d.say('Tam', S.flags.coachTogether ? '“Together,” Tam says, and something in his shoulders lets go.' : '“Fine,” Tam says. “Apart.” He looks at his plate for the rest of the meal.', { duration: 4.5 });
     tam.lookTarget = null;
     await d.say(MENTOR, '“Next. What can you actually do? Don’t be modest. Modest people die in the first hour.”', { duration: 4.5 });
@@ -255,6 +321,7 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
     c2.fx();
     mentor.nod(0.9);
     await d.say(MENTOR, '“Then don’t show them. In training, learn something you can’t do. Keep that one for the Gamemakers, in private, where it scores.”', { duration: 5.5 });
+    await d.shot({ ...d.on(st, { dist: 1.8, side: -0.4, height: 0.08, look: -0.08, fov: 36 }), duration: 0 });
     await d.say(STYLIST, '“And sleep. Tomorrow the whole Training Center will be looking at the girl from the parade.”', { duration: 4.5 });
     await d.fade(1, 2);
     audio.music?.stop(3);
@@ -271,27 +338,35 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
     renderer.setMood(MOOD[name], ease);
   }
 
-  /** Breathing synthetic flame: embers lifting off two riders and streaming back behind the chariot. */
-  function emberTrail(chariot) {
-    const N = 260, geo = new THREE.BufferGeometry(), pos = new Float32Array(N * 3), age = new Float32Array(N).map(() => Math.random() * 1.4);
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xff7a22, size: 0.045, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
-    game.scene.add(pts); renderer.noAO?.add?.(pts);
-    const glow = new THREE.PointLight(0xff7a2a, 6, 6, 2); const zone = game.zoneLights([glow], new THREE.Vector3(), Infinity);
-    const v = new THREE.Vector3();
-    return {
-      update(dt) {
-        const g = chariot.group.position;
-        glow.position.set(g.x, 2.0, g.z); glow.intensity = 1.8 + Math.sin(performance.now() * 0.02) * 0.5 + Math.random() * 0.4;
-        for (let i = 0; i < N; i++) {
-          age[i] += dt;
-          if (age[i] > 1.4) { age[i] = 0; const side = i % 2 ? -0.32 : 0.32; v.set(g.x + side + (Math.random() - 0.5) * 0.35, 1.2 + Math.random() * 0.6, g.z + (Math.random() - 0.5) * 0.2); pos.set([v.x, v.y, v.z], i * 3); }
-          else { pos[i * 3 + 1] += dt * (0.9 + Math.random() * 0.4); pos[i * 3 + 2] += dt * 2.4; pos[i * 3] += (Math.random() - 0.5) * dt * 0.6; }
-        }
-        geo.attributes.position.needsUpdate = true;
-      },
-      dispose() { game.scene.remove(pts); zone.remove(); },
-    };
+  /**
+   * Low-poly library animals come flat-shaded (every face its own normal): average the normals of vertices that share
+   * a position so the body reads as rounded muscle, without touching skinning or topology. Once per geometry.
+   */
+  function smoothNormals(g) {
+    if (g.userData.smoothed) return; g.userData.smoothed = true;
+    const P = g.attributes.position, N = g.attributes.normal, acc = new Map(), key = i => `${P.getX(i).toFixed(4)},${P.getY(i).toFixed(4)},${P.getZ(i).toFixed(4)}`;
+    for (let i = 0; i < P.count; i++) { const k = key(i); const a = acc.get(k) || [0, 0, 0]; a[0] += N.getX(i); a[1] += N.getY(i); a[2] += N.getZ(i); acc.set(k, a); }
+    for (let i = 0; i < P.count; i++) { const a = acc.get(key(i)), l = Math.hypot(...a) || 1; N.setXYZ(i, a[0] / l, a[1] / l, a[2] / l); }
+    N.needsUpdate = true;
+  }
+
+  /** The Capitol's streets seen from a tower at night: a lit grid on the plaza, brighter avenues, traffic. */
+  function cityAtNight() {
+    const N = 2048, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d');
+    g.fillStyle = '#07050a'; g.fillRect(0, 0, N, N);
+    let s2 = 7; const r2 = () => ((s2 = (s2 * 16807) % 2147483647) / 2147483647);
+    for (let k = 0; k < 2; k++) for (let i = 0; i < N; i += 64) {
+      const major = (i / 64) % 4 === 0, w = major ? 6 : 3;
+      g.fillStyle = major ? 'rgba(255,214,150,0.95)' : 'rgba(255,190,120,0.6)';
+      if (k) g.fillRect(i, 0, w, N); else g.fillRect(0, i, N, w);
+    }
+    for (let i = 0; i < 4000; i++) { g.fillStyle = r2() < 0.5 ? 'rgba(255,240,220,0.9)' : 'rgba(255,60,90,0.8)'; const along = r2() < 0.5, line = Math.floor(r2() * 32) * 64 + 2; g.fillRect(along ? r2() * N : line, along ? line : r2() * N, 3, 3); }
+    for (let i = 0; i < 900; i++) { g.fillStyle = ['#ff7ac0', '#7affe0', '#fff07a', '#b08aff'][i % 4]; g.globalAlpha = 0.35; g.fillRect(r2() * N, r2() * N, 10 + r2() * 30, 10 + r2() * 30); }
+    g.globalAlpha = 1;
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1500, 700).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: t, toneMapped: false }));
+    m.position.set(0, 12.06, -350); m.userData.qaIgnore = true; // lies on the skyline's plaza
+    return m;
   }
 
   /** Every Chapter III set, built once. */
@@ -316,7 +391,7 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
     await putR('bronze_whale_statue', 2.35, 2.45, -2.3);
     out.planted = async (plant, variant, pot, x, z, s = 1) => {
       const g = new THREE.Group(); const p0 = await built(pot); g.add(p0);
-      const pl = await prop(plant, { variant, scale: s }); pl.position.y = pot === 'planter_tall' ? 0.46 : 0.19; g.add(pl);
+      const pl = await prop(plant, { variant, scale: s }); pl.position.y = pot === 'planter_tall' ? 0.46 : 0.19; pl.userData.planted = true; g.add(pl); // rooted in the soil, below the rim
       g.position.set(x, 0, z); game.scene.add(g); return g;
     };
     await out.planted('pachira_aquatica_01', 'b', 'planter_tall', R.x - 2.55, R.z + 2.58, 0.9);
@@ -378,7 +453,7 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
       if (rnd() < 0.1) continue;
       if (Math.abs(((-z - 20) % 24) - 12) < 0.5) continue; // keep the aisles clear
       people.push({ x: AVE.x + sx * (13.3 + k * 1.05 + 0.5) + (rnd() - 0.5) * 0.2, y: 0.55 * (k + 1), z: AVE.z + z + (rnd() - 0.5) * 0.3, yaw: sx < 0 ? Math.PI / 2 : -Math.PI / 2, template: (rnd() * templates.length) | 0,
-        cloth: CAPITOL_CLOTH[(rnd() * 10) | 0], skin: SKIN[[0, 1, 5, 2, 3][(rnd() * 5) | 0]], hair: CAPITOL_HAIR[(rnd() * 8) | 0], scale: 0.93 + rnd() * 0.12, energy: 0.6 + rnd() * 0.8 });
+        cloth: CAPITOL_CLOTH[(rnd() * 10) | 0], cloth2: [0xf7f1e8, 0x1d1a22, 0xe2b24c, 0xffffff, 0x3a2a4a, ...CAPITOL_CLOTH][(rnd() * 15) | 0], skin: SKIN[[0, 1, 5, 2, 3][(rnd() * 5) | 0]], hair: CAPITOL_HAIR[(rnd() * 8) | 0], scale: 0.93 + rnd() * 0.12, energy: 0.6 + rnd() * 0.8 });
     }
     const cheerAt = []; for (let k = 0; k < (low ? 10 : 20); k++) cheerAt.push([AVE.x + (k % 2 ? -1 : 1) * 13.8, AVE.z - 150 - k * 6]);
     for (let i = people.length - 1; i >= 0; i--) if (cheerAt.some(([x, z]) => Math.abs(people[i].x - x) < 0.6 && Math.abs(people[i].z - z) < 0.6)) people.splice(i, 1);
@@ -408,7 +483,7 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
     const makeHorse = (color) => {
       const h = SkeletonUtils.clone(horseG.scene);
       const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.42, metalness: 0.05 });
-      h.traverse(o => { if (o.isMesh) { o.material = mat; o.castShadow = true; o.frustumCulled = false; } });
+      h.traverse(o => { if (o.isMesh) { o.material = mat; o.castShadow = true; o.frustumCulled = false; smoothNormals(o.geometry); } });
       const b = new THREE.Box3().setFromObject(h), size = b.getSize(new THREE.Vector3());
       const s = 2.5 / Math.max(size.x, size.z); h.scale.setScalar(s); h.position.y = -b.min.y * s;
       const holder = new THREE.Group(); holder.add(h);
@@ -429,7 +504,9 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
         // the model's long axis is z; it walks toward its +z, so turn it to face the chariot's -z
         h.rotation.y = Math.PI; h.position.set(sx * 0.62, 0, -3.6); g.add(h); horses.push(h);
       }
-      const ch = { group: g, horses, riders: [] };
+      const wheels = ['wheel_l', 'wheel_r'].map(n => g.getObjectByName(n)).filter(Boolean);
+      // each driver is a little different: pace drifts, a lazy weave across the avenue, a start that waits its turn
+      const ch = { group: g, horses, riders: [], wheels, s: 0, v: 0, lane: (rnd() - 0.5) * 0.5, a: rnd() * 6, b: rnd() * 6, c: rnd() * 6, start: k * 0.45, stop: 62 + (rnd() - 0.5) * 1.2 };
       if (k < 11) {
         const [c1, c2] = COSTUMES[k];
         for (const [sx, sex] of [[-0.32, 'f'], [0.32, 'm']]) {
@@ -439,16 +516,42 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
       }
       out.chariots.push(ch);
     }
-    game.tickers.add(dt => { for (const c of out.chariots) for (const h of c.horses) h.userData.mixer.update(dt * (out.rolling ? 1 : 0.25)); });
-    /** Place every chariot for a distance travelled d (metres); your chariot is last in line. */
-    out.placeChariots = (dist) => {
-      out.rolling = dist > 0 && dist < 62;
-      out.chariots.forEach((c, k) => {
-        const z = AVE.z - 108 - (11 - k) * 10 - dist; // the leader stops in the forecourt, short of the steps
-        c.group.position.set(AVE.x + (k % 2 ? 0.6 : -0.6) * 0, 0, z);
-        for (const [a, dx] of c.riders) { a.position.set(c.group.position.x + dx, 0.7, z + 0.1); a.setYaw(Math.PI); }
-      });
+    // horses step at the pace of their own chariot (and nearly stand when it stops)
+    game.tickers.add(dt => { for (const c of out.chariots) for (const h of c.horses) h.userData.mixer.update(dt * Math.max(0.2, Math.min(1.5, c.v / 1.8))); });
+    /**
+     * The procession. Every chariot is driven on its own: the front one sets off first and the rest follow in turn,
+     * each holding its gap to the one ahead, its pace drifting, weaving a little across the avenue, easing to a stop
+     * in its place in the forecourt. Wheels turn with the ground they cover; the body rocks on its springs.
+     */
+    const z0 = k => AVE.z - 108 - (11 - k) * 10;
+    let clock = 0;
+    const place = (c, k) => {
+      const z = z0(k) - c.s, x = AVE.x + c.lane + 0.3 * Math.sin(0.11 * c.s + c.c);
+      const dx = 0.3 * 0.11 * Math.cos(0.11 * c.s + c.c); // weave slope: x per metre forward
+      c.group.position.set(x, 0.006 * Math.abs(Math.sin(c.s * 2.6 + c.a)), z);
+      c.group.rotation.set(0, Math.atan2(dx, 1), 0.012 * Math.sin(clock * 1.4 + c.b));
+      c.group.updateMatrixWorld(true);
+      for (const [a, dx2] of c.riders) { const w = c.group.localToWorld(new THREE.Vector3(dx2, 0.7, 0.1)); a.position.copy(w); a.setYaw(c.group.rotation.y + Math.PI); }
     };
+    out.driveChariots = (dt, go = true) => {
+      clock += dt;
+      out.chariots.forEach((c, k) => {
+        let want = 0;
+        if (go && clock > c.start) {
+          want = 2.1 * (1 + 0.07 * Math.sin(0.31 * clock + c.a) + 0.04 * Math.sin(0.83 * clock + c.b));
+          const ahead = out.chariots[k - 1];
+          if (ahead) { const gap = (z0(k) - c.s) - (z0(k - 1) - ahead.s); want *= THREE.MathUtils.clamp((gap - 7) / 2.5, 0, 1.15); }
+          want = Math.min(want, Math.sqrt(Math.max(0, 2 * 0.55 * (c.stop - c.s)))); // ease into the forecourt
+        }
+        c.v += THREE.MathUtils.clamp(want - c.v, -0.9 * dt, 0.7 * dt);
+        const ds = c.v * dt; c.s += ds;
+        for (const w of c.wheels) w.rotation.x -= ds / 0.66; // rolling toward -z
+        place(c, k);
+      });
+      out.rolling = out.chariots.some(c => c.v > 0.05);
+    };
+    out.parked = () => out.chariots.every(c => c.v < 0.03 && c.s > c.stop - 0.5);
+    out.resetChariots = () => { clock = 0; out.chariots.forEach((c, k) => { c.s = 0; c.v = 0; place(c, k); }); };
     out.president = await game.spawn({ hero: true, sex: 'm', outfit: 'Peasant', hair: 'Hair_Beard', cloth: 0xf6f4ee, cloth2: 0xece8df, skin: SKIN[0], hairColor: 0xf0f0ee }, AVE.x, AVE.z - 302.5, 0);
     out.president.fixedY = true; out.president.position.y = 14.3; out.president.name = 'President Snow';
     const parLights = [0, 1, 2].map(k => { const l = new THREE.PointLight(0xffc8e0, 12, 50, 2); l.position.set(AVE.x, 18, AVE.z - 150 - k * 60); return l; });
@@ -456,7 +559,7 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
 
     // ── Training Center apartment ──
     game.loadProgress?.(0.85, 'Laying the table on the twelfth floor');
-    const apt = await built('tc_apartment'); apt.position.copy(APT); game.scene.add(apt);
+    const apt = await built('tc_apartment'); apt.position.copy(APT); game.scene.add(apt); apt.updateMatrixWorld(true);
     const P = APT, put = async (n, x, z, ry = 0, solid, opts = {}) => { const o = await prop(n, opts); o.position.set(P.x + x, opts.y ?? 0, P.z + z); o.rotation.y = ry; game.scene.add(o); seat(o, opts.y ?? 0); if (solid) world.solid(P.x + x, P.z + z, solid[0], solid[1], { h: solid[2] ?? 1 }); return o; };
     // the lounge, facing the wall screen
     await put('sofa_02', -3.4, -0.9, -Math.PI / 2, [0.85, 1.85]);
@@ -484,8 +587,8 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
     out.seats = [];
     const tableX = P.x + 3.8, tz0 = P.z - 0.6;
     for (const [dx, dz, ry] of [[-0.95, -0.9, Math.PI / 2], [0.95, -0.9, -Math.PI / 2], [-0.95, 0.4, Math.PI / 2], [0.95, 0.4, -Math.PI / 2], [0, 2.1, Math.PI]]) {
-      const c = await prop('dining_chair_02'); c.position.set(tableX + dx, 0, tz0 + dz); c.rotation.y = ry; game.scene.add(c); seat(c, 0);
-      out.seats.push([tableX + dx * 0.82, tz0 + dz * (dz === 2.1 ? 0.9 : 1), ry]);
+      const c = await prop('dining_chair_02'); c.position.set(tableX + dx, 0, tz0 + dz); c.rotation.y = ry; game.scene.add(c); seat(c, 0); solidFor(world, c, { pad: 0 });
+      out.seats.push(c);
     }
     world.solid(tableX, tz0, 1.35, 3.55, { h: 0.85 });
     for (const [n, dx, dz, y] of [['strawberry_chocolate_cake', 0, -1.25, 0.975], ['carrot_cake', 0, 0.95, 0.975], ['food_pomegranate_01', -0.07, -0.3, 0.8], ['food_pomegranate_01', 0.08, -0.2, 0.8], ['food_lychee_01', 0.02, -0.36, 0.8], ['food_kiwi_01', -0.06, -0.14, 0.8], ['brass_candleholders', 0, -0.72, 0.795], ['brass_vase_03', 0.02, 0.32, 0.795], ['brass_vase_03', -0.03, 0.42, 0.795]]) {
@@ -504,6 +607,15 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
     });
     const aptTv = new THREE.Mesh(new THREE.PlaneGeometry(2.56, 1.44), new THREE.MeshBasicMaterial({ map: recap, color: 0xbdbdbd, toneMapped: false }));
     aptTv.position.set(P.x - 6.932, 1.75, P.z - 0.9); aptTv.rotation.y = Math.PI / 2; game.scene.add(aptTv);
+    /** Loop the recorded parade on the screen (8 frames a second, a beat of black between runs); the painted card if nothing was recorded. */
+    out.recordedReel = () => {
+      const frames = game.tv.record?.frames || game.tv.lastReel || [];
+      game.tv.lastReel = frames;
+      if (!frames.length) return null;
+      let t = 0; const still = aptTv.material.map;
+      const f = dt => { t += dt; const i = Math.floor(t * 8) % (frames.length + 6); aptTv.material.map = i < frames.length ? frames[i].texture : still; aptTv.material.needsUpdate = true; };
+      game.tickers.add(f); return () => { game.tickers.delete(f); aptTv.material.map = still; };
+    };
     const menu = canvasTex((g, w, h) => {
       g.fillStyle = '#16101c'; g.fillRect(0, 0, w, h); g.fillStyle = '#e2b24c'; g.font = '700 26px Georgia'; g.textAlign = 'center'; g.fillText('Twelfth Floor · Menu', w / 2, 46);
       g.font = '17px Georgia'; g.fillStyle = '#f4e9f0'; g.textAlign = 'left';
@@ -512,7 +624,24 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
     const menuP = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.7), new THREE.MeshBasicMaterial({ map: menu, color: 0xcfcfcf, toneMapped: false }));
     menuP.position.set(P.x + 6.947, 1.45, P.z - 0.9); menuP.rotation.y = -Math.PI / 2; game.scene.add(menuP);
     const aw = (x, z, w, dd) => world.solid(P.x + x, P.z + z, w, dd, { h: 4 });
-    aw(-7.1, 0, 0.2, 9); aw(7.1, 0, 0.2, 9); aw(0, -4.6, 14, 0.2); aw(-3.95, 4.6, 6.3, 0.2); aw(3.95, 4.6, 6.3, 0.2);
+    aw(-7.1, 0, 0.2, 9); aw(7.1, -1.7, 0.2, 5.6); aw(7.1, 3.6, 0.2, 1.8); aw(0, -4.6, 14, 0.2); aw(-3.95, 4.6, 6.3, 0.2); aw(3.95, 4.6, 6.3, 0.2);
+    // the bedroom corridor behind the doorway: closed in on every side (the rooms are behind their doors)
+    aw(0, 6.85, 9.2, 0.2); aw(-4.6, 5.7, 0.2, 2.3); aw(4.6, 5.7, 0.2, 2.3);
+    // the lift: its doors are a wall while shut; the car behind them is closed on its other three sides
+    const liftWall = aw(7.1, 1.5, 0.2, 2.0); liftWall.tag = 'the lift doors';
+    aw(9.0, 1.5, 0.2, 2.4); aw(8.0, 0.35, 2.0, 0.1); aw(8.0, 2.65, 2.0, 0.1);
+    const liftL = apt.getObjectByName('lift_l'), liftR = apt.getObjectByName('lift_r'), l0 = liftL?.position.z, r0 = liftR?.position.z;
+    let liftK = 0, liftTo = 0;
+    out.openLift = to => { liftTo = to; };
+    game.tickers.add(dt => {
+      if (liftK === liftTo) return;
+      liftK = liftTo > liftK ? Math.min(liftTo, liftK + dt / 1.2) : Math.max(liftTo, liftK - dt / 1.4);
+      const e = liftK * liftK * (3 - 2 * liftK);
+      if (liftL) liftL.position.z = l0 - 0.95 * e; if (liftR) liftR.position.z = r0 + 0.95 * e;
+      liftWall.disabled = liftK > 0.6;
+    });
+    // the city far below the glass at night: streets as lines of light, a scatter of moving car lights
+    out.cityLights = cityAtNight(); out.cityLights.visible = false; out.skyline.add(out.cityLights);
     const aptLights = [[-4.9, -0.9, 0xffd8b0, 4.4], [3.8, -0.6, 0xffeedd, 3.6], [3.8, 3.4, 0xffe0c0, 3.0], [-3.8, 3.2, 0xffe0c0, 2.4], [0, 5.6, 0xfff0e0, 1.5]].map(([x, z, c, i]) => { const l = new THREE.PointLight(c, i, 9, 2); l.position.set(P.x + x, 2.8, P.z + z); return l; });
     game.zoneLights(aptLights, P, 14);
 

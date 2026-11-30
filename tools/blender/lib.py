@@ -127,6 +127,7 @@ def metre_uvs(ob, scale=1.0):
     me = ob.data
     if not me.uv_layers:
         me.uv_layers.new(name='UVMap')
+    if me.uv_layers.active is None: me.uv_layers.active_index = 0   # joined parts can leave none active
     uv = me.uv_layers.active.data
     mw = ob.matrix_world
     for poly in me.polygons:
@@ -182,8 +183,11 @@ def bake_ao(objs, samples=24, distance=0.5, strength=0.55, start=0.03):
             col.data[v.index].color = (occ, occ, occ, 1.0)
 
 
-def finish(objs, uv_scale=1.0, ao=True):
+def finish(objs, uv_scale=1.0, ao=True, smooth=()):
+    """Apply modifiers, metre UVs, baked AO. Objects named in `smooth` (cloth, cushions) get smooth shading."""
     for o in objs:
+        if o.name in smooth and o.type == 'MESH':
+            for poly in o.data.polygons: poly.use_smooth = True
         for md in list(o.modifiers):
             try:
                 _apply(o, md)

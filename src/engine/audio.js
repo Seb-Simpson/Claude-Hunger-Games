@@ -5,16 +5,29 @@ import { Music } from './music.js';
  * Everything routes through a lowpass so the world can go underwater when your name is called.
  */
 export class Audio {
-  constructor() { this.ctx = null; this.beds = {}; this.targets = {}; }
+  constructor() {
+    this.ctx = null; this.beds = {}; this.targets = {};
+    // the player's volumes (pause menu), kept in this browser
+    this.volumes = { music: 0.8, sound: 1 };
+    try { Object.assign(this.volumes, JSON.parse(localStorage.getItem('hg-volume') || '{}')); } catch { /* defaults */ }
+  }
+
+  /** Set and remember volumes: { music, sound } each 0..1 (sound is everything but the score). */
+  setVolumes(v) {
+    Object.assign(this.volumes, v);
+    try { localStorage.setItem('hg-volume', JSON.stringify(this.volumes)); } catch { /* not saved: still applies now */ }
+    if (this.ctx) { this.music?.setVolume(this.volumes.music); this.master.gain.setTargetAtTime(0.9 * this.volumes.sound, this.ctx.currentTime, 0.05); }
+  }
 
   unlock() {
     if (this.ctx) { this.ctx.resume(); return; }
     const ctx = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
-    this.master = ctx.createGain(); this.master.gain.value = 0.9;
+    this.master = ctx.createGain(); this.master.gain.value = 0.9 * this.volumes.sound;
+    this.out = ctx.createGain(); // music bypasses the effects volume: it has its own
     this.lp = ctx.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 20000; this.lp.Q.value = 0.4;
     this.verb = this.#reverb(2.6);
     this.wet = ctx.createGain(); this.wet.gain.value = 0.18;
-    this.master.connect(this.lp); this.lp.connect(ctx.destination);
+    this.master.connect(this.lp); this.out.connect(this.lp); this.lp.connect(ctx.destination);
     this.wet.connect(this.verb); this.verb.connect(this.lp);
     this.noiseBuf = this.#noise(4, 'pink');
     this.brownBuf = this.#noise(4, 'brown');
@@ -128,6 +141,11 @@ export class Audio {
     else if (kind === 'thunk') { noise(this.brownBuf, 600, 200, 'lowpass', 1, 0.9, 0.002, 0.09); tone(220, 140, 'sine', 0.25, 0.002, 0.08); }
     else if (kind === 'land') noise(this.brownBuf, 400, 150, 'lowpass', 0.7, 0.8, 0.003, 0.12);
     else if (kind === 'whiff') noise(this.noiseBuf, 900, 3000, 'bandpass', 1.5, 0.22, 0.03, 0.12);
+    // doors: a dry hinge creak rising in pitch as it swings, a wooden knock as it shuts against the stops
+    else if (kind === 'creak') { tone(170, 260, 'sawtooth', 0.035, 0.08, 0.55); noise(this.noiseBuf, 700, 1100, 'bandpass', 9, 0.08, 0.1, 0.5, 0.6); }
+    else if (kind === 'thud') { noise(this.brownBuf, 260, 90, 'lowpass', 0.9, 0.9, 0.002, 0.16); tone(95, 70, 'sine', 0.3, 0.002, 0.14); }
+    else if (kind === 'ding') { tone(1318, 1318, 'sine', 0.18, 0.005, 1.2); setTimeout(() => this.sfx?.('dong', loud), 260); }
+    else if (kind === 'dong') tone(1046, 1046, 'sine', 0.16, 0.005, 1.4);
     else if (kind === 'cannon') { noise(this.brownBuf, 200, 40, 'lowpass', 0.7, 2.2, 0.005, 2.2); tone(60, 30, 'sine', 1.2, 0.005, 1.6); const w = this.ctx.createGain(); w.gain.value = 0.6; }
   }
 

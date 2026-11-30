@@ -99,24 +99,47 @@ def window(name, x, z, w, h, face_y, lit, sign=-1, rotz=0.0, cx=None):
     return parts
 
 
-def door(name, x, face_y, w=0.9, h=2.0, sign=-1, leaf_material='tex:dark_wood:1.6'):
-    """Panelled door in a frame, with a knob, a lock plate and a threshold."""
+def door(name, x, face_y, w=1.0, h=2.08, sign=-1, depth=0.135, leaf_material='tex:dark_wood:1.6'):
+    """A door that closes properly: linings through the wall's thickness, stops the leaf shuts against, casings on
+    both faces, a sill, and a leaf hung 3 mm off the linings. Nothing to see through round the edges.
+    The opening is w x h (the cut in the cladding); `sign` points outside; the leaf sits by the inside face and
+    swings inward. Parts named *_leaf / *_panel / *_knob / *_plate make up the leaf (see house(interior=True))."""
     parts = []
     trim = 'tex:dark_wood:1.6'
-    out = face_y + sign * 0.06
-    parts.append(box(f'{name}_head', (w + 0.16, 0.06, 0.09), loc=(x, out, FOUND + h + 0.045), material=trim, bevel=0.008))
+    t, lt = 0.035, 0.045                      # lining and leaf thickness
+    y_out = face_y + sign * 0.03              # outer face of the cladding
+    y_in = face_y - sign * (depth - 0.03)     # inner face of the wall
+    ymid, D = (y_out + y_in) / 2, abs(y_in - y_out)
+    cw, ch = w - 2 * t, h - t                 # clear opening inside the linings
+    floor = FOUND + (0.03 if depth > 0.1 else 0.0)
     for sx in (-1, 1):
-        parts.append(box(f'{name}_jamb{sx}', (0.08, 0.06, h), loc=(x + sx * (w / 2 + 0.04), out, FOUND + h / 2), material=trim, bevel=0.008))
-    leaf_y = face_y + sign * 0.02
-    parts.append(box(f'{name}_leaf', (w, 0.045, h), loc=(x, leaf_y, FOUND + h / 2), material=leaf_material))
-    for (pz, ph) in ((0.25, 0.55), (0.95, 0.85)):  # raised panels, lower and upper
+        parts.append(box(f'{name}_lining{sx}', (t, D, h), loc=(x + sx * (w / 2 - t / 2), ymid, FOUND + h / 2), material=trim))
+    parts.append(box(f'{name}_linhead', (w, D, t), loc=(x, ymid, FOUND + h - t / 2), material=trim))
+    parts.append(box(f'{name}_sill', (cw, D, floor - FOUND + 0.012), loc=(x, ymid, (FOUND + floor + 0.012) / 2), material='tex:weathered_planks:1.8', bevel=0.003))
+    # stops: strips on the linings just outside the closed leaf (it shuts against them, so no light gets past)
+    ys = y_in + sign * (0.008 + lt + 0.002 + 0.015)
+    for sx in (-1, 1):
+        parts.append(box(f'{name}_stop{sx}', (0.02, 0.03, ch), loc=(x + sx * (cw / 2 - 0.01), ys, FOUND + ch / 2), material=trim))
+    parts.append(box(f'{name}_stophead', (cw, 0.03, 0.02), loc=(x, ys, FOUND + ch - 0.01), material=trim))
+    # casings on both faces cover the joint between lining and wall
+    for face, yy in (('o', y_out + sign * 0.0125), ('i', y_in - sign * 0.0125)):
+        parts.append(box(f'{name}_case{face}h', (w + 0.2, 0.025, 0.1), loc=(x, yy, FOUND + h + 0.05), material=trim, bevel=0.006))
         for sx in (-1, 1):
-            parts.append(box(f'{name}_panel{pz}{sx}', (w * 0.36, 0.02, ph), loc=(x + sx * w * 0.22, leaf_y + sign * 0.03, FOUND + pz + ph / 2), material=leaf_material, bevel=0.012))
-    knob = cylinder(f'{name}_knob', 0.032, 0.05, loc=(x + w * 0.38, leaf_y + sign * 0.06, FOUND + 1.0), material='flat:#5a4a30:0.35', rot=(math.pi / 2, 0, 0), verts=12)
-    plate = box(f'{name}_plate', (0.05, 0.01, 0.16), loc=(x + w * 0.38, leaf_y + sign * 0.03, FOUND + 1.0), material='flat:#3a3026:0.4')
-    parts += [knob, plate]
+            parts.append(box(f'{name}_case{face}{sx}', (0.1, 0.025, h), loc=(x + sx * (w / 2 + 0.05), yy, FOUND + h / 2), material=trim, bevel=0.006))
+    # the leaf: 3 mm clear of the linings and head, 8 mm over the sill
+    leaf_y = y_in + sign * (0.008 + lt / 2)
+    lw, lh, lz = cw - 0.006, ch - 0.003 - (floor - FOUND + 0.02), floor + 0.02
+    parts.append(box(f'{name}_leaf', (lw, lt, lh), loc=(x, leaf_y, lz + lh / 2), material=leaf_material, bevel=0.004))
+    for (pz, ph) in ((0.22, 0.6), (0.95, 0.85)):  # raised panels, lower and upper, on both faces
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                parts.append(box(f'{name}_panel{pz}{sx}{sy}', (lw * 0.36, 0.012, ph), loc=(x + sx * lw * 0.22, leaf_y + sy * (lt / 2 + 0.004), lz + pz + ph / 2), material=leaf_material, bevel=0.01))
+    for sy in (-1, 1):
+        kx = x + lw / 2 - 0.08
+        parts.append(cylinder(f'{name}_knob{sy}', 0.03, 0.05, loc=(kx, leaf_y + sy * (lt / 2 + 0.035), FOUND + 1.0), material='flat:#5a4a30:0.35', rot=(math.pi / 2, 0, 0), verts=14))
+        parts.append(box(f'{name}_plate{sy}', (0.05, 0.008, 0.16), loc=(kx, leaf_y + sy * (lt / 2 + 0.004), FOUND + 1.0), material='flat:#3a3026:0.4'))
     parts.append(box(f'{name}_step', (w + 0.4, 0.35, 0.16), loc=(x, face_y + sign * 0.2, 0.08 + FOUND - 0.16), material='tex:concrete_floor_worn_001:3', bevel=0.02))
-    return parts
+    return parts, (x - cw / 2, y_in + sign * 0.008)   # hinge line: the inside edge of the leaf on its left
 
 
 def corrugated(name, w, length, pitch=0.076, amp=0.012, material='tex:corrugated_iron_02:2.5'):
@@ -192,7 +215,7 @@ def inside(w, d, H, door_x, win_x, ww, wh, win_z):
              ('in_l', (t, d - 0.1, H), (-w / 2 + 0.08, 0, FOUND + H / 2)), ('in_r', (t, d - 0.1, H), (w / 2 - 0.08, 0, FOUND + H / 2))]
     objs = {n: box(n, s, loc=l, material=inner) for (n, s, l) in walls}
     # openings: door and windows go right through
-    boolean_cut(objs['in_front'], box('c1', (0.98, 0.4, 2.06), loc=(door_x, -d / 2 + 0.08, FOUND + 1.03)))
+    boolean_cut(objs['in_front'], box('c1', (1.0, 0.4, 2.08), loc=(door_x, -d / 2 + 0.08, FOUND + 1.04)))
     boolean_cut(objs['in_front'], box('c2', (ww + 0.02, 0.4, wh + 0.02), loc=(win_x, -d / 2 + 0.08, win_z)))
     boolean_cut(objs['in_back'], box('c3', (ww + 0.02, 0.4, wh + 0.02), loc=(0, d / 2 - 0.08, win_z)))
     for n in ('in_l', 'in_r'):
@@ -250,15 +273,14 @@ def house(name, w=6.0, d=5.0, lit=False, porch=True, paint=None, seed=1, interio
             parts.append(box(f'cornerA{sx}{sy}', (0.11, 0.025, H), loc=(sx * (w / 2 - 0.035), sy * (d / 2 + 0.035), FOUND + H / 2), material='tex:weathered_planks:1.8', bevel=0.004))
             parts.append(box(f'cornerB{sx}{sy}', (0.025, 0.11, H), loc=(sx * (w / 2 + 0.035), sy * (d / 2 - 0.035), FOUND + H / 2), material='tex:weathered_planks:1.8', bevel=0.004))
     parts += window('wf', win_x, win_z, ww, wh, -d / 2, lit, -1)
-    door_parts = door('door', door_x, -d / 2, sign=-1)
+    door_parts, (hinge_x, hinge_y) = door('door', door_x, -d / 2, sign=-1, depth=0.135 if interior else 0.07)
     if interior:
-        # the leaf hangs from a hinge so the game can swing it open; everything else stays in the shell
+        # the leaf hangs from its hinge line so the game can swing it open; everything else stays in the shell
         leaf = [p for p in door_parts if any(k in p.name for k in ('_leaf', '_panel', '_knob', '_plate'))]
         door_parts = [p for p in door_parts if p not in leaf]
-        hinge_x = door_x - 0.45
-        for p in leaf: p.location.x -= hinge_x; p.location.y -= (-d / 2)
+        for p in leaf: p.location.x -= hinge_x; p.location.y -= hinge_y
         from lib import set_origin
-        lf = join(leaf, 'door_leaf'); set_origin(lf, (0.0, 0.0, 0.0)); lf.location = (hinge_x, -d / 2, 0); lf['separate'] = True
+        lf = join(leaf, 'door_leaf'); set_origin(lf, (0.0, 0.0, 0.0)); lf.location = (hinge_x, hinge_y, 0); lf['separate'] = True
         parts.append(lf)
     parts += door_parts
     # back and end windows (built facing -Y, then rotated into place)

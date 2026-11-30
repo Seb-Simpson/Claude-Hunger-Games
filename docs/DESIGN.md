@@ -216,7 +216,8 @@ Every object in a scene is there for a reason a player could guess. Before anyth
 
 | Place | What's there | Why |
 |---|---|---|
-| Home | bed with the blue dress laid out; curtain drawn back on its wire; stove with a pot; table with jug, bowl, lantern, onion, board | Morning of the reaping: Mother has laid out the dress; breakfast things are out |
+| Home | iron bed with a thin ticking mattress, a pillow and a patchwork quilt, the blue dress laid out on it (collar, buttons, sash; cloth-simulated); curtain drawn back on its wire; stove with a pot; table with jug, bowl, lantern, onion, board, a stool at it; a door with linings and stops, a crack open for the morning air and shut until you're dressed | Morning of the reaping: Mother has laid out the dress; breakfast things are out |
+| District edges | the chain-link fence with barbed wire behind the Seam's last yards; Peacekeeper barricades across the alleys and side streets off the square, a guard at each post; the stage steps held until you're called | Why you can't walk off into the hills, and the first thing you'd see if you tried |
 | Goodbye room | armchairs either side of a cold fireplace; sofa; rug worn pale from the door; portraits of past mayors and the President; a corridor behind the door | A room the Capitol keeps for show; visitors are walked in from the corridor |
 | Sleeper | a made-up berth, luggage rack, writing table with lamp and welcome tray (carafe, glass), a wardrobe of Capitol clothes | Tributes arrive with nothing; the Capitol has already dressed them |
 | Dining car | table laid for four (Escort, Mentor, you, Tam); lamb in sauce, orange ice, pomegranates, bread; candelabra; desserts on the window sideboard; decanters by the mentor's seat | Tonight's dinner, exactly as the narration describes it |
@@ -230,13 +231,15 @@ Rules:
 
 ## 8. Testing
 
+See **docs/QUALITY.md**: set notes before building, the helpers that keep things physically true, the measured
+audit and photo tour (`tools/qa/tour.cjs`), the focused labs, and the in-game playtest notes (B).
+
 - `?fast` runs the story without drawing (screenshots render on demand). A full chapter runs in 1–2 minutes.
-- `?qa` adds the logic checker: floating or sunk props, blocked cutscene shots, impossible routes. `__qa.summary()` lists findings.
-- Workflow: fast QA run of both chapters after every change, then a rendered look at the moments that changed.
+- `?qa` adds the checks (`__qa.check()` at any moment; `__qa.summary()` for everything found).
 
 | Remake Centre | a 6 x 6 m private prep suite: panelled blush walls, a marble-topped vanity with one wide mirror (a live reflection) ringed with bulbs, glass-shelf niches of towels and products, a wash station with basin and tap, the prep trolley by the chair, the stylist's rail of covered costumes and a folding screen, a sofa under a candy painting, the Capitol feed on the wall, a door out to a lit corridor | the prep team works on you here; the stylist meets you here; every object is something a salon uses |
 | City Circle | a 300 m marble avenue; pavements of lamp standards and flower urns; eight-tier grandstands with bunting fans, aisles and striped canopies; Capitol townhouses (lit shopfronts, balconies, roof gardens) behind; banner masts; two giant screens above the canopies showing the live feed; the President's mansion (rusticated base, giant columns, pediment with the seal, the balcony and its red-draped French doors, banners, dome, gilded statues) closing the far end | built for one thing: the parade; the leading chariot stops in the forecourt below the balcony |
-| Training Center, floor 12 | a coffered, panelled room with one wall all glass toward the city; a lounge facing the wall screen (tonight: parade highlights); a table under a white cloth laid for five (chargers, plates, cutlery, goblets), food on gold stands; a sideboard under a painting; plants, a sculpture; the menu panel and the lift on the right wall; the bedroom corridor through the back doorway | the city likes to look in; tributes are fed like guests |
+| Training Center, floor 12 | reached by lift (you arrive in the car and the gold doors part); the top floor of the tower, the city lit 45 m below the glass with the tower's stone ledge outside; a coffered, panelled room; a lounge facing the wall screen (tonight: the parade as the Capitol broadcast it, recorded from the live feed); a table under a white cloth laid for five (chargers, plates, cutlery, goblets), food on gold stands; a sideboard under a painting; plants, a sculpture; the menu panel and the lift on the right wall; the bedroom corridor through the back doorway, closed in, three bedroom doors (yours opens) | the city likes to look in; tributes are fed like guests |
 
 
 ## 9. Movement and combat (training, then the arena)

@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><title>Music lab</title><body style="background:#111;color:#ddd;font:14px monospace"><pre id="o"></pre>
+<script type="module">
+import { Audio } from '/src/engine/audio.js';
+// Plays a piece and measures it: loudness per second (RMS dBFS), peak, clipping. __lab.measure('anthem', 12)
+const a = new Audio(); a.unlock();
+const an = a.ctx.createAnalyser(); an.fftSize = 2048; a.lp.connect(an);
+window.__lab = {
+  async measure(piece, seconds = 10, arg) {
+    await a.music.ready; a.music.stop(0.01);
+    const loaded = Object.keys(a.music.inst).length;
+    a.music[piece](arg);
+    const buf = new Float32Array(an.fftSize), out = []; let peak = 0, clip = 0;
+    for (let s = 0; s < seconds; s++) {
+      let sum = 0, n = 0;
+      for (let k = 0; k < 20; k++) { await new Promise(r => setTimeout(r, 50)); an.getFloatTimeDomainData(buf); for (const v of buf) { sum += v * v; n++; peak = Math.max(peak, Math.abs(v)); if (Math.abs(v) > 0.99) clip++; } }
+      out.push(+(10 * Math.log10(sum / n + 1e-12)).toFixed(1));
+    }
+    a.music.stop(0.05);
+    return { piece, loaded, rmsDb: out, peak: +peak.toFixed(3), clipped: clip };
+  },
+};
+window.__ready = true;
+</script>

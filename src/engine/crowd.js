@@ -26,12 +26,18 @@ async function bake(spec, clip, t, detail = 0.3, ratio = 1) {
   const a = mixer.clipAction(CLIPS[clip] || CLIPS.idle); a.play(); mixer.setTime(t * (a.getClip().duration || 1));
   object.updateMatrixWorld(true); mesh.skeleton.update();
   const g = mesh.geometry, P = g.attributes.position, idx = g.index.array;
-  const parts = { cloth: [], skin: [], hair: [] };
+  // five parts, each its own colour per person: top, legs (a two-tone outfit reads as clothes, one colour as a
+  // mannequin), skin, hair and brows, and the eyes (kept dark so a face has a face)
+  const parts = { cloth: [], legs: [], skin: [], hair: [], eyes: [] }, legsFlag = mesh.userData.legs;
   for (const gr of g.groups) {
-    const slot = mesh.material[gr.materialIndex].name, kind = slot === 'cloth' ? 'cloth' : (slot === 'hair' || slot === 'brows') ? 'hair' : 'skin';
-    const out = new Float32Array(gr.count * 3);
-    for (let k = 0; k < gr.count; k++) { const i = idx[gr.start + k]; v.fromBufferAttribute(P, i); mesh.applyBoneTransform(i, v); v.applyMatrix4(mesh.matrixWorld); out[k * 3] = v.x; out[k * 3 + 1] = v.y; out[k * 3 + 2] = v.z; }
-    parts[kind].push(out);
+    const slot = mesh.material[gr.materialIndex].name;
+    const base = slot === 'cloth' ? 'cloth' : (slot === 'hair' || slot === 'brows') ? 'hair' : slot === 'eyes' ? 'eyes' : 'skin';
+    const outs = { cloth: [], legs: [], skin: [], hair: [], eyes: [] };
+    for (let k = 0; k < gr.count; k += 3) {
+      const kind = base === 'cloth' && legsFlag?.[idx[gr.start + k]] ? 'legs' : base;
+      for (let j = 0; j < 3; j++) { const i = idx[gr.start + k + j]; v.fromBufferAttribute(P, i); mesh.applyBoneTransform(i, v); v.applyMatrix4(mesh.matrixWorld); outs[kind].push(v.x, v.y, v.z); }
+    }
+    for (const [kind, arr] of Object.entries(outs)) if (arr.length) parts[kind].push(new Float32Array(arr));
   }
   const merged = {};
   for (const [k, list] of Object.entries(parts)) {
@@ -55,6 +61,8 @@ export async function bakedCrowd(templates, people, { cast = false, detail = 0.1
   const group = new THREE.Group();
   const mats = {
     cloth: new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.05 }),
+    legs: new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0.03 }),
+    eyes: new THREE.MeshStandardMaterial({ color: 0x241c18, roughness: 0.3 }),
     skin: new THREE.MeshStandardMaterial({ roughness: 0.6 }),
     hair: new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.1 }),
   };
@@ -66,7 +74,7 @@ export async function bakedCrowd(templates, people, { cast = false, detail = 0.1
     const meshes = {};
     for (const [k, geo] of Object.entries(geos)) {
       const im = new THREE.InstancedMesh(geo, mats[k], mine.length); im.castShadow = cast; im.receiveShadow = true;
-      mine.forEach((p, i) => im.setColorAt(i, new THREE.Color(k === 'cloth' ? p.cloth : k === 'skin' ? p.skin : p.hair)));
+      if (k !== 'eyes') mine.forEach((p, i) => im.setColorAt(i, new THREE.Color(k === 'cloth' ? p.cloth : k === 'legs' ? (p.cloth2 ?? new THREE.Color(p.cloth).multiplyScalar(0.55).getHex()) : k === 'skin' ? p.skin : p.hair)));
       group.add(im); meshes[k] = im;
     }
     batches.push({ meshes, people: mine });

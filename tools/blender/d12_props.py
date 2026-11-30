@@ -28,34 +28,135 @@ def tube(name, points, r, material, segs=8):
     return ob
 
 
-def dress():
-    """A blue dress laid on the bed: a dress-shaped cloth dropped by simulation so it drapes over the edge."""
-    reset()
-    # outline: shoulders, short sleeves, waist, flared skirt (in metres, laid along X)
-    outline = [(0.0, -0.17), (0.04, -0.26), (0.2, -0.27), (0.22, -0.2), (0.42, -0.16), (1.05, -0.42), (1.08, 0.0),
-               (1.05, 0.42), (0.42, 0.16), (0.22, 0.2), (0.2, 0.27), (0.04, 0.26), (0.0, 0.17), (0.03, 0.0)]
-    bm = bmesh.new()
-    vs = [bm.verts.new((x, y, 0)) for x, y in outline]
-    f = bm.faces.new(vs)
-    bmesh.ops.triangulate(bm, faces=[f])
-    for _ in range(4):
-        bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=1, use_grid_fill=True)
-    ob = obj_from_bm(bm, 'dress', 'flat:#5d82b8:0.8')
-    # the bed top it lands on: dress partly hangs over the long edge
-    bed = box('bedtop', (2.0, 0.9, 0.5), loc=(0.45, 0.25, -0.27), material=None)
-    ob.location = (0.0, 0.0, 0.06); ob.rotation_euler = (0, 0, 0.12)
-    cl = ob.modifiers.new('cloth', 'CLOTH'); cl.settings.quality = 6; cl.settings.mass = 0.2; cl.settings.tension_stiffness = 8; cl.settings.bending_stiffness = 0.6
+# The family bed: the Poly Haven iron frame (old_bed_frame) has only its wire spring, 0.49 m up, 0.86 x 1.9 m inside,
+# headboard at +Y. Bedding and the dress are built in the frame's own coordinates, so the game gives them the bed's
+# transform and they sit exactly on it.
+SPRING = 0.49
+MATTRESS_TOP = SPRING + 0.15
+
+
+def _sim(cloth_obj, colliders, frames=60, mass=0.25, tension=10, bend=0.5, self_col=False, pin=None, friction=12):
+    cl = cloth_obj.modifiers.new('cloth', 'CLOTH'); st = cl.settings
+    st.quality = 8; st.mass = mass; st.tension_stiffness = tension; st.compression_stiffness = tension; st.bending_stiffness = bend
+    st.air_damping = 2.0
     cl.collision_settings.distance_min = 0.004
-    bed.modifiers.new('col', 'COLLISION'); bed.collision.thickness_outer = 0.004
-    scn = bpy.context.scene; scn.frame_start = 1; scn.frame_end = 50
-    for fr in range(1, 46): scn.frame_set(fr)
-    _apply(ob, cl)
-    sol = ob.modifiers.new('thick', 'SOLIDIFY'); sol.thickness = 0.004
-    ob.modifiers.new('smooth', 'SMOOTH').iterations = 2
+    cl.collision_settings.use_self_collision = self_col
+    if self_col: cl.collision_settings.self_distance_min = 0.003
+    if pin: st.vertex_group_mass = pin
+    for c in colliders:
+        c.modifiers.new('col', 'COLLISION'); c.collision.thickness_outer = 0.004; c.collision.cloth_friction = friction
+    scn = bpy.context.scene; scn.frame_start = 1; scn.frame_end = frames + 2
+    for fr in range(1, frames + 1): scn.frame_set(fr)
+    _apply(cloth_obj, cl)
+    # a cloth that slid off or fell through its support is a broken asset: stop the build rather than export it
+    top = max(max((c.matrix_world @ v.co).z for v in c.data.vertices) for c in colliders)
+    zs = [(cloth_obj.matrix_world @ v.co).z for v in cloth_obj.data.vertices]
+    if max(zs) < top - 0.02:
+        raise RuntimeError(f'{cloth_obj.name}: cloth fell off its support (top {max(zs):.2f} m, support {top:.2f} m)')
+
+
+def _grid(name, w, l, nx, ny, z, material, loc=(0, 0)):
+    bm = bmesh.new()
+    vs = [[bm.verts.new((loc[0] - w / 2 + w * i / nx, loc[1] - l / 2 + l * j / ny, z)) for i in range(nx + 1)] for j in range(ny + 1)]
+    for j in range(ny):
+        for i in range(nx): bm.faces.new((vs[j][i], vs[j][i + 1], vs[j + 1][i + 1], vs[j + 1][i]))
+    return obj_from_bm(bm, name, material)
+
+
+def bedding():
+    """A thin striped mattress, a lumpy pillow, a worn quilt thrown over and hanging off the sides (cloth sim)."""
+    reset(); random.seed(3)
+    parts = []
+    mat_ = box('mattress', (0.86, 1.9, MATTRESS_TOP - SPRING), loc=(0, 0, (SPRING + MATTRESS_TOP) / 2), material='fabric:ticking:0.5:#5d6b7e', bevel=0.04, segs=3)
+    parts.append(mat_)
+    # ticking piping round the top edge
+    for sy in (-1, 1):
+        parts.append(box(f'pipe{sy}', (0.86, 0.012, 0.012), loc=(0, sy * 0.95, MATTRESS_TOP - 0.02), material='flat:#8a8170:0.9'))
+    # pillow: a soft block squashed into a plump, slightly dented cushion
+    bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.0)
+    for v in bm.verts: v.co = Vector((v.co.x * 0.62, v.co.y * 0.38, v.co.z * 0.16))
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=6, use_grid_fill=True)
+    for v in bm.verts:
+        nx, ny = v.co.x / 0.31, v.co.y / 0.19
+        v.co.z *= max(0.25, 1 - 0.55 * (nx * nx) ** 2 - 0.35 * (ny * ny) ** 2)
+        v.co.z -= 0.03 * math.exp(-((v.co.x - 0.05) ** 2 + v.co.y ** 2) / 0.02)   # where a head lies
+    pil = obj_from_bm(bm, 'pillow', 'fabric:cotton:0.3:#e2dccd')
+    pil.location = (0.02, 0.7, MATTRESS_TOP + 0.075); pil.rotation_euler = (0.12, 0, 0.04)
+    pil.modifiers.new('smooth', 'SMOOTH').iterations = 3
+    parts.append(pil)
+    # quilt: dropped over the lower two thirds, so it drapes over both sides and the foot
+    quilt = _grid('quilt', 1.4, 1.55, 48, 52, MATTRESS_TOP + 0.05, 'fabric:quilt:0.9:#8a7458', loc=(0.0, -0.36))
+    for v in quilt.data.vertices: v.co.z += 0.02 * math.sin(v.co.x * 9) * math.sin(v.co.y * 7)
+    _sim(quilt, [mat_], frames=60, mass=0.3, tension=8, bend=0.08, friction=80)
+    quilt.modifiers.new('thick', 'SOLIDIFY').thickness = 0.012
+    quilt.modifiers.new('smooth', 'SMOOTH').iterations = 1
+    parts.append(quilt)
+    for o in (mat_,):
+        if 'col' in o.modifiers: o.modifiers.remove(o.modifiers['col'])
+    finish(parts, smooth=('pillow', 'quilt', 'mattress'))
+    export('home_bedding', parts)
+    return quilt
+
+
+def dress():
+    """Her mother's blue dress, laid out on the quilt for her: a real two-layer garment (front and back stitched at
+    the shoulders, sides and sleeves), dropped by cloth simulation so the skirt settles in soft folds and the hem
+    hangs over the side of the bed. White collar, buttons down the bodice, a sash at the waist, gathers at the skirt."""
+    reset(); random.seed(5)
+    # half-outline (x along the dress from neckline 0 to hem 1.0, y across), mirrored: shoulder, sleeve, armpit, waist, hem
+    half = [(0.0, 0.07), (0.015, 0.17), (0.03, 0.2), (0.17, 0.29), (0.2, 0.2), (0.4, 0.15), (0.45, 0.165), (1.0, 0.42)]
+    outline = half + [(x, -y) for (x, y) in reversed(half)]
+    bm = bmesh.new()
+    front = [bm.verts.new((x, y, 0.008)) for x, y in outline]
+    back = [bm.verts.new((x, y, -0.008)) for x, y in outline]
+    ff = bm.faces.new(front); fb = bm.faces.new(list(reversed(back)))
+    n = len(outline)
+    for i in range(n):   # stitch round the edge; the neck stays a little open
+        a, b2 = i, (i + 1) % n
+        if outline[a][0] == 0.0 and outline[b2][0] == 0.0: continue
+        bm.faces.new((front[a], front[b2], back[b2], back[a]))
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    for _ in range(4): bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=1, use_grid_fill=True)
+    ob = obj_from_bm(bm, 'dress', 'fabric:cotton:0.22:#5a80bd')
+    # gathers below the waist on both layers, fading toward the hem
+    for v in ob.data.vertices:
+        x, y = v.co.x, v.co.y
+        if x > 0.45: v.co.z += (0.012 * math.sin(y * 70)) * (1 - (x - 0.45) / 0.8) * (1 if v.co.z > 0 else -1)
+    # laid out along the bed: collar just below the pillow, skirt toward the foot, its sides falling over both edges
+    ob.rotation_euler = (0, 0, -math.pi / 2 + 0.12); ob.location = (-0.02, 0.45, MATTRESS_TOP + 0.12)
+    bpy.context.view_layer.update()
+    # the bed it lands on: the mattress with the quilt over it
+    bed = box('bedtop', (0.9, 1.9, 0.2), loc=(0, 0, MATTRESS_TOP + 0.012 - 0.1), material=None, bevel=0.05, segs=3)
+    pre = [v.co.copy() for v in ob.data.vertices]          # vertex order survives the simulation
+    _sim(ob, [bed], frames=60, mass=0.15, tension=15, bend=0.1, self_col=True, friction=60)
     bpy.data.objects.remove(bed, do_unlink=True)
-    # a folded collar band and a sash at the waist, so it reads as a dress rather than a sheet
-    finish([ob], ao=False)
-    export('dress', [ob])
+    me, mw = ob.data, ob.matrix_world
+    rot = mw.to_3x3().normalized()
+
+    def at(x, y):
+        """where a point of the front layer (in the flat pattern) ended up, and which way that cloth faces"""
+        best, bd = 0, 1e9
+        for i, c in enumerate(pre):
+            if c.z <= 0: continue
+            d = (c.x - x) ** 2 + (c.y - y) ** 2
+            if d < bd: best, bd = i, d
+        v = me.vertices[best]
+        n = (rot @ v.normal).normalized()
+        if n.z < 0: n = -n
+        return mw @ v.co, n
+    parts = [ob]
+    for k, x in enumerate((0.07, 0.14, 0.21, 0.28, 0.35)):        # five cloth-covered buttons
+        p, n = at(x, 0.0)
+        btn = cylinder(f'button{k}', 0.009, 0.005, loc=p + n * 0.007, material='flat:#e9e4d8:0.5', verts=12)
+        btn.rotation_euler = n.to_track_quat('Z', 'Y').to_euler()
+        parts.append(btn)
+    collar = [at(0.03 + 0.04 * (1 - math.cos(t * math.pi / 2)) , 0.14 * t)[0] for t in [i / 6 - 1 for i in range(13)]]
+    collar = [p + Vector((0, 0, 0.008)) for p in collar]
+    parts.append(tube('collar', [tuple(p) for p in collar], 0.013, 'fabric:cotton:0.2:#efeae0'))
+    sash = [at(0.43, y)[0] + Vector((0, 0, 0.008)) for y in [i * 0.035 - 0.175 for i in range(11)]]
+    parts.append(tube('sash', [tuple(p) for p in sash], 0.011, 'fabric:cotton:0.2:#2f4a78'))
+    finish(parts, ao=False, smooth=('dress', 'collar', 'sash'))
+    export('dress', parts)
 
 
 def lectern():
@@ -327,7 +428,7 @@ def coal_heap():
 
 
 if __name__ == '__main__':
-    todo = {f.__name__: f for f in (dress, lectern, microphone, ball_stand, pennant, stanchion, utility_pole, screen_rig, broadcast_camera, stage, coal_heap)}
+    todo = {f.__name__: f for f in (bedding, dress, lectern, microphone, ball_stand, pennant, stanchion, utility_pole, screen_rig, broadcast_camera, stage, coal_heap)}
     only = sys.argv[1:] or list(todo)
     for n in only:
         try:

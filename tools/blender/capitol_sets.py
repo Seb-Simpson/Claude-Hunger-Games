@@ -338,19 +338,23 @@ def chariot():
         a = k / 16 * math.tau
         L = 0.34 if k % 2 == 0 else 0.26
         p.append(tube(f'ray{k}', [G(math.cos(a) * 0.15, 1.2 + math.sin(a) * 0.15 * math.cos(0.3), -0.66 - math.sin(a) * 0.15 * math.sin(0.3)), G(math.cos(a) * L, 1.2 + math.sin(a) * L * math.cos(0.3), -0.66 - math.sin(a) * L * math.sin(0.3))], 0.012, GOLD, segs=4))
-    # wheels: rim, hub, twelve spokes
+    # wheels: rim, hub, twelve spokes; each wheel is its own object pivoting on its hub, so the game can turn it
+    from lib import set_origin
     for sx in (-1, 1):
         x = sx * 0.85
+        wparts = []
         bm = bmesh.new(); R, rr, n1, n2 = 0.62, 0.04, 40, 6
         rings = [[bm.verts.new(G(x + rr * math.sin(b), 0.66 + (R + rr * math.cos(b)) * math.sin(a), (R + rr * math.cos(b)) * math.cos(a))) for b in [j / n2 * math.tau for j in range(n2)]] for a in [i / n1 * math.tau for i in range(n1)]]
         for i in range(n1):
             for j in range(n2):
                 bm.faces.new((rings[i][j], rings[(i + 1) % n1][j], rings[(i + 1) % n1][(j + 1) % n2], rings[i][(j + 1) % n2]))
-        p.append(obj_from_bm(bm, f'wheel{sx}', GOLD))
-        p.append(cylinder(f'hub{sx}', 0.09, 0.16, loc=G(x, 0.66, 0), material=GOLD, rot=(0, math.pi / 2, 0), verts=14))
+        wparts.append(obj_from_bm(bm, f'rim{sx}', GOLD))
+        wparts.append(cylinder(f'hub{sx}', 0.09, 0.16, loc=G(x, 0.66, 0), material=GOLD, rot=(0, math.pi / 2, 0), verts=14))
         for k in range(12):
             a = k / 12 * math.tau
-            p.append(tube(f'spoke{sx}{k}', [G(x, 0.66, 0), G(x, 0.66 + math.sin(a) * 0.6, math.cos(a) * 0.6)], 0.014, GOLD))
+            wparts.append(tube(f'spoke{sx}{k}', [G(x, 0.66, 0), G(x, 0.66 + math.sin(a) * 0.6, math.cos(a) * 0.6)], 0.014, GOLD))
+        wh = join(wparts, 'wheel_l' if sx < 0 else 'wheel_r'); set_origin(wh, G(x, 0.66, 0)); wh['separate'] = True
+        p.append(wh)
     p.append(cylinder('axle', 0.035, 1.8, loc=G(0, 0.66, 0), material='flat:#2a2b2e:0.4', rot=(0, math.pi / 2, 0), verts=10))
     # the pole runs forward to the horses' yoke
     p.append(tube('pole', [G(0, 0.6, -0.5), G(0, 0.9, -2.6), G(0, 1.0, -3.4)], 0.035, GOLD))
@@ -397,10 +401,27 @@ def grandstand():
     p.append(gbox('barbase', (0.4, 0.14, L), (X0 - 0.17, 0.07, -L / 2), WHITE))
     for i in range(int(L / 2)):
         fan(p, f'fan{i}', X0 - 0.33, 1.58, -1.0 - i * 2.0, 0.62, ['flat:#ffffff:0.7', 'flat:#ff4fa3:0.6', 'flat:#e2b24c:0.4'], sign=1)
-    # back wall with recessed pink panels
-    p.append(gbox('back', (0.35, 11.0, L), (XB + 0.17, 5.5, -L / 2), WHITE))
-    for i in range(3):
-        p.append(gbox(f'bp{i}', (0.02, 3.2, 6.6), (XB - 0.01, 6.2, -4 - i * 8), 'flat:#f7b6d2:0.6'))
+    # the back: solid behind the tiers, then an arcade of tall arched openings up to the canopy, so the townhouses
+    # behind the stands show through (a stand is a structure in a street, not a wall at the end of the world)
+    from lib import boolean_cut
+    TOPT = DY * N
+    p.append(gbox('back', (0.35, TOPT + 0.1, L), (XB + 0.17, (TOPT + 0.1) / 2, -L / 2), WHITE))
+    screen = gbox('screen', (0.5, 11.0 - TOPT, L), (XB + 0.25, (11.0 + TOPT) / 2, -L / 2), 'flat:#fbf3f6:0.5')
+    for i in range(8):
+        z = -1.5 - i * 3.0
+        boolean_cut(screen, gbox(f'cutb{i}', (1.2, 3.2, 2.1), (XB + 0.25, TOPT + 0.9 + 1.6, z), None))
+        c = cylinder(f'cuta{i}', 1.05, 1.2, loc=G(XB + 0.25, TOPT + 0.9 + 3.2, z), rot=(0, math.pi / 2, 0), verts=24)
+        boolean_cut(screen, c)
+    p.append(screen)
+    p.append(gbox('frieze', (0.7, 0.45, L), (XB + 0.2, TOPT + 0.22, -L / 2), WHITE, bevel=0.02))
+    p.append(gbox('friezeg', (0.72, 0.08, L), (XB + 0.2, TOPT + 0.48, -L / 2), GOLD))
+    p.append(gbox('cornice', (0.9, 0.35, L), (XB + 0.2, 10.7, -L / 2), WHITE, bevel=0.03))
+    for i in range(9):  # gilt keystones over the arches' piers, and long banners on every other pier
+        z = -i * 3.0
+        p.append(gbox(f'pk{i}', (0.15, 0.6, 0.5), (XB - 0.02, TOPT + 4.8, z if 0 < i < 8 else z + (0.25 if i == 0 else -0.25)), GOLD))
+        if i % 2 == 1:
+            bn = pleats(f'ban{i}', 0.9, 4.2, (0, 0, 0), ['flat:#ff4fa3:0.65', 'flat:#e2b24c:0.4'][i // 2 % 2], axis='y', depth=0.05, cols=10, rows=4)
+            bn.location = G(XB - 0.06, TOPT + 0.75, z); p.append(bn)
     # canopy: columns at the back, tie rods to the front edge, a thin roof, a striped valance, flags
     for i, z in enumerate((-4.0, -12.0, -20.0)):
         p.append(lathe(f'col{i}', [(0.0, 0.0), (0.32, 0.0), (0.32, 0.3), (0.24, 0.45), (0.22, 12.4), (0.3, 12.6), (0.34, 12.8), (0.0, 12.8)], loc=G(XB - 0.25, 0, z), material=WHITE, segments=14))
@@ -682,7 +703,10 @@ def apartment():
         sh.location = G(sx * (W / 2 - 0.8), 0.02, -D / 2 + 0.3); p.append(sh)
     # walls: pearl lacquer with joinery; the bedroom doorway in the back wall, the lift in the right
     p.append(gbox('wl', (0.2, H, D), (-W / 2 - 0.1, H / 2, 0), PEARL))
-    p.append(gbox('wr', (0.2, H, D), (W / 2 + 0.1, H / 2, 0), PEARL))
+    # right wall, with the lift's doorway through it (z 0.5..2.5, 2.5 high)
+    p.append(gbox('wr1', (0.2, H, D / 2 + 0.5), (W / 2 + 0.1, H / 2, (-D / 2 + 0.5) / 2), PEARL))
+    p.append(gbox('wr2', (0.2, H, D / 2 - 2.5), (W / 2 + 0.1, H / 2, (2.5 + D / 2) / 2), PEARL))
+    p.append(gbox('wr3', (0.2, H - 2.5, 2.0), (W / 2 + 0.1, 2.5 + (H - 2.5) / 2, 1.5), PEARL))
     p.append(gbox('wb1', (W / 2 - 0.8, H, 0.2), (-W / 4 - 0.4, H / 2, D / 2 + 0.1), PEARL))
     p.append(gbox('wb2', (W / 2 - 0.8, H, 0.2), (W / 4 + 0.4, H / 2, D / 2 + 0.1), PEARL))
     p.append(gbox('wblint', (1.6, H - 2.5, 0.2), (0, 2.5 + (H - 2.5) / 2, D / 2 + 0.1), PEARL))
@@ -695,11 +719,25 @@ def apartment():
     for nm, axis, fixed, inward, a0, a1 in (('cl', 'z', -W / 2, 1, -D / 2, D / 2), ('cr', 'z', W / 2, -1, -D / 2, D / 2), ('cb', 'x', D / 2, -1, -W / 2, W / 2)):
         cornice(p, nm, axis, fixed, inward, a0, a1, H, TRIM)
     # the lift: gold doors in a stone frame, a call panel
-    p.append(gbox('liftframe', (0.12, 2.9, 2.4), (W / 2 - 0.06, 1.45, 1.5), 'tex:marble_01:1.0:#ffffff', bevel=0.02))
-    for k, dz in enumerate((-0.5, 0.5)):
-        p.append(gbox(f'lift{k}', (0.06, 2.5, 0.98), (W / 2 - 0.13, 1.25, 1.5 + dz), GOLD, bevel=0.01))
-    p.append(gbox('liftseam', (0.07, 2.5, 0.02), (W / 2 - 0.14, 1.25, 1.5), 'flat:#7a5a22:0.3'))
-    p.append(gbox('liftsign', (0.05, 0.2, 0.7), (W / 2 - 0.13, 2.75, 1.5), 'glow'))
+    for jz in (0.4, 2.6):  # a marble surround: two jambs and a head round the opening
+        p.append(gbox(f'liftjamb{jz}', (0.14, 2.9, 0.2), (W / 2 - 0.05, 1.45, jz), 'tex:marble_01:1.0:#ffffff', bevel=0.02))
+    p.append(gbox('lifthead', (0.14, 0.4, 2.4), (W / 2 - 0.05, 2.7, 1.5), 'tex:marble_01:1.0:#ffffff', bevel=0.02))
+    # the two door leaves slide apart (the game opens them): separate objects, origin at each leaf's centre
+    for k, dz in enumerate((-0.49, 0.49)):
+        leaf = gbox('lift_l' if k == 0 else 'lift_r', (0.05, 2.5, 0.98), (W / 2 - 0.1, 1.25, 1.5 + dz), GOLD, bevel=0.01)
+        leaf['separate'] = True; p.append(leaf)
+    # the car behind them: mirror-backed, gold rail, a glowing ceiling, the floor numbers above the door inside
+    LX0, LX1, LZ0, LZ1, LH = W / 2 + 0.02, W / 2 + 1.9, 0.4, 2.6, 2.65
+    p.append(gbox('carfloor', (LX1 - LX0, 0.05, LZ1 - LZ0), ((LX0 + LX1) / 2, -0.025, 1.5), 'tex:marble_01:1.0:#2a2226'))
+    p.append(gbox('carceil', (LX1 - LX0, 0.06, LZ1 - LZ0), ((LX0 + LX1) / 2, LH, 1.5), 'glow'))
+    p.append(gbox('carback', (0.05, LH, LZ1 - LZ0), (LX1, LH / 2, 1.5), 'flat:#d9dde2:0.05'))
+    for sz, z in ((-1, LZ0), (1, LZ1)):
+        p.append(gbox(f'carside{sz}', (LX1 - LX0, LH, 0.05), ((LX0 + LX1) / 2, LH / 2, z), 'flat:#e7d2a0:0.25'))
+        p.append(gbox(f'carrail{sz}', (LX1 - LX0 - 0.3, 0.04, 0.04), ((LX0 + LX1) / 2, 0.95, z - sz * 0.07), GOLD))
+    # outside the glass: the tower's stone ledge, then nothing until the street far below
+    p.append(gbox('ledge', (W + 1.2, 0.25, 1.4), (0, -0.2, -D / 2 - 0.75), 'tex:marble_01:2.0:#f2ece6'))
+    p.append(gbox('ledgelip', (W + 1.2, 0.3, 0.12), (0, 0.05, -D / 2 - 1.42), 'tex:marble_01:2.0:#f2ece6'))
+    p.append(gbox('liftsign', (0.05, 0.2, 0.7), (W / 2 - 0.08, 2.75, 1.5), 'glow'))
     p.append(gbox('callpanel', (0.03, 0.3, 0.12), (W / 2 - 0.02, 1.2, 2.9), GOLD))
     # the menu panel: a lit screen on the right wall (the game draws the menu on it)
     p.append(gbox('menubez', (0.05, 1.0, 0.7), (W / 2 - 0.025, 1.45, -0.9), 'flat:#121214:0.25', bevel=0.01))
@@ -723,7 +761,7 @@ def apartment():
     p.append(gbox('plinth', (0.6, 0.9, 0.6), (-0.6, 0.45, -3.3), 'tex:marble_01:1.0:#ffffff', bevel=0.01))
     # the bedroom corridor beyond the doorway: lit, three closed doors
     CZ0, CZ1 = D / 2 + 0.2, D / 2 + 2.2
-    p.append(gbox('cfloor', (9, 0.05, 2.0), (0, -0.025, (CZ0 + CZ1) / 2), 'tex:marble_01:2.0:#fff4fa'))
+    p.append(gbox('cfloor', (9, 0.05, CZ1 - D / 2), (0, -0.025, (D / 2 + CZ1) / 2), 'tex:marble_01:2.0:#fff4fa'))  # runs under the doorway: no gap at the threshold
     p.append(gbox('cceil', (9, 0.1, 2.0), (0, 2.85, (CZ0 + CZ1) / 2), WHITE))
     p.append(gbox('cback', (9, 2.9, 0.15), (0, 1.45, CZ1 + 0.075), PEARL))
     for sx in (-1, 1):
