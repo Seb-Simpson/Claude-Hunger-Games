@@ -18,9 +18,18 @@ export function loadGLTF(path) {
 }
 
 /** A Poly Haven prop as a ready-to-place clone with shadows enabled. */
-export async function prop(name, { scale = 1, shadows = true } = {}) {
+export async function prop(name, { scale = 1, shadows = true, variant } = {}) {
   const g = await loadGLTF(`models/${name}/${name}.gltf`);
   const o = g.scene.clone(true);
+  if (variant) {
+    // library packs lay several variants side by side (plant_a, plant_b...): keep one, centred on the origin
+    const keep = o.children.filter(c => c.name.endsWith('_' + variant));
+    if (keep.length) {
+      const x = keep[0].position.x, z = keep[0].position.z;
+      for (const c of [...o.children]) if (!keep.includes(c)) o.remove(c);
+      for (const c of keep) { c.position.x -= x; c.position.z -= z; }
+    }
+  }
   o.userData.prop = name;
   o.scale.setScalar(scale);
   o.traverse(m => { if (m.isMesh) { m.castShadow = shadows; m.receiveShadow = true; } });
@@ -158,9 +167,29 @@ export function hang(o, y) {
  * Oil paintings for gilt frames: dark varnished portraits of past mayors and Capitol officials,
  * and two landscapes (the District before the mines, the Capitol skyline). Painted procedurally.
  */
+/** Capitol art (paint:10 and up): glossy candy pop, a stylised face in profile, halftone, gold leaf. No varnish. */
+function capitolArt(n, c, r) {
+  const W = (c.width = 640), H = (c.height = 360), g = c.getContext('2d');
+  const pal = [['#ff3d9a', '#ffb347', '#2ee6c4', '#7a2bff', '#fff07a'], ['#2ee6c4', '#ff6fae', '#ffd34a', '#3a1a6a', '#ffffff'], ['#a77cff', '#ff8a5c', '#9cff57', '#1a1a3a', '#ffe0f0']][n % 3];
+  const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, pal[0]); bg.addColorStop(1, pal[1]); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 7; i++) { g.fillStyle = pal[2 + (i % 3)]; g.globalAlpha = 0.55 + r() * 0.4; g.beginPath(); g.arc(r() * W, r() * H, 30 + r() * 110, 0, 7); g.fill(); }
+  g.globalAlpha = 1;
+  for (let y = 0; y < H; y += 9) for (let x = (y / 9) % 2 ? 4 : 0; x < W; x += 9) { g.fillStyle = 'rgba(255,255,255,0.13)'; g.beginPath(); g.arc(x, y, 1.2 + (x / W) * 2.2, 0, 7); g.fill(); }
+  // a face in profile: brow, nose, lips, chin, with a tower of hair
+  const cx = W * (0.36 + r() * 0.28), cy = H * 0.58;
+  g.fillStyle = pal[3]; g.beginPath(); g.moveTo(cx - 90, H); g.lineTo(cx - 70, cy + 40); g.quadraticCurveTo(cx - 90, cy - 40, cx - 40, cy - 90); g.quadraticCurveTo(cx + 10, cy - 115, cx + 40, cy - 70);
+  g.lineTo(cx + 48, cy - 35); g.lineTo(cx + 70, cy - 5); g.lineTo(cx + 50, cy + 5); g.quadraticCurveTo(cx + 60, cy + 20, cx + 45, cy + 30); g.quadraticCurveTo(cx + 55, cy + 45, cx + 35, cy + 60); g.lineTo(cx + 20, cy + 90); g.lineTo(cx + 30, H); g.fill();
+  g.fillStyle = pal[4]; g.beginPath(); g.ellipse(cx - 30, cy - 150, 95, 75, -0.3, 0, 7); g.fill();
+  g.fillStyle = pal[2]; g.beginPath(); g.ellipse(cx - 10, cy - 200, 50, 40, 0.4, 0, 7); g.fill();
+  g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(cx + 18, cy - 50, 10, 5, 0, 0, 7); g.fill();
+  g.fillStyle = '#ff1f6a'; g.beginPath(); g.ellipse(cx + 50, cy + 18, 9, 6, 0.2, 0, 7); g.fill();
+  g.strokeStyle = '#e2b24c'; g.lineWidth = 10; g.strokeRect(14, 14, W - 28, H - 28);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 function paintingTexture(n) {
   const c = document.createElement('canvas'); c.width = 384; c.height = 480; const g = c.getContext('2d');
   let s = n * 9301 + 49297; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  if (n >= 10) return capitolArt(n, c, r);
   const landscape = n === 3 || n === 4;
   if (landscape) { c.width = 576; c.height = 340; }
   const W = c.width, H = c.height;
@@ -241,6 +270,15 @@ function fitUVs(geo) {
     uv.setXY(i, u, (v[va] - b.min[va]) / (s[va] || 1));
   }
   uv.needsUpdate = true;
+}
+
+/** A framed picture on a wall: a gold frame and a painted canvas (paint:N), centred on the group, facing +z. */
+export function painting(n, w, h) {
+  const g = new THREE.Group();
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, h + 0.14, 0.05), builtMaterial('flat:#e2b24c:0.25', false)); frame.position.z = 0.025; g.add(frame);
+  const canvas = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: paintingTexture(n), roughness: 0.55 })); canvas.position.z = 0.052; g.add(canvas);
+  g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
+  return g;
 }
 
 export async function built(name, { shadows = true } = {}) {

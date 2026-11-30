@@ -20,7 +20,7 @@ function simplify(geo, ratio) {
   const g = geo.clone(); g.setIndex(new THREE.BufferAttribute(out, 1)); return g;
 }
 
-async function bake(spec, clip, t, detail = 0.3) {
+async function bake(spec, clip, t, detail = 0.3, ratio = 1) {
   const { object, mesh } = await buildPerson({ ...spec, scale: 1, height: 1, lod: detail });
   const mixer = new THREE.AnimationMixer(object);
   const a = mixer.clipAction(CLIPS[clip] || CLIPS.idle); a.play(); mixer.setTime(t * (a.getClip().duration || 1));
@@ -37,7 +37,9 @@ async function bake(spec, clip, t, detail = 0.3) {
   for (const [k, list] of Object.entries(parts)) {
     if (!list.length) continue;
     const n = list.reduce((s2, a2) => s2 + a2.length, 0), arr = new Float32Array(n); let o = 0; for (const a2 of list) { arr.set(a2, o); o += a2.length; }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(arr, 3)); geo.computeVertexNormals();
+    let geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+    if (ratio < 1) { geo = simplify(mergeVertices(geo, 1e-4), ratio); }
+    geo.computeVertexNormals();
     merged[k] = geo;
   }
   return merged;
@@ -47,7 +49,8 @@ async function bake(spec, clip, t, detail = 0.3) {
  * @param templates [{spec, clip, t}] poses to bake
  * @param people [{x, z, yaw, template, cloth, skin, hair, scale, energy}] where everyone stands
  */
-export async function bakedCrowd(templates, people, { cast = false, detail = 0.15 } = {}) {
+/** ratio < 1 simplifies the baked bodies (stands seen from the avenue: a quarter of the triangles reads the same). */
+export async function bakedCrowd(templates, people, { cast = false, detail = 0.15, ratio = 1 } = {}) {
   await MeshoptSimplifier.ready;
   const group = new THREE.Group();
   const mats = {
@@ -57,7 +60,7 @@ export async function bakedCrowd(templates, people, { cast = false, detail = 0.1
   };
   const batches = [];
   for (let ti = 0; ti < templates.length; ti++) {
-    const t = templates[ti], geos = await bake(t.spec, t.clip, t.t, detail);
+    const t = templates[ti], geos = await bake(t.spec, t.clip, t.t, detail, ratio);
     const mine = people.filter(p => p.template === ti);
     if (!mine.length) continue;
     const meshes = {};

@@ -3,7 +3,11 @@ const BINDINGS = {
   forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
   sprint: ['ShiftLeft', 'ShiftRight'], interact: ['KeyE', 'Enter'], advance: ['Space', 'Enter', 'KeyE'],
   pause: ['Escape', 'KeyP'],
+  // action (training and the arena)
+  jump: ['Space'], crouch: ['KeyC', 'ControlLeft'], dodge: ['KeyQ'], lock: ['Tab'], help: ['KeyH'], panel: ['KeyT'],
+  slot1: ['Digit1'], slot2: ['Digit2'], slot3: ['Digit3'], slot4: ['Digit4'], slot5: ['Digit5'],
 };
+const MOUSE = { attack: 0, aim: 2 };
 
 export class Input {
   constructor(canvas) {
@@ -18,20 +22,25 @@ export class Input {
       if (e.target.tagName === 'INPUT') return;
       this.down.add(e.code);
       for (const [a, keys] of Object.entries(BINDINGS)) if (keys.includes(e.code)) this.pressed.add(a);
-      if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+      if (e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) e.preventDefault();
     });
     addEventListener('keyup', e => this.down.delete(e.code));
-    addEventListener('blur', () => this.down.clear());
+    addEventListener('blur', () => { this.down.clear(); this.buttons?.clear(); });
     addEventListener('mousemove', e => {
       if (this.pointerLocked || this.dragging) { this.look.x += e.movementX; this.look.y += e.movementY; }
     });
+    this.buttons = new Set();
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
     canvas.addEventListener('mousedown', e => {
+      this.buttons.add(e.button);
+      if (e.button === 0) this.pressed.add('attackDown');
+      if (e.button === 2) this.pressed.add('aimDown');
       if (e.button !== 0) return;
       this.pressed.add('click');
       if (this.allowLock && !this.pointerLocked) canvas.requestPointerLock?.();
       else this.dragging = true;
     });
-    addEventListener('mouseup', () => { this.dragging = false; });
+    addEventListener('mouseup', e => { this.dragging = false; this.buttons.delete(e.button); if (e.button === 0) this.pressed.add('attackUp'); });
     document.addEventListener('pointerlockchange', () => { this.pointerLocked = document.pointerLockElement === canvas; });
     this.#touch(canvas);
   }
@@ -62,7 +71,7 @@ export class Input {
     canvas.addEventListener('touchend', end); canvas.addEventListener('touchcancel', end);
   }
 
-  held(action) { return BINDINGS[action]?.some(k => this.down.has(k)) ?? false; }
+  held(action) { if (action in MOUSE) return this.buttons.has(MOUSE[action]); return BINDINGS[action]?.some(k => this.down.has(k)) ?? false; }
   /** True once per press; consumed by the read. */
   take(action) { const p = this.pressed.has(action); this.pressed.delete(action); return p; }
   axis() {
