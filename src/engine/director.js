@@ -93,13 +93,34 @@ export class Director {
    * their right (negative: left); height: camera above eye level; look: aim point above (+) or below (-) the eyes.
    * Spread into shot(): d.shot({ ...d.on(wren, { side: -0.4 }), duration: 0 }).
    */
-  on(actor, { dist = 1.4, side = 0.35, height = 0.05, look = -0.05, fov = 36, to } = {}) {
+  on(actor, { dist = 1.4, side = 0.35, height = 0.05, look = -0.05, fov = 36, to, clear = true } = {}) {
     const h = (actor.head || actor.object).getWorldPosition(new THREE.Vector3()), y = actor.yaw;
     const f = new THREE.Vector3(Math.sin(y), 0, Math.cos(y)), r = new THREE.Vector3(-Math.cos(y), 0, Math.sin(y));
-    const from = h.clone().addScaledVector(f, dist).addScaledVector(r, side * dist); from.y += height;
+    const at = (d, sd, ht) => { const p = h.clone().addScaledVector(f, d).addScaledVector(r, sd * d); p.y += ht; return p; };
+    let from = at(dist, side, height);
+    // a clear view of the face: if a cake stand, a candlestick or someone's head is in the way, look for a better
+    // spot nearby (a little higher, the other side, a little closer) before settling
+    if (clear) {
+      const tries = [[dist, side, height], [dist, side, height + 0.2], [dist, side, height + 0.4], [dist, -side, height], [dist, -side, height + 0.25], [dist * 0.7, side, height + 0.15], [dist * 0.7, -side, height + 0.15],
+        [dist * 1.4, side * 0.5, height + 0.45], [dist * 1.4, -side * 0.5, height + 0.45], [dist * 1.8, 0, height + 0.7]];
+      for (const [d, sd, ht] of tries) { const p = at(d, sd, ht); if (this.#clearView(p, h, actor)) { from = p; break; } }
+    }
     const out = { from, look: h.clone().setY(h.y + look), fov };
     if (to) { const t = this.on(actor, { dist, side, height, look, fov, ...to }); out.to = t.from; out.lookTo = t.look; out.fovTo = t.fov; }
     return out;
+  }
+
+  /** nothing solid between the camera and a face (people count: a head in the way is in the way) */
+  #clearView(from, target, subject) {
+    this._ray ??= new THREE.Raycaster();
+    const dir = target.clone().sub(from), L = dir.length(); this._ray.set(from, dir.normalize()); this._ray.near = 0.05; this._ray.far = L - 0.25;
+    const own = new Set(); subject.object.traverse(o => own.add(o));
+    const hits = this._ray.intersectObjects(this.renderer.scene.children, true);
+    if (hits.some(x => !own.has(x.object) && x.object.visible && x.object.isMesh && !x.object.material?.transparent && x.object.material?.depthWrite !== false)) return false;
+    // and nobody else's head right by the lens (a cheek filling half the frame)
+    let crowded = false;
+    this.renderer.scene.traverse(o => { if (crowded || !o.isBone || o.name !== 'Head' || own.has(o)) return; for (let q = o; q; q = q.parent) if (!q.visible) return; if (o.getWorldPosition(new THREE.Vector3()).distanceTo(from) < 0.9) crowded = true; });
+    return !crowded;
   }
 
   /** Hold the camera on a moving subject (function returning a Vector3) from an offset. */
