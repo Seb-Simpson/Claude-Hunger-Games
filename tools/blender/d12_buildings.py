@@ -485,11 +485,10 @@ def goodbye_room():
     export('goodbye_room', p)
 
 
-def pleats(name, width, height, loc, material, axis='x', depth=0.07, gather=0, swag=False):
+def pleats(name, width, height, loc, material, axis='x', depth=0.07, gather=0, swag=False, cols=None, rows=8):
     """Hanging cloth with vertical folds. axis: the wall direction it runs along."""
     bm = bmesh.new()
-    cols = max(8, int(width / 0.04))
-    rows = 8
+    cols = cols or max(8, int(width / 0.04))
     grid = []
     for j in range(rows + 1):
         t = j / rows  # 0 top, 1 bottom
