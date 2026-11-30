@@ -79,16 +79,20 @@ export class Director {
       this.base.pos.lerpVectors(p0, p1, k); this.base.look.lerpVectors(l0, l1, k);
       this.base.fov = fov + (f1 - fov) * k;
     };
+    // a new shot is a cut: whatever camera move was still running stops here
+    const id = this.shotId = (this.shotId || 0) + 1;
     apply(0);
     if (duration <= 0) return Promise.resolve();
-    return this.task(dt => { e += dt; const k = ease[curve](Math.min(1, e / duration)); apply(k); return e >= duration; });
+    return this.task(dt => { if (id !== this.shotId) return true; e += dt; const k = ease[curve](Math.min(1, e / duration)); apply(k); return e >= duration; });
   }
 
   /** Hold the camera on a moving subject (function returning a Vector3) from an offset. */
   follow(getTarget, offset, { duration = 3, fov = 40, lookOffset = [0, 1.5, 0], handheld = 0.4 } = {}) {
     this.handheld = handheld; this.base.fov = fov;
     let e = 0; const off = new THREE.Vector3(...offset), lo = new THREE.Vector3(...lookOffset);
+    const id = this.shotId = (this.shotId || 0) + 1;
     return this.task(dt => {
+      if (id !== this.shotId) return true;
       e += dt; const t = getTarget();
       this.base.pos.lerp(t.clone().add(off), Math.min(1, dt * 3));
       this.base.look.lerp(t.clone().add(lo), Math.min(1, dt * 5));

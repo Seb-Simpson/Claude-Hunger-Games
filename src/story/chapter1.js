@@ -67,15 +67,22 @@ export async function chapterOne(game, { skipTo } = {}) {
     game.surface = 'wood';
     const H = game.d12.home;
     const hx = L.home.x, hz = L.home.z;
-    me.position.set(hx - 0.4, L.home.floor, hz + 0.1); me.setYaw(-2.3); player.faceCamera(-2.3 + Math.PI, 0.18);
+    // she's up before anyone tells her to be: at the east window, watching the Seam wake on reaping day
+    me.position.set(hx + 3.0, L.home.floor, hz - 1.44); me.setYaw(Math.PI / 2); player.faceCamera(-Math.PI / 2, 0.18);
     mother.position.set(hx - 2.5, L.home.floor, hz + 1.9); mother.setYaw(-0.5); mother.play('interact'); mother.rest = 'idle';
     wren.position.set(hx + 0.2, L.home.floor, hz + 1.7); wren.setYaw(Math.PI * 0.85); wren.play('sit'); wren.rest = 'sit'; wren.seated = true;
+    // outside, a neighbour is already on the road with a bucket: the Seam is awake
+    const neighbour = await game.spawn(game.resident(rnd, { sex: 'f' }), -2.6, 127, Math.PI);
+    neighbour.walkTo([[-2.8, 118], [-2.4, 104]], { speed: 0.75 });
     renderer.grade.uniforms.fade.value = 1;
     d.begin({ letterbox: true });
-    // Through your eyes: morning light through a dirty window, a quiet house.
-    d.shot({ from: [hx + 3.1, 1.7, hz - 2.4], to: [hx + 2.7, 1.65, hz - 2.0], look: [hx - 2.4, 1.0, hz + 1.8], duration: 10, fov: 50, handheld: 0.5 });
+    // a slow push in behind her: her silhouette against the dirty glass, dust turning in the light
+    d.shot({ from: [hx + 0.3, 1.62, hz + 0.7], to: [hx + 1.3, 1.66, hz - 0.2], look: [hx + 3.6, 1.82, hz - 1.5], duration: 10, fov: 44, handheld: 0.35 });
     await d.fade(0, 3);
     await d.say('', 'Reaping day. The mines are closed. Nobody in the Seam sleeps in.', { duration: 4 });
+    // her mother's voice: she turns from the window
+    me.face(mother.position.x, mother.position.z);
+    mother.face(me.position.x, me.position.z); // she turns from the stove to say it
     await d.shot({ from: [hx - 0.9, 1.55, hz + 0.3], look: [hx - 2.5, 1.45, hz + 1.9], duration: 0, fov: 40 });
     mother.play('talk');
     d.handheld = 0.4;
@@ -118,6 +125,7 @@ export async function chapterOne(game, { skipTo } = {}) {
     await d.end();
     ui.objective('The Seam', 'Walk to the square with your family.');
     game.follow(mother, me, [-1.0, 0, 0.35]); game.follow(wren, me, [1.0, 0, 0.5]);
+    game.despawn(neighbour);
     game.autoDoor(H.door, H.doorAt, 1.55, [me, mother, wren]);
     player.setMode('free');
     await new Promise(res => world.zone('leftHome', H.exit.x + 1.5, H.exit.z, 1.6, res));
@@ -546,7 +554,8 @@ async function furnishHome(game) {
   // warm light from the stove side, cool daylight from the window
   const warm = new THREE.PointLight(0xff9a50, 5, 5, 2); warm.position.set(H.x - 2.8, 1.0, H.z + 2.2); game.scene.add(warm);
   // daylight pouring through the front window, with shadows so it reads as a beam
-  const sun = new THREE.SpotLight(0xffe6c4, 60, 12, 0.55, 0.6, 1.6); sun.position.set(H.x + 3.3, 2.45, H.z - 1.44); sun.target.position.set(H.x - 1.0, 0.3, H.z - 0.2);
+  // the sun is outside: its light reaches the room only through the window opening
+  const sun = new THREE.SpotLight(0xffe6c4, 90, 16, 0.42, 0.6, 1.4); sun.position.set(H.x + 6.2, 3.1, H.z - 1.9); sun.target.position.set(H.x - 1.0, 0.3, H.z - 0.6);
   sun.castShadow = true; sun.shadow.mapSize.setScalar(1024); sun.shadow.bias = -0.0004; game.scene.add(sun, sun.target);
   const fill = new THREE.PointLight(0xc9d6e0, 3.5, 8, 2); fill.position.set(H.x + 0.5, 2.2, H.z + 0.2); game.scene.add(fill);
   game.homeLights = [warm, sun, fill];
