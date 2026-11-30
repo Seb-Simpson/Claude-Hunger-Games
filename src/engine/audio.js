@@ -153,7 +153,7 @@ export class Audio {
   /** The Capitol anthem: a slow brass chord progression. */
   anthem(seconds = 14) {
     if (!this.ctx) return;
-    if (this.music) { const h = this.music.anthem({ level: 0.9 }); setTimeout(() => this.music.stop(2.5), seconds * 1000); return h; }
+    if (this.music) { const h = this.music.anthem({ level: 1.1 }); setTimeout(() => this.music.stop(2.5), seconds * 1000); return h; }
     const chords = [[0, 4, 7], [5, 9, 12], [7, 11, 14], [0, 4, 7, 12]];
     const root = 146.83, len = seconds / chords.length;
     chords.forEach((c, i) => c.forEach(st => {

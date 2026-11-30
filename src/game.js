@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LightPool } from './engine/lightpool.js';
 import { Actor } from './engine/actor.js';
 import { SEAM, MERCHANT, SKIN, HAIR } from './engine/people.js';
 
@@ -90,14 +91,15 @@ export class Game {
 
   /** Register lights that belong to an area; they're only switched on while the camera is inside it. */
 
-  zoneLights(lights, centre, radius) { (this.lightZones ||= []).push({ lights, centre, radius }); for (const l of lights) l.visible = false; }
+  zoneLights(lights, centre, radius) {
+    this.lightPool ??= new LightPool(this.scene, this.renderer?.quality === 'low' ? { points: 5, spots: 2 } : { points: 8, spots: 3 });
+    return this.lightPool.add(lights, centre, radius);
+  }
 
   update(dt) {
     this.frame++;
-    if (this.lightZones && this.frame % 10 === 0) {
-      const c = this.camera.position;
-      for (const z of this.lightZones) { const on = Math.hypot(c.x - z.centre.x, c.z - z.centre.z) < z.radius; for (const l of z.lights) l.visible = on; }
-    }
+    this.lightPool?.update(this.camera);
+    this.world.routeBudget = 3;
     for (const t of this.tickers) t(dt);
     const pp = this.player.position;
     for (const a of this.actors) {

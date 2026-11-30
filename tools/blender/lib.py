@@ -112,6 +112,16 @@ def join(objs, name):
     return objs[0]
 
 
+def set_origin(ob, pivot=(0.0, 0.0, 0.0)):
+    """Move an object's origin to `pivot` (world space) without moving its geometry. Joined objects take the first
+    part's origin, so hinged parts (door leaves) must be re-pivoted before they are placed."""
+    from mathutils import Vector
+    off = Vector(ob.location) - Vector(pivot)
+    for v in ob.data.vertices:
+        v.co += ob.matrix_world.to_3x3().inverted() @ off
+    ob.location = pivot
+
+
 def metre_uvs(ob, scale=1.0):
     """Box-project UVs in metres (world space), so tiling textures keep a constant real-world size."""
     me = ob.data

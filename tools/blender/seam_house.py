@@ -257,7 +257,8 @@ def house(name, w=6.0, d=5.0, lit=False, porch=True, paint=None, seed=1, interio
         door_parts = [p for p in door_parts if p not in leaf]
         hinge_x = door_x - 0.45
         for p in leaf: p.location.x -= hinge_x; p.location.y -= (-d / 2)
-        lf = join(leaf, 'door_leaf'); lf.location = (hinge_x, -d / 2, 0); lf['separate'] = True
+        from lib import set_origin
+        lf = join(leaf, 'door_leaf'); set_origin(lf, (0.0, 0.0, 0.0)); lf.location = (hinge_x, -d / 2, 0); lf['separate'] = True
         parts.append(lf)
     parts += door_parts
     # back and end windows (built facing -Y, then rotated into place)

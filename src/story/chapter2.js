@@ -138,7 +138,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     await d.shot({ from: [TX - 0.1, 1.55, 16.2], look: [TX - 4, 1.4, 19], duration: 6, fov: 44, handheld: 0.4 });
     await d.fade(0, 1.4);
     await d.say('', 'The door seals with a sigh. Then the platform slides away, slowly, then not slowly at all.', { duration: 5 });
-    audio.music?.stop(0.5); audio.music?.train({ level: 0.55 }); // the journey theme, under everything until the recaps
+    audio.music?.stop(0.5); audio.music?.train({ level: 0.85 }); // the journey theme, under everything until the recaps
     await d.say('', 'The fence. The Meadow. The woods. Gone in less time than it takes to say them. You have never moved this fast in your life.', { duration: 5.5 });
     await d.end();
     player.distTarget = 1.5; player.dist = 1.5;
@@ -146,8 +146,8 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     ui.objective('The tribute train', 'Find the dining car. Dinner is at six.');
     ui.hint('<span class="key">WASD</span> Move <span class="key">E</span> Look closer');
     const lines = [
-      [[TX - 1.35, bz], 'Look out of the window', 'Fields you have never seen. A river with nobody fishing in it. Everything outside Twelve is so big, and so empty.'],
-      [[TX - 0.3, 15.95], 'Open the wardrobe', 'Clothes. Soft ones, bright ones, in your size. Somebody in the Capitol knew your size before your name was drawn.'],
+      [[TX + 1.2, 17.5], 'Look out of the window', 'Fields you have never seen. A river with nobody fishing in it. Everything outside Twelve is so big, and so empty.'],
+      [[TX - 0.75, 19.0], 'Open the wardrobe', 'Clothes. Soft ones, bright ones, in your size. Somebody in the Capitol knew your size before your name was drawn.'],
       [[TX + 1.0, 12.2], 'Try the corridor tap', 'Hot water. As much as you want, the second you want it. At home it takes an hour on the stove.'],
     ];
     for (const [pos, label, text] of lines) game.interactable(new THREE.Vector3(pos[0], 0, pos[1]), label, async () => {
@@ -172,6 +172,11 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     // the mentor's glass stands by his right hand: whisky, not wine
     const glass = await built('goblet', { shadows: false }); glass.scale.setScalar(1.35); const glassSpot = new THREE.Vector3(TX - 0.45, 0.8, 32.45);
     glass.position.copy(glassSpot); game.scene.add(glass);
+    // a silent attendant waits by the door through the meal, in white, ready to clear and pour
+    const attendant = await game.spawn({ sex: 'm', outfit: 'Peasant', hair: 'Hair_Buzzed', cloth: 0xf1efe8, cloth2: 0xe6e3da, skin: SKIN[1], hairColor: HAIR[0] }, TX - 0.95, 22.3, Math.PI * 0.85);
+    attendant.uniform = true; attendant.name = 'attendant';
+    // cutlery on china, off-camera: the meal is heard, not mimed
+    const cutlery = secs => { let t = 0, next = 0; const f = dt => { t += dt; if (t > next) { audio.step('metal', 0.12 + Math.random() * 0.1); next = t + 0.5 + Math.random() * 0.9; } if (t > secs) game.tickers.delete(f); }; game.tickers.add(f); };
     d.begin({ letterbox: true });
     await d.fade(1, 0.5);
     await d.shot({ from: [TX + 1.2, 1.9, 27.8], to: [TX + 1.0, 1.8, 28.4], look: [TX, 0.9, 31.6], duration: 7, fov: 40, handheld: 0.3 });
@@ -183,20 +188,28 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
       { label: 'Eat slowly, and watch the table.', detail: 'Everyone here is performing something. Learn what before they learn you.', fx: () => { S.flags.watchedTable = true; S.trust++; } },
     ]);
     meal.fx();
-    me.gesture('eat', { dur: S.flags.ateWell ? 16 : 7 }); tam.gesture('eat', { dur: 14 });
-    await d.shot({ from: [TX + 0.3, 1.45, 28.8], look: [TX - 0.6, 1.1, 30.4], duration: 4, fov: 34, handheld: 0.3 });
+    cutlery(S.flags.ateWell ? 14 : 8);
+    // close on faces, the plates just out of frame
+    await d.shot({ from: [TX - 0.05, 1.33, 30.85], look: [TX - 0.78, 1.2, 30.4], duration: 4.5, fov: 30, handheld: 0.25 });
     await d.say('', S.flags.ateWell ? 'You eat until it hurts. Across the table Tam does the same, steadily, like someone filling a cellar for winter.' : 'You eat slowly and watch. The escort cuts everything into very small pieces and never quite eats any of it.', { duration: 5 });
     await d.shot({ from: [TX - 0.2, 1.5, 33.6], look: [TX + 0.78, 1.25, 32.2], duration: 0, fov: 32 });
-    escort.play('sitTalk'); escort.gesture('eat', { dur: 4 });
+    escort.play('sitTalk');
     await d.say(ESCORT, '“At least you two have manners. Last year’s pair ate with their hands. It completely upset my digestion.”', { duration: 5 });
     await d.shot({ from: [TX + 0.4, 1.45, 30.0], look: [TX - 0.78, 1.25, 32.2], duration: 0, fov: 30, handheld: 0.3 });
     mentor.play('sit');
     await d.say('', `${MENTOR}. Twelve’s only living victor. He hasn’t touched his plate. His glass has been refilled twice.`, { duration: 4.8 });
-    // he picks the glass up and turns it in the light while he talks
-    const release = game.holdProp(mentor, glass); mentor.gesture('inspect', { dur: 60 });
-    await d.say(MENTOR, '“The glasses on this train cost more than my first house.” He turns it in the lamplight. “Before the city gets hold of you, decide what you want from me.”', { duration: 6 });
-    let glassDown = false;
-    const setDown = () => { if (glassDown) return; glassDown = true; mentor.gesture(null); setTimeout(() => release(glassSpot), 300); };
+    // he talks to his drink, not to you
+    mentor.lookTarget = glassSpot.clone();
+    await d.say(MENTOR, '“The glasses on this train cost more than my first house.” He looks into his drink, not at you. “Before the city gets hold of you, decide what you want from me.”', { duration: 6 });
+    // when he's done with it, the attendant clears it: walk over, pick it up, carry it away
+    let cleared = false;
+    const clearGlass = async () => {
+      if (cleared) return; cleared = true;
+      await attendant.walkTo([[TX + 0.2, 28.8], [TX + 0.2, 33.45], [TX - 0.35, 33.4]], { speed: 1.1 });
+      attendant.face(glassSpot.x, glassSpot.z); attendant.play('pickUp', 0.2, { once: true });
+      await d.wait(0.7); game.scene.remove(glass);
+      attendant.walkTo([[TX + 0.2, 33.45], [TX - 0.95, 22.3]], { speed: 1.1 }).then(() => attendant.setYaw(Math.PI * 0.85));
+    };
     const c = await d.choose('', [
       { label: '“How do we stay alive?”', detail: 'Ask for survival advice.', fx: () => { S.flags.askedSurvival = true; } },
       { label: '“How do we get sponsors?”', detail: 'Ask how the Games are really won.', fx: () => { S.flags.askedSponsors = true; S.sponsors++; } },
@@ -210,17 +223,18 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
       await d.say(MENTOR, '“Be someone they want to watch. Sponsors don’t pay for good tributes. They pay for good stories.” He finally looks at you. “Do you have a story?”', { duration: 6.5 });
     } else {
       mentor.lookTarget = me.position.clone().setY(me.position.y + 1.25);
-      setTimeout(setDown, 1800);
-      await d.say('', 'He looks at you for a long moment. Then he sets the glass down, very carefully, like it might go off.', { duration: 4.5 });
+      setTimeout(() => { mentor.nod(0.8); clearGlass(); }, 1600);
+      await d.shot({ from: [TX + 0.5, 1.6, 34.2], look: [TX - 0.5, 1.05, 32.4], duration: 0, fov: 38, handheld: 0.2 });
+      await d.say('', 'He looks at you for a long moment. Then he nods to the attendant, and the glass is taken away.', { duration: 5 });
       await d.say(MENTOR, '“Fine. You’ve got my attention. Don’t waste it.”', { duration: 3.5 });
     }
     await d.shot({ from: [TX - 0.3, 1.45, 28.6], look: [TX + 0.78, 1.25, 30.4], duration: 0, fov: 32 });
     await d.say('Tam', '“What about training? We get three days, don’t we?”', { duration: 3.4 });
     await d.say(MENTOR, '“Three days to learn what the Careers learned in ten years. So don’t. Learn one thing they never bothered with. And keep your best skill to yourself until the private session.”', { duration: 7 });
     await d.say(MENTOR, '“The recaps start at nine. Last car. Watch every face.”', { duration: 3.6 });
-    setDown(); mentor.lookTarget = null;
+    mentor.lookTarget = null;
     await d.fade(1, 1.2);
-    game.scene.remove(glass);
+    game.scene.remove(glass); game.despawn(attendant);
     for (const sh of duskShafts) { game.tickers.delete(sh.update); game.scene.remove(sh.group); }
     await d.end();
   }
@@ -239,7 +253,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     d.setRig({ key: 2.5, rim: 7, keyColor: 0xffd0a0, rimColor: 0x9ab6ff });
     const studio = await buildStudio();
     game.tv.on = true;
-    audio.music?.stop(2); setTimeout(() => audio.music?.anthem({ level: 0.55, bars: 8 }), 1200); // the anthem plays over the recaps, as it does in every home in Panem
+    audio.music?.stop(2); setTimeout(() => audio.music?.anthem({ level: 0.8, bars: 8 }), 1200); // the anthem plays over the recaps, as it does in every home in Panem
     d.begin({ letterbox: true });
     await d.shot({ from: [TX + 0.9, 1.6, CAR.obs[0] + 6.4], look: [TX - 0.45, 1.35, CAR.obs[0] + 0.26], duration: 5, fov: 40 });
     await d.fade(0, 1.2);
@@ -274,13 +288,13 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
   async function nightTalk() {
     // Tam stays at the rear window. The lights of another district slide away behind the train.
     game.despawn(escort); game.despawn(mentor);
-    const lamp = new THREE.PointLight(0xffc88a, 3.2, 6, 2); lamp.position.set(TX - 1.0, 1.6, CAR.obs[1] - 2.2); game.scene.add(lamp);
+    const lamp = new THREE.PointLight(0xffc88a, 3.2, 6, 2); lamp.position.set(TX - 1.0, 1.6, CAR.obs[1] - 2.2); game.zoneLights([lamp], new THREE.Vector3(), Infinity);
     me.play('idle'); me.rest = 'idle'; me.position.set(TX - 0.2, 0, CAR.obs[0] + 4.6);
     tam.halt(); tam.position.set(TX + 0.4, 0, CAR.obs[1] - 0.9); tam.setYaw(0); tam.play('rail'); tam.rest = 'rail';
     player.faceCamera(0, 0.1);
     player.setMode('free');
     ui.objective('Observation car', 'Tam is still at the back window.');
-    audio.music?.train({ level: 0.35 });
+    audio.music?.train({ level: 0.6 });
     await new Promise(res => game.interactable(new THREE.Vector3(TX + 0.4, 0, CAR.obs[1] - 1.6), 'Stand with Tam', res, 1.6));
     me.walkTo([TX - 0.4, CAR.obs[1] - 1.0]).then(() => me.setYaw(0));
     player.setMode('locked');
@@ -421,12 +435,12 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
   function rumble(on, level = 1) { audio.setBeds({ mine: on ? 0.55 * level : 0, wind: on ? 0.35 * level : 0 }, 2); }
 
   function flashes(n) {
-    const l = new THREE.PointLight(0xffffff, 0, 14, 2); game.scene.add(l);
+    const l = new THREE.PointLight(0xffffff, 0, 14, 2); const zone = game.zoneLights([l], new THREE.Vector3(), Infinity);
     let k = 0;
     const iv = setInterval(() => {
       const p = player.position; l.position.set(p.x + (Math.random() - 0.5) * 8, p.y + 2.2, p.z + (Math.random() - 0.2) * 10);
       l.intensity = 40; setTimeout(() => (l.intensity = 0), 70); audio.flash();
-      if (++k > n) { clearInterval(iv); setTimeout(() => game.scene.remove(l), 200); }
+      if (++k > n) { clearInterval(iv); setTimeout(() => zone.remove(), 200); }
     }, 260 + Math.random() * 300);
   }
 
@@ -528,6 +542,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 10).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2a2a2e, roughness: 0.8 })); g.add(floor);
     const key = new THREE.SpotLight(0xfff0dc, 28, 20, 0.5, 0.5, 1.5); key.position.set(3, 5, 5); key.target.position.set(0, 1.4, 0); g.add(key, key.target);
     const rim = new THREE.SpotLight(0xa8c4ff, 22, 20, 0.6, 0.5, 1.5); rim.position.set(-3, 4, -2.5); rim.target.position.set(0, 1.5, 0); g.add(rim, rim.target);
+    g.updateMatrixWorld(true); const studioLights = game.zoneLights([key, rim], new THREE.Vector3(), Infinity); // lit for the feed camera wherever you are
     const tributes = [
       { district: 1, spec: { sex: 'm', outfit: 'Ranger', hair: 'Hair_SimpleParted', cloth: 0xc8c2b4, skin: SKIN[0], hairColor: HAIR[6], scale: 1.08 }, bg: 0x6a5a3a, anim: 'foldArms', line: 'Marcus Vey, eighteen. He volunteers before the escort finishes reading the name. He’s grinning.', mentor: '“Careers. One, Two and Four. Trained since they could walk. They volunteer, they team up, and they hunt.”' },
       { district: 2, spec: { sex: 'f', outfit: 'Ranger', hair: 'Hair_BuzzedFemale', cloth: 0x6b6f75, skin: SKIN[1], hairColor: HAIR[0], scale: 1.04 }, bg: 0x4a4e58, anim: 'idle', line: 'Cassia Rhen, eighteen. A volunteer. She doesn’t smile at the crowd. She looks at the camera like it owes her something.', mentor: '“That one. Watch that one.”' },
@@ -557,6 +572,6 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
       if (!game.tv.rt) game.renderFeed(renderer, [train.screen]);
       train.screen.material = new THREE.MeshBasicMaterial({ map: game.tv.rt.texture }); game.tvScreens = [train.screen];
     };
-    return { tributes, show, showSelf, dispose: () => { if (current) game.despawn(current); game.scene.remove(g); } };
+    return { tributes, show, showSelf, dispose: () => { if (current) game.despawn(current); game.scene.remove(g); studioLights.remove(); } };
   }
 }

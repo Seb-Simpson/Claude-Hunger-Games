@@ -15,7 +15,7 @@ const midi = n => 440 * 2 ** ((n - 69) / 12);
 export class Music {
   constructor(audio) {
     this.a = audio; const ctx = this.ctx = audio.ctx;
-    this.bus = ctx.createGain(); this.bus.gain.value = 0.8;
+    this.bus = ctx.createGain(); this.bus.gain.value = 1.6; // present, not background: you should feel the score
     this.bus.connect(audio.master);
     this.send = ctx.createGain(); this.send.gain.value = 0.9; this.bus.connect(this.send); this.send.connect(audio.wet);
     this.files = {};

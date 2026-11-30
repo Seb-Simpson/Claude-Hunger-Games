@@ -97,9 +97,11 @@ export function buildSkyline() {
   for (let i = 0; i < 7; i++) {
     const [x, z, y] = [[-120, -150, 70], [90, -170, 85], [260, -200, 60], [-260, -180, 95], [30, -120, 50], [-60, -210, 120], [200, -320, 140]][i];
     const tex = billboardTexture(i);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(36, 20), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
-    m.position.set(x, y, z); m.userData.keep = true; g.add(m); boards.push(m);
-    statics.add(box(38, 22, 2, flat(0x111114, { roughness: 0.4 }), { x, y, z: z - 1.2 }));
+    // a free-standing screen on its own mast: its frame is 4 m behind the picture, so the two never fight for depth at distance
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(36, 20), new THREE.MeshBasicMaterial({ map: tex, color: 0xd8d8d8, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    m.position.set(x, y, z + 12); m.userData.keep = true; g.add(m); boards.push(m);
+    statics.add(box(38, 22, 1.5, flat(0x111114, { roughness: 0.4 }), { x, y, z: z + 12 - 4 }));
+    statics.add(box(2.5, y, 2.5, flat(0xd7b061, { metalness: 1, roughness: 0.3 }), { x, y: y / 2, z: z + 12 - 4 }));
   }
   g.userData.boards = boards;
   // waterfront: a promenade of low arcaded buildings, trees, and banners on poles

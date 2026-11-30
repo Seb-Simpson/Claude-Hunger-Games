@@ -152,6 +152,9 @@ export class Actor {
   update(dt, world) {
     // route around walls, ropes and furniture: any straight leg that would pass through something is replaced by a path
     if (this.path?.length && world && !this.routed && !this.noRoute) {
+      // a few route searches per frame at most: a crowd setting off at once waits a frame or two instead of freezing it
+      if (world.routeBudget !== undefined && world.routeBudget <= 0) { this.mixer.update(dt); return; }
+      if (world.routeBudget !== undefined) world.routeBudget--;
       this.routed = true;
       const out = []; let ax = this.position.x, az = this.position.z;
       for (const t of this.path) {
