@@ -37,11 +37,15 @@ export class Input {
       if (e.button === 2) this.pressed.add('aimDown');
       if (e.button !== 0) return;
       this.pressed.add('click');
-      if (this.allowLock && !this.pointerLocked) canvas.requestPointerLock?.();
-      else this.dragging = true;
+      if (!(this.allowLock && this.wantLock)) this.dragging = true; // no lock (touch, menus): drag to look
     });
     addEventListener('mouseup', e => { this.dragging = false; this.buttons.delete(e.button); if (e.button === 0) this.pressed.add('attackUp'); });
     document.addEventListener('pointerlockchange', () => { this.pointerLocked = document.pointerLockElement === canvas; });
+    document.addEventListener('pointerlockerror', () => { this.lockFailedAt = performance.now(); });
+    // take the mouse back as soon as the player acts: a click anywhere that isn't on a button, or a movement key
+    // (both count as the user gesture browsers require). `wantLock` is set by the game while the player has control.
+    addEventListener('mousedown', e => { if (e.button === 0 && !e.target.closest?.('button, input, textarea, .choice, .notes, .testpanel')) this.lock(); }, true);
+    addEventListener('keydown', e => { if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'Space'].includes(e.code) && e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'INPUT') this.lock(); }, true);
     this.#touch(canvas);
   }
 
@@ -83,5 +87,10 @@ export class Input {
   consumeLook() { const l = { ...this.look }; this.look.x = this.look.y = 0; return l; }
   endFrame() { this.pressed.clear(); }
   releaseLock() { if (document.pointerLockElement) document.exitPointerLock(); }
+  /** Lock the pointer to the game if it's wanted and allowed (no-op otherwise; failures are remembered, not thrown). */
+  lock() {
+    if (!this.allowLock || !this.wantLock || this.pointerLocked || document.pointerLockElement) return;
+    try { const r = this.canvas.requestPointerLock?.(); r?.catch?.(() => { this.lockFailedAt = performance.now(); }); } catch { this.lockFailedAt = performance.now(); }
+  }
 }
 const clamp = v => Math.max(-1, Math.min(1, v));

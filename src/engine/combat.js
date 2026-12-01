@@ -186,6 +186,17 @@ export class Fighter {
   }
 }
 
+/** ClimbUp_1m's root path for a 1 m ledge, [height, forward] at clip time 0.15, 0.175, … 1 (see startMantle). */
+const MANTLE_PATH = [[0, 0], [0, 0.052], [0.08, 0.103], [0.16, 0.155], [0.205, 0.176], [0.222, 0.18], [0.234, 0.189], [0.269, 0.233], [0.332, 0.242],
+  [0.359, 0.282], [0.379, 0.326], [0.406, 0.365], [0.426, 0.409], [0.452, 0.448], [0.474, 0.492], [0.501, 0.531], [0.526, 0.575], [0.553, 0.615],
+  [0.577, 0.659], [0.606, 0.699], [0.629, 0.743], [0.659, 0.784], [0.681, 0.827], [0.716, 0.871], [0.733, 0.911], [0.747, 0.965], [0.754, 1.02],
+  [0.762, 1.081], [0.772, 1.136], [0.786, 1.18], [0.81, 1.195], [0.866, 1.205], [0.921, 1.214], [0.946, 1.225], [0.97, 1.237]];
+function mantlePath(t) {
+  const f = Math.max(0, (t - 0.15) / 0.025), i = Math.min(MANTLE_PATH.length - 2, Math.floor(f)), u = Math.min(1, f - i);
+  const A = MANTLE_PATH[i], B = MANTLE_PATH[i + 1];
+  return [A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u];
+}
+
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════════════
 /** The player in action mode. Owns movement, the camera and input; the Fighter owns the fight. */
 export class ActionController {
@@ -270,7 +281,7 @@ export class ActionController {
     // overhead bars: you can't stand up under one
     if (this.crouched && !this.underBar(1.75)) { /* fine */ } else if (!this.crouched && this.underBar(1.75) && this.sliding <= 0) this.crouched = true;
 
-    if (this.mantle) this.doMantle(dt);
+    if (this.mantle) this.doMantle();
     else if (this.sliding > 0) {
       this.sliding -= dt;
       const s = 5.0 * Math.max(0.35, this.sliding / 0.85);
@@ -288,7 +299,7 @@ export class ActionController {
     if (inp.take('jump') && !f.busy && !this.mantle && this.sliding <= 0) {
       const ledge = this.findLedge(wish.lengthSq() > 0.01 ? wish : f.forward(new THREE.Vector3()));
       if (ledge && f.spend(6)) this.startMantle(ledge);
-      else if (this.grounded && f.spend(8)) { this.vy = 5.3; this.grounded = false; this.fallFrom = p.y; this.crouched = false; a.play('Jump_Loop', 0.1, { speed: 1, at: 0.2 }); f.noise = Math.max(f.noise, 5); }
+      else if (this.grounded && f.spend(8)) { this.vy = 5.3; this.grounded = false; this.fallFrom = p.y; this.crouched = false; this.takeoff(); f.noise = Math.max(f.noise, 5); }
     }
     if (inp.take('dodge') && this.grounded && !this.mantle) {
       const dir = wish.lengthSq() > 0.01 ? wish : f.forward(new THREE.Vector3()).negate();
@@ -312,7 +323,7 @@ export class ActionController {
     a.externalMotion = moving;
     this.slideEndT = (this.slideEndT || 0) - dt;
     if (!f.busy && !this.mantle && this.sliding <= 0 && this.slideEndT <= 0 && !f.blocking) {
-      if (!this.grounded) a.play('Jump_Loop', 0.15, { speed: 1 });
+      if (!this.grounded) { if (this.airT > 0.55 || a.current?.getClip().name !== 'Jump_Start') a.play('Jump_Loop', 0.25, { speed: 1 }); }
       else if (this.aiming && w.bow) a.play('Pistol_Aim_Neutral', 0.15);
       else if (this.aiming) a.play(moving ? 'walk' : 'idle', 0.2);
       else if (moving) {
@@ -361,59 +372,97 @@ export class ActionController {
       if (ground < p.y - 0.06) { this.grounded = false; this.vy = 0; this.fallFrom = p.y; }
       else { p.y += (ground - p.y) * Math.min(1, dt * 18); return; }
     }
+    this.airT = (this.airT || 0) + dt;
     this.vy -= 18 * dt; p.y += this.vy * dt;
     const g2 = this.world.heightAt(p.x, p.z, p.y);
     if (p.y <= g2 && this.vy <= 0) {
-      p.y = g2; this.grounded = true;
+      p.y = g2; this.grounded = true; this.airT = 0;
       const h = this.fallFrom - g2;
       if (h > 0.6) { this.game.audio.sfx('land', Math.min(1.2, h / 3)); f.noise = Math.max(f.noise, 8); }
       const soft = this.game.combat.onMat(p);
       if (h > 3.2 && !soft) { const dmg = Math.round((h - 3.2) * 16); f.hp -= dmg; this.game.hud?.hurt(); this.game.hud?.toast(`A hard landing (−${dmg})`); if (f.hp <= 0) f.die(); else f.stagger('Jump_Land', 1.6, 0.5); }
-      else if (h > 1.2) f.actor.play('Jump_Land', 0.08, { once: true, speed: 2.4, at: 0.15 }), this.slideEndT = 0.3;
+      // a real drop is absorbed: Jump_Land crouches through its first 0.2 s and stands by 0.8 s; run it quick
+      else if (h > 0.9) { f.actor.play('Jump_Land', 0.06, { once: true, speed: 1.9, at: 0.02 }); this.slideEndT = 0.42 / 1.9 + 0.12; }
       this.vy = 0;
     }
   }
 
-  /** A ledge to climb onto: a floor 0.5–1.45 m above your feet, just ahead (or the nearest one in front within reach). */
+  /** Leaving the ground: Jump_Start from the frame the legs are straight and the feet lift (its first 0.13 s is the crouch). */
+  takeoff() { this.airT = 0; this.f.actor.play('Jump_Start', 0.08, { once: true, speed: 1.15, restart: true, at: 0.1 * 1.333 }); }
+
+  /**
+   * A ledge to get up onto, just ahead (or, failing that, the nearest one round you within reach: the next branch up a
+   * spiral). Returns { x, z, top, rise, lip, dist, dir } — the spot to stand on, how far up, and how far ahead its edge is.
+   */
   findLedge(dir) {
     const p = this.f.actor.position, d = dir.clone().setY(0).normalize();
     let best = null;
     const consider = (x, z) => {
-      const top = this.world.heightAt(x, z, p.y + 1.45);
+      const top = this.world.heightAt(x, z, p.y + 1.6);
       const rise = top - p.y;
-      if (rise < 0.5 || rise > 1.45) return;
+      if (rise < 0.36 || rise > 1.6) return;
       if (this.world.blocked(x, z, 0.2, top)) return; // no room to stand up there
       const dist = Math.hypot(x - p.x, z - p.z);
-      if (!best || dist < best.dist) best = { x, z, top, dist };
+      if (!best || dist < best.dist) best = { x, z, top, rise, dist };
     };
     for (const r of [0.45, 0.7, 0.95, 1.2]) consider(p.x + d.x * r, p.z + d.z * r);
-    if (!best) for (let k = -8; k <= 8; k++) { // a branch to one side, or behind you (the next one up a spiral)
+    if (!best) for (let k = -8; k <= 8; k++) {
       const ang = Math.atan2(d.x, d.z) + k * 0.39;
       for (const r of [0.6, 0.9, 1.2]) consider(p.x + Math.sin(ang) * r, p.z + Math.cos(ang) * r);
     }
-    if (best) { // land a little way onto the ledge, not on its lip
-      const dx = best.x - p.x, dz = best.z - p.z, L = Math.hypot(dx, dz) || 1;
-      for (const extra of [0.35, 0.2, 0.1]) {
-        const x = best.x + dx / L * extra, z = best.z + dz / L * extra;
-        if (Math.abs(this.world.heightAt(x, z, best.top + 0.1) - best.top) < 0.02 && !this.world.blocked(x, z, 0.2, best.top)) { best.x = x; best.z = z; break; }
-      }
+    if (!best) return null;
+    const dx = best.x - p.x, dz = best.z - p.z, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
+    // the edge: march toward the spot until the floor rises
+    let lip = 0;
+    for (let s = 0; s <= L + 0.05; s += 0.04) { if (this.world.heightAt(p.x + ux * s, p.z + uz * s, best.top + 0.1) > p.y + 0.25) { lip = s; break; } }
+    // stand well onto the top, not on its lip: as far as the clip carries you, if the surface goes on that far
+    for (const past of [0.75, 0.6, 0.45, 0.35, 0.25]) {
+      const x = p.x + ux * (lip + past), z = p.z + uz * (lip + past);
+      if (Math.abs(this.world.heightAt(x, z, best.top + 0.1) - best.top) < 0.02 && !this.world.blocked(x, z, 0.22, best.top)) { best.x = x; best.z = z; break; }
     }
+    best.lip = lip; best.dir = new THREE.Vector3(ux, 0, uz); best.dist = Math.hypot(best.x - p.x, best.z - p.z);
     return best;
   }
+
+  /**
+   * Getting up onto something. Low (under 0.75 m): a hop. Higher: the library's ClimbUp_1m, a step-up mantle (right foot
+   * onto the top, left hand on it, push up, left foot through). The clip is authored in place, so the body's path is
+   * ours; MANTLE_PATH is that path, measured from the clip by keeping whichever foot or hand is on a surface still
+   * (tools: riglab limbs()). Playing the clip and reading its own time keeps the two in step, so feet don't skate.
+   * For a ledge above 1 m the step is a leap of the extra height; the run of the edge and the landing spot stretch the
+   * path's horizontal part so the foot lands just past the lip and the climb ends where there's room to stand.
+   */
   startMantle(l) {
     const a = this.f.actor, p = a.position;
-    this.mantle = { from: p.clone(), to: new THREE.Vector3(l.x, l.top, l.z), t: 0, dur: 0.62 + (l.top - p.y) * 0.12 };
     this.vel.set(0, 0, 0); this.vy = 0; this.crouched = false;
-    a.setYaw(Math.atan2(l.x - p.x, l.z - p.z));
-    a.play('ClimbUp_1m', 0.06, { once: true, speed: 0.67 / this.mantle.dur, restart: true });
+    a.setYaw(Math.atan2(l.dir.x, l.dir.z));
     this.f.noise = Math.max(this.f.noise, 4);
+    if (l.rise < 0.75) { // a hop up: physics carries it, aimed to land on the spot
+      this.vy = Math.sqrt(2 * 18 * (l.rise + 0.22)); this.grounded = false; this.fallFrom = p.y;
+      const tUp = this.vy / 18, tDown = Math.sqrt(2 * 0.22 / 18);
+      this.vel.copy(l.dir).multiplyScalar(Math.min(3.2, Math.max(1.2, l.dist / (tUp + tDown))));
+      this.takeoff();
+      return;
+    }
+    const H = l.rise;
+    this.mantle = { from: p.clone(), dir: l.dir.clone(), H, sA: Math.max(0, l.lip - 0.3), sEnd: l.dist, top: l.top };
+    a.play('ClimbUp_1m', 0.08, { once: true, speed: 0.62 / (1 + 0.35 * Math.max(0, H - 1)), restart: true, at: 0.15 * 0.667 });
   }
-  doMantle(dt) {
-    const m = this.mantle, p = this.f.actor.position;
-    m.t += dt; const k = Math.min(1, m.t / m.dur);
-    const up = 1 - (1 - Math.min(1, k * 1.6)) ** 2, over = k < 0.45 ? 0 : (k - 0.45) / 0.55;
-    p.set(m.from.x + (m.to.x - m.from.x) * over, m.from.y + (m.to.y - m.from.y) * up, m.from.z + (m.to.z - m.from.z) * over);
-    if (k >= 1) { this.mantle = null; this.grounded = true; p.y = m.to.y; this.f.actor.play('idle', 0.2); }
+  doMantle() {
+    const m = this.mantle, a = this.f.actor, p = a.position;
+    const t = a.current?.getClip().name === 'ClimbUp_1m' ? Math.min(1, a.current.time / a.current.getClip().duration) : 1;
+    const [y1, z1] = mantlePath(t), zp = mantlePath(0.225)[1], zEnd = mantlePath(1)[1];
+    const s = t <= 0.225 ? (z1 / zp) * m.sA : m.sA + (z1 - zp) / (zEnd - zp) * (m.sEnd - m.sA);
+    // height: the clip's own rise for a 1 m ledge, plus (or minus) the difference, taken in the step-up
+    const k = Math.min(1, Math.max(0, (t - 0.15) / 0.09)), hop = (m.H - 1) * k * k * (3 - 2 * k);
+    const settle = 0.03 * Math.min(1, Math.max(0, (t - 0.225) / 0.775)); // the clip ends 3 cm under its own top
+    let y = y1 + hop + settle;
+    if (s < m.sA + 0.25) y = Math.max(0, y); // never below the floor you started on
+    p.set(m.from.x + m.dir.x * s, m.from.y + y, m.from.z + m.dir.z * s);
+    if (t >= 0.95) {
+      p.y = m.top; this.mantle = null; this.grounded = true;
+      const moving = this.input.axis(); a.play(Math.hypot(moving.x, moving.y) > 0.1 ? 'jog' : 'idle', 0.3);
+    }
   }
 
   underBar(height) {

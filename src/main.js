@@ -84,7 +84,8 @@ async function start() {
   title.querySelector('#begin').textContent = 'Preparing the square…';
   game.loadProgress = (p, stage) => loading?.set(0.58 + p * 0.42, stage);
   game.onLoaded = () => { title.style.opacity = 0; setTimeout(() => title.remove(), 900); loading?.hide(); loading = null; };
-  input.allowLock = !matchMedia('(pointer: coarse)').matches;
+  // any mouse or touchpad at all (a touchscreen laptop still has one): the game can lock the pointer
+  input.allowLock = matchMedia('(any-pointer: fine)').matches || !matchMedia('(pointer: coarse)').matches;
   game.onPrep = () => { game.prep ??= prepareChapterTwo(game); };
   const run = async () => {
     if (params.has('sandbox')) return sandbox(game);
@@ -109,8 +110,13 @@ const notes = installNotes({ game, renderer, canvas, setPause, isPaused: () => p
 pause.querySelector('#notesdl').onclick = () => notes.download();
 for (const k of ['music', 'sound']) { const el = pause.querySelector('#vol' + k); el.value = audio.volumes[k]; el.oninput = () => audio.setVolumes({ [k]: +el.value }); }
 
+const lockHint = document.createElement('div'); lockHint.className = 'lockhint hidden'; lockHint.textContent = 'Click to look around'; document.body.appendChild(lockHint);
 function step(dt) {
   if (input.take('pause') && started) setPause(!paused);
+  // the player has control: the pointer should be locked to the game (and say so if it isn't)
+  const control = started && !paused && !game.loading && !director.active && ['free', 'guided', 'action', 'locked'].includes(game.player?.mode);
+  input.wantLock = control;
+  lockHint.classList.toggle('hidden', !(control && input.allowLock && !input.pointerLocked) || !!document.querySelector('.helpcard:not(.hidden)'));
   if (paused) return;
   director.update(dt);
   renderer.update(dt);

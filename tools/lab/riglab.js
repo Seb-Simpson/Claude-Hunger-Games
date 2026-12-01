@@ -44,6 +44,7 @@ window.__lab = {
     const at = n => B[n].getWorldPosition(new THREE.Vector3());
     const c = r.camera;
     if (v === 'full') { c.position.set(0, 1.1, 3.2); c.lookAt(0, 0.95, 0); c.fov = 40; }
+    if (v === 'side') { c.position.set(3.4, 1.1, 0); c.lookAt(0, 0.95, 0); c.fov = 40; }
     if (v === 'arms-front') { P.copy(at('spine_03')); c.position.set(P.x, P.y + 0.1, P.z + 1.5); c.lookAt(P.x, P.y - 0.15, P.z); c.fov = 50; }
     if (v === 'arms-back') { P.copy(at('spine_03')); c.position.set(P.x, P.y + 0.1, P.z - 1.5); c.lookAt(P.x, P.y - 0.15, P.z); c.fov = 50; }
     if (v === 'arm-r') { P.copy(at('lowerarm_r')); c.position.set(P.x - 0.9, P.y + 0.15, P.z + 0.5); c.lookAt(P); c.fov = 40; }
@@ -74,6 +75,12 @@ window.__lab = {
     const foot = s => cur.bones['foot_' + s].getWorldPosition(new THREE.Vector3());
     const ball = s => cur.bones['ball_' + s]?.getWorldPosition(new THREE.Vector3());
     return { pelvis: pel.toArray().map(x => +x.toFixed(3)), buttock: +butt.toFixed(3), lowest: +minAll.toFixed(3), footL: foot('l').toArray().map(x => +x.toFixed(3)), ballL: ball('l')?.toArray().map(x => +x.toFixed(3)) };
+  },
+  /** hands and balls of the feet, relative to the root: [up, forward] each (forward = the way they face, +z) */
+  limbs() {
+    const B = cur.bones, v = n => B[n].getWorldPosition(new THREE.Vector3());
+    const r = {}; for (const n of ['hand_l', 'hand_r', 'ball_l', 'ball_r', 'pelvis']) { const q = v(n); r[n] = [+q.y.toFixed(3), +q.z.toFixed(3)]; }
+    return r;
   },
   /** elbow bend and forearm twist relative to the bind pose, per side */
   measure() {
