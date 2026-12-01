@@ -95,6 +95,8 @@ export async function chapterOne(game, { skipTo } = {}) {
     me.position.set(hx + 3.0, L.home.floor, hz - 1.44); me.setYaw(Math.PI / 2); player.faceCamera(-Math.PI / 2, 0.18);
     mother.position.set(hx - 2.5, L.home.floor, hz + 1.9); mother.setYaw(-0.5); mother.play('interact'); mother.rest = 'idle';
     sitNear(wren, game.scene, hx + 0.2, hz + 1.62, { face: [hx + 0.65, hz + 0.75] }); // on the stool by the table, turned to the room
+    // The room's first visibility pass uses world bounds, including the newly seated mesh.
+    wren.object.updateMatrixWorld(true);
     // outside, a neighbour is already on the road with a bucket: the Seam is awake
     const neighbour = await game.spawn(game.resident(rnd, { sex: 'f' }), -2.6, 127, Math.PI);
     neighbour.walkTo([[-2.8, 118], [-2.4, 104]], { speed: 0.75 });
@@ -113,7 +115,7 @@ export async function chapterOne(game, { skipTo } = {}) {
     d.handheld = 0.4;
     await d.say(MOTHER, `“I let out the hem of my blue dress last night. It's on your bed, ${first}.”`);
     mother.play('idle');
-    await d.shot({ ...d.on(wren, { dist: 1.4, side: 0.5, height: 0.42, look: -0.22, fov: 40 }), duration: 0 }); // on Wren at her stool, over the table
+    await d.shot({ ...d.on(wren, { dist: 0.98, side: -0.28, height: 0.12, look: 0.045, fov: 39, clear: true }), duration: 0 }); // on Wren at her stool, over the table
     await d.say(SISTER, '“It\'s my first reaping. My name\'s only in once. That\'s nothing, right?”');
     const c = await d.choose('', [
       { label: '“Once is nothing. They won\'t pick you.”', detail: 'Reassure her.', fx: () => (S.flags.reassured = true) },
@@ -140,12 +142,15 @@ export async function chapterOne(game, { skipTo } = {}) {
     S.flags.blueDress = true;
     await d.fade(0, 0.8);
     await d.begin({ letterbox: true });
-    await d.shot({ from: [L.home.x + 0.5, 1.5, L.home.z + 0.6], look: [me.position.x, 1.35, me.position.z], duration: 0, fov: 38 });
-    mother.walkTo([[me.position.x + 0.55, me.position.z + 0.35]]).then(() => mother.face(me.position.x, me.position.z));
+    const portrait = me.head.getWorldPosition(new THREE.Vector3());
+    await d.shot({ from: [L.home.x + 0.45, portrait.y + 0.1, L.home.z + 0.45], look: portrait, duration: 0, fov: 34 });
+    mother.walkTo([[me.position.x + 0.39, me.position.z + 0.26]]).then(() => mother.face(me.position.x, me.position.z));
     await d.wait(1.6);
-    me.face(mother.position.x, mother.position.z);
+    me.setYaw(yawTo(me, mother.position.x, mother.position.z));
     // her hand to the side of your head, and it stays there
-    mother.gesture('reach', { dur: 3.2, target: me.position.clone().add(new THREE.Vector3(0, 1.52, 0)) });
+    const ear = me.head.getWorldPosition(new THREE.Vector3());
+    ear.add(new THREE.Vector3(Math.cos(me.yaw) * 0.09, 0.11, -Math.sin(me.yaw) * 0.09));
+    mother.gesture('tuckHair', { dur: 3.2, target: ear });
     await d.say(MOTHER, '“There.” She tucks a loose strand behind your ear. Her hand stays a moment longer than it needs to.');
     await d.end();
     ui.objective('The Seam', 'Walk to the square with your family.');
