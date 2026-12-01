@@ -21,7 +21,9 @@ def tube(name, points, r, material, segs=8):
     sp = cu.splines.new('POLY'); sp.points.add(len(points) - 1)
     for i, p in enumerate(points): sp.points[i].co = (*p, 1)
     ob = bpy.data.objects.new(name, cu); bpy.context.collection.objects.link(ob)
-    with bpy.context.temp_override(active_object=ob, selected_objects=[ob], selected_editable_objects=[ob], object=ob):
+    bpy.context.view_layer.objects.active = ob
+    ob.select_set(True)
+    with bpy.context.temp_override(selected_objects=[ob], selected_editable_objects=[ob]):
         bpy.ops.object.convert(target='MESH')
     ob = bpy.context.view_layer.objects.get(name) or ob
     ob.data.materials.append(mat(material))

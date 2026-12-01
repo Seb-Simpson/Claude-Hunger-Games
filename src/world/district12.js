@@ -121,7 +121,7 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
     ['MERCHANT GOODS', 36, -20, -Math.PI / 2, 'shop_c'], ['POST & TELEGRAPH', 36, -6, -Math.PI / 2, 'shop_a'], ['HARDWARE', 36, 8, -Math.PI / 2, 'shop_b'],
     ['SWEET SHOP', -36, 22, Math.PI / 2, 'shop_c'], ['TAILOR', 36, 22, -Math.PI / 2, 'shop_d'],
     ['MINING OFFICE', -18, 38.5, Math.PI, 'shop_c'], ['GRAIN STORE', 18, 38.5, Math.PI, 'shop_a'],
-    ['', -21, -42, 0, 'shop_b'], ['', 21, -42, 0, 'shop_d'],
+    ['HABERDASHERY', -21, -42, 0, 'shop_b'], ['IRONMONGER', 21, -42, 0, 'shop_d'],
   ];
   for (const v of ['shop_a', 'shop_b', 'shop_c', 'shop_d']) {
     const mine = shops.filter(s => s[4] === v);
@@ -130,9 +130,8 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
   for (const [name, x, z, ry] of shops) {
     const w = 12, d = 10;
     S(x, z, Math.abs(Math.sin(ry)) > 0.5 ? d : w, Math.abs(Math.sin(ry)) > 0.5 ? w : d, { h: 7 });
-    if (!name) continue;
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(9, 0.62), new THREE.MeshStandardMaterial({ map: signTexture(name, { w: 1024, h: 72, size: 50, bg: '#e4d8bd', fg: '#2a2219', border: false }), roughness: 0.8 }));
-    sign.position.set(x + Math.sin(ry) * 5.115, 3.3, z + Math.cos(ry) * 5.115); sign.rotation.y = ry; statics.add(sign);
+    sign.position.set(x + Math.sin(ry) * 5.102, 3.3, z + Math.cos(ry) * 5.102); sign.rotation.y = ry; statics.add(sign);
   }
   // continuous facades fill the gaps so the square reads as enclosed
   // plain brick terraces close the corners, so the square reads as enclosed

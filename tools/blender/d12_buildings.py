@@ -238,7 +238,7 @@ def shop(name, brick, H, lit, awning, paint, seed):
     W, D = 12.0, 10.0
     FY = -D / 2
     p = []
-    p.append(box('core', (W - 0.8, D - 0.8, H - 0.2), loc=(0, 0, (H - 0.2) / 2), material=DARK))
+    p.append(box('core', (W - 0.8, D - 1.4, H - 0.2), loc=(0, 0.3, (H - 0.2) / 2), material=DARK))
     for sx in (-1, 1):
         p.append(box(f'side{sx}', (0.4, D, H), loc=(sx * (W / 2 - 0.2), 0, H / 2), material=brick))
     p.append(box('back', (W, 0.4, H), loc=(0, D / 2 - 0.2, H / 2), material=brick))
@@ -255,14 +255,14 @@ def shop(name, brick, H, lit, awning, paint, seed):
     # timber shopfront: pilasters with console brackets, fascia for the sign, cornice
     SF = paint
     x0, x1 = -W / 2 + 0.6, W / 2 - 0.6
-    for x in (x0 + 0.12, x1 - 0.12, -W * 0.05 - 0.6, -W * 0.05 + 0.6 + 0.12 + 0.0):
+    door_x = {1: -0.6, 2: 1.5, 3: -2.2, 4: 0.0}[seed]
+    for x in (x0 + 0.12, x1 - 0.12, door_x - 0.72, door_x + 0.72):
         p.append(box(f'pil{x}', (0.24, 0.12, 2.9), loc=(x, FY - 0.06, 1.45), material=SF, bevel=0.01))
-        p.append(box(f'con{x}', (0.26, 0.26, 0.5), loc=(x, FY - 0.13, 3.0), material=SF, bevel=0.02))
+        p.append(box(f'con{x}', (0.26, 0.26, 0.28), loc=(x, FY - 0.13, 2.78), material=SF, bevel=0.02))
     p.append(box('fascia', (x1 - x0, 0.1, 0.75), loc=(0, FY - 0.05, 3.3), material=SF, bevel=0.01))
     p.append(box('fcorn', (x1 - x0 + 0.3, 0.32, 0.14), loc=(0, FY - 0.12, 3.75), material=SF, bevel=0.02))
     p.append(box('fbase', (x1 - x0, 0.16, 0.08), loc=(0, FY - 0.08, 2.92), material=SF, bevel=0.01))
     # stall risers + display windows left and right of the door
-    door_x = -W * 0.05
     for (a, b) in ((x0 + 0.24, door_x - 0.6), (door_x + 0.72, x1 - 0.24)):
         w = b - a; cx = (a + b) / 2
         p.append(box(f'riser{a}', (w, 0.14, 0.6), loc=(cx, FY - 0.02, 0.3), material=SF, bevel=0.01))
@@ -282,10 +282,11 @@ def shop(name, brick, H, lit, awning, paint, seed):
                 hh = 0.12 + random.random() * 0.2
                 p.append(box(f'good{a}{z}{k}', (0.16 + random.random() * 0.1, 0.16, hh), loc=(a + 0.2 + k * 0.35, FY + 0.45, z + 0.02 + hh / 2), material=random.choice(['flat:#6b4a2e:0.8', 'flat:#8a7a5a:0.9', 'flat:#4b5a4a:0.7', 'flat:#7a3a2a:0.8', 'flat:#c9b98f:0.9'])))
     # recessed door with a half-glazed leaf and a transom light
+    p.append(box('threshold', (1.25, 0.4, 0.06), loc=(door_x, FY - 0.2, 0.03), material=STONE, bevel=0.012))
     p.append(box('dfloor', (1.2, 0.6, 0.06), loc=(door_x, FY + 0.3, 0.03), material='tex:concrete_floor_worn_001:3'))
     for sx in (-1, 1):
         p.append(box(f'dreveal{sx}', (0.05, 0.6, 2.9), loc=(door_x + sx * 0.6, FY + 0.3, 1.45), material=SF))
-    for q in panelled_leaf('sdoor', 1.05, 2.3, material=SF, glass_top=True, origin=(door_x, FY + 0.6, 0.0)):
+    for q in panelled_leaf('sdoor', 1.05, 2.3, material=SF, glass_top=True, origin=(door_x, FY + 0.6, 0.06)):
         p.append(q)
     p.append(box('dback', (1.2, 0.02, 2.4), loc=(door_x, FY + 0.7, 1.2), material=DARK))
     p.append(box('transom', (1.2, 0.006, 0.45), loc=(door_x, FY + 0.6, 2.62), material='glass'))
