@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { prop, box, plane, flat, signTexture, pbr, built, builtInstances, seat, hang } from '../engine/assets.js';
 import { solidFor, restOn } from '../engine/furniture.js';
 import { mergeStatic } from '../engine/merge.js';
+import { noise } from './landscape.js';
 import { M, ropeLine, banner, sealTexture, scatter } from './builders.js';
 
 /**
@@ -37,7 +38,10 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
   // ── Ground ───────────────────────────────────────────────────────────────
   const sq = L.square;
   // ground layers fade into each other at their edges (no hard seams between cobbles, road and packed earth)
-  const outer = plane(600, 600, pbr('brown_mud_dry', { size: 6, color: 0x8a8270 }), { y: 0 }); statics.add(outer);
+  const earth = pbr('brown_mud_dry', { size: 6, color: 0x8a8270 }).clone();
+  earth.vertexColors = true;
+  const outer = new THREE.Mesh(groundGeometry(600, 600, 0, 0, 5), earth);
+  outer.receiveShadow = true; statics.add(outer);
   root.add(feathered(46, L.road.z1 - L.road.z0 + 12, pbr('gravel_road', { size: 4, color: 0x9a9080 }), 0, (L.road.z0 + L.road.z1) / 2 + 2, 0.004, 6));
   root.add(feathered(L.road.w + 3, L.road.z1 - L.road.z0 + 10, mats.dirt, L.road.x, (L.road.z0 + L.road.z1) / 2 - 2, 0.008, 2.2));
   root.add(feathered(sq.x1 - sq.x0 + 4, sq.z1 - sq.z0 + 4, mats.cobble, (sq.x0 + sq.x1) / 2, (sq.z0 + sq.z1) / 2, 0.012, 2.5));
@@ -370,6 +374,24 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
   return { root, balls, screens, home, hall, mats, station, chimneys, platformCam, stageGates, barricadePosts };
 }
 
+// Broad coal-dust patches run across material boundaries. Slightly distort the metre UVs
+// so the same cracks and stones don't line up in rows under the player's feet.
+function groundGeometry(w, d, x, z, spacing = 1.5) {
+  const geo = new THREE.PlaneGeometry(w, d, Math.ceil(w / spacing), Math.ceil(d / spacing));
+  geo.rotateX(-Math.PI / 2);
+  const { position, uv } = geo.attributes, colours = [];
+  geo.setAttribute('uv1', uv.clone());
+  for (let i = 0; i < position.count; i++) {
+    const px = x + position.getX(i), pz = z + position.getZ(i);
+    const patch = noise(px / 11, pz / 11), streak = noise(px / 3.6, pz / 8);
+    const dust = THREE.MathUtils.smoothstep(patch + 0.4 * streak, -0.45, 0.5);
+    colours.push(1 - 0.56 * dust, 1 - 0.53 * dust, 1 - 0.48 * dust);
+    uv.setXY(i, px + 1.4 * noise(px / 7, pz / 7), -pz + 1.4 * noise(px / 7 + 23, pz / 7));
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+  return geo;
+}
+
 /** A ground layer whose edges fade out over `feather` metres, so it blends into whatever is under it. */
 function feathered(w, d, mat, x, z, y, feather) {
   const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
@@ -385,9 +407,8 @@ function feathered(w, d, mat, x, z, y, feather) {
   const alpha = new THREE.CanvasTexture(c);
   const m = mat.clone(); m.alphaMap = alpha; m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -1 - y * 100;
   // the alpha map spans the whole plane once while the colour maps keep tiling in metres
-  const geo = new THREE.PlaneGeometry(w, d); const uv = geo.attributes.uv; geo.setAttribute('uv1', uv.clone());
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w, uv.getY(i) * d);
-  geo.rotateX(-Math.PI / 2);
+  m.vertexColors = true;
+  const geo = groundGeometry(w, d, x, z);
   alpha.channel = 1; // sample the alpha with the second (whole-plane) UV set
   const mesh = new THREE.Mesh(geo, m); mesh.position.set(x, y, z); mesh.receiveShadow = true; mesh.renderOrder = Math.round(y * 1000) - 20;
   return mesh;
