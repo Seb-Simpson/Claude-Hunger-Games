@@ -1,0 +1,22 @@
+[
+  {"adv": 1},
+  {"shot": "bakery", "cam": {"from": [-23, 1.65, -20], "look": [-31, 2.25, -20], "fov": 50}},
+  {"shot": "apothecary", "cam": {"from": [-23, 1.65, -6], "look": [-31, 2.25, -6], "fov": 50}},
+  {"shot": "cobbler", "cam": {"from": [-23, 1.65, 8], "look": [-31, 2.25, 8], "fov": 50}},
+  {"shot": "sweet-shop", "cam": {"from": [-23, 1.65, 22], "look": [-31, 2.25, 22], "fov": 50}},
+  {"shot": "merchant-goods", "cam": {"from": [23, 1.65, -20], "look": [31, 2.25, -20], "fov": 50}},
+  {"shot": "post-office", "cam": {"from": [23, 1.65, -6], "look": [31, 2.25, -6], "fov": 50}},
+  {"shot": "hardware", "cam": {"from": [23, 1.65, 8], "look": [31, 2.25, 8], "fov": 50}},
+  {"shot": "tailor", "cam": {"from": [23, 1.65, 22], "look": [31, 2.25, 22], "fov": 50}},
+  {"shot": "mining-office", "cam": {"from": [-18, 1.65, 25.5], "look": [-18, 2.25, 33.5], "fov": 50}},
+  {"shot": "grain-store", "cam": {"from": [18, 1.65, 25.5], "look": [18, 2.25, 33.5], "fov": 50}},
+  {"shot": "haberdashery", "cam": {"from": [-21, 1.65, -29], "look": [-21, 2.25, -37], "fov": 50}},
+  {"shot": "ironmonger", "cam": {"from": [21, 1.65, -29], "look": [21, 2.25, -37], "fov": 50}},
+  {"shot": "bunting", "cam": {"from": [-24, 1.7, 0], "look": [-31, 5.9, -6]}},
+  {"shot": "screens", "cam": {"from": [0, 1.65, 10], "look": [0, 5, -19], "fov": 64}},
+  {"shot": "desk", "cam": {"from": [-4, 1.5, 17.35], "look": [-5, 0.87, 16]}},
+  {"shot": "desk2", "cam": {"from": [4, 1.5, 17.35], "look": [5, 0.87, 16]}},
+  {"shot": "road", "cam": {"from": [0, 1.65, 65], "look": [0, 0, 54]}},
+  {"shot": "square", "cam": {"from": [12, 1.6, 21], "look": [21, 0, 12]}},
+  {"shot": "trees", "cam": {"from": [2, 1.7, 124], "look": [0, 8, 197]}}
+]

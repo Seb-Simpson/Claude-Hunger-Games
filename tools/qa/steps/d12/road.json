@@ -1,0 +1,11 @@
+[
+  {"adv": 1},
+  {"eval": "window.plants = []; const player = game.player, playStep = player.onStep; player.onStep = fast => { plants.push([fast, player.actor.progress()]); playStep(fast); };"},
+  {"key": "KeyW", "hold": 4},
+  {"eval": "game.input.down.add('ShiftLeft')"},
+  {"key": "KeyW", "hold": 3},
+  {"eval": "game.input.down.delete('ShiftLeft')"},
+  {"adv": 1},
+  {"log": "plants", "label": "Foot plants by gait and clip phase"},
+  {"eval": "for (const fast of [false, true]) { const gait = plants.filter(p => p[0] === fast); if (gait.length < 4) throw Error('Too few foot plants'); for (const [, phase] of gait) { const sincePlant = (phase - (fast ? 0.04 : 0) + 1) % 0.5; if (sincePlant > 0.09) throw Error('Step outside landing frame'); } }"}
+]
