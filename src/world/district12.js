@@ -61,8 +61,20 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
     for (let i = 0; i < 6; i++) S(-6 + i * 2.4, J.z + J.d / 2 + 2.6, 0.95, 0.95, { y: L.stage.top, h: 9 });
     // banners hang between the columns, over the stage backdrop, and between the outer windows
     const seal = sealTexture();
-    for (const x of [-4.8, 4.8]) { const b = banner(seal, 2.0, 5.2); b.position.set(x, 6.4, J.z + J.d / 2 + 2.95); dyn.add(b); }
-    for (const x of [-9.7, 9.7]) { const b = banner(seal, 0.95, 4.2); b.position.set(x, 7.4, J.z + J.d / 2 + 0.2); dyn.add(b); }
+    const iron = flat(0x39332c, { metalness: 0.6 });
+    for (const [offset, width, height, y, depth, span] of [
+      [4.8, 2, 5.2, 6.4, 2.95, 2.4], [9.7, 0.95, 4.2, 7.4, 0.2, 1.1],
+    ]) {
+      for (const x of [-offset, offset]) {
+        const z = J.z + J.d / 2 + depth, head = y + height / 2;
+        const cloth = banner(seal, width, height);
+        cloth.position.set(x, y, z); dyn.add(cloth);
+        statics.add(box(span + 0.08, 0.065, 0.08, iron, { x, y: head, z }));
+        for (const end of [-1, 1]) {
+          statics.add(box(0.08, 0.12, 0.42, iron, { x: x + end * span / 2, y: head, z: z - 0.18 }));
+        }
+      }
+    }
   }
   progress(0.2);
 
@@ -314,20 +326,23 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
   // bunting across the square: cloth pennants in Capitol red and gold, put up for the broadcast
   {
     const pg = await loadPennant();
-    const strings = [];
-    for (const z of [-2, 14]) strings.push([new THREE.Vector3(-26, 7.4, z), new THREE.Vector3(26, 7.4, z), 1.6]);
-    for (const x of [-20, 20]) strings.push([new THREE.Vector3(x, 7.0, -24.5), new THREE.Vector3(x, 7.0, 30), 1.4]);
+    // Tie each span into the upper brickwork, clear of the screen rigs at z = -19.
+    const strings = [-6, 8].map(z => {
+      for (const x of [-30.94, 30.94]) {
+        statics.add(box(0.16, 0.2, 0.16, flat(0x40392e), { x, y: 5.9, z }));
+      }
+      return [new THREE.Vector3(-30.86, 5.9, z), new THREE.Vector3(30.86, 5.9, z), 1.6];
+    });
     const total = strings.length * 48;
     const flags = new THREE.InstancedMesh(pg, new THREE.MeshStandardMaterial({ roughness: 0.95, side: THREE.DoubleSide }), total);
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(); let k = 0;
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), along = new THREE.Vector3(1, 0, 0); let k = 0;
     for (const [a, b, sag] of strings) {
       const mid = a.clone().lerp(b, 0.5); mid.y -= sag;
       const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
       statics.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 30, 0.008, 4), flat(0x1a1714)));
-      const dir = b.clone().sub(a).normalize(), yaw = Math.atan2(dir.x, dir.z) - Math.PI / 2;
       for (let i = 0; i < 48; i++) {
-        const p = curve.getPoint((i + 0.5) / 48);
-        q.setFromEuler(e.set((Math.random() - 0.5) * 0.25, yaw, (Math.random() - 0.5) * 0.1));
+        const t = (i + 0.5) / 48, p = curve.getPoint(t);
+        q.setFromUnitVectors(along, curve.getTangent(t));
         flags.setMatrixAt(k, m4.compose(p, q, new THREE.Vector3(0.8, 0.8, 0.8)));
         flags.setColorAt(k++, new THREE.Color(i % 2 ? 0x8e2a22 : 0xc8a25a));
       }
