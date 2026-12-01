@@ -486,15 +486,18 @@ async function buildHome(root, world) {
   world.floor(H.x, H.z, 7.2, 6, F);
   world.floor(H.x + 4.35, H.z + 0.45, 1.5, 3.72, 0.35); // porch
   world.floor(H.x + 5.45, H.z + 0.8, 1.1, 0.7, 0.35, { ry: -Math.PI / 2, rise: 0.35 }); // porch steps
-  // a faded curtain on a wire across the sleeping corner, with real folds
   // the sleeping corner's curtain hangs on a wire across its open side; it's morning, so it's drawn back
   // and bunched against the partition post (deep folds, gathered at the top, flaring at the hem)
   const cg = new THREE.PlaneGeometry(0.5, 2.05, 28, 8), cp = cg.attributes.position;
   for (let i = 0; i < cp.count; i++) { const x = cp.getX(i), y = cp.getY(i), t = (1.025 - y) / 2.05; cp.setX(i, x * (0.55 + 0.6 * t)); cp.setZ(i, Math.sin(x * 38) * (0.05 + 0.035 * t) + Math.sin(x * 9) * 0.015); }
   cg.computeVertexNormals();
   const curtain = new THREE.Mesh(cg, pbr('quatrefoil_jacquard_fabric', { size: 0.7, color: 0x6a5c4c, side: THREE.DoubleSide }));
-  curtain.position.set(H.x - 1.32, F + 1.06, H.z - 0.5); curtain.castShadow = true; curtain.userData.prop = 'curtain'; root.add(curtain);
-  root.add(box(2.6, 0.012, 0.012, flat(0x2a2a2a, { metalness: 0.6 }), { x: H.x - 2.3, y: F + 2.12, z: H.z - 0.5 }));
+  curtain.position.set(H.x - 1.22, F + 1.06, H.z - 0.8); curtain.castShadow = true; curtain.userData.prop = 'curtain'; root.add(curtain);
+  // Stretch the privacy wire from the inside wall to the partition post.
+  const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 2.49, 10), flat(0x39352e));
+  wire.rotation.z = Math.PI / 2;
+  wire.position.set(H.x - 2.245, curtain.position.y + 1.025, H.z - 0.8);
+  root.add(wire);
   return { group: g, door: leaf, spawn: new THREE.Vector3(H.x - 2.2, F, H.z - 1.4), exit: new THREE.Vector3(H.x + 5.2, 0.3, H.z + 0.8), doorAt: new THREE.Vector3(H.x + 3.6, 0, H.z + 0.8) };
 }
 
