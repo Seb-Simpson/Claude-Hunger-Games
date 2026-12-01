@@ -144,6 +144,10 @@ export class Game {
         r.hidden = []; const s = new THREE.Sphere(), cx = r.centre.x, cz = r.centre.z;
         this.scene.traverse(o => {
           if (!o.visible || !(o.isMesh || o.isPoints || o.isInstancedMesh)) return;
+          // never people (or what they hold or wear): they move in and out of rooms, and someone placed by the scene a
+          // moment ago would be measured where they were and stay hidden (Wren, the goodbye-room visitors, you)
+          if (o.isSkinnedMesh) return;
+          for (let p = o.parent; p; p = p.parent) if (p.isBone || p.userData.actor) return;
           const g = o.geometry; if (!g) return;
           if (!g.boundingSphere) g.computeBoundingSphere();
           s.copy(o.isInstancedMesh ? (o.boundingSphere || g.boundingSphere) : g.boundingSphere).applyMatrix4(o.matrixWorld);
