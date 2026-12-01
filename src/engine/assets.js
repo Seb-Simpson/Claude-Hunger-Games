@@ -361,7 +361,7 @@ function prepBuilt(scene, shadows) {
  * Many copies of one built asset as InstancedMeshes: one draw per material for the whole set.
  * `placements` are [{x, y, z, ry, s}]. Returns a Group (flagged keep so static merging leaves it alone).
  */
-export async function builtInstances(name, placements, { shadows = true, chunk = 40 } = {}) {
+export async function builtInstances(name, placements, { shadows = true, chunk = 120 } = {}) {
   const g = await loadGLTF(`models/built/${name}.glb`);
   prepBuilt(g.scene, shadows);
   g.scene.updateMatrixWorld(true);

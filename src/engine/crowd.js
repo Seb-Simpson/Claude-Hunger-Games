@@ -21,7 +21,7 @@ function simplify(geo, ratio) {
 }
 
 async function bake(spec, clip, t, detail = 0.3, ratio = 1) {
-  const { object, mesh } = await buildPerson({ ...spec, scale: 1, height: 1, lod: detail });
+  const { object, mesh } = await buildPerson({ ...spec, scale: 1, height: 1, lod: detail, keepGroups: true });
   const mixer = new THREE.AnimationMixer(object);
   const a = mixer.clipAction(CLIPS[clip] || CLIPS.idle); a.play(); mixer.setTime(t * (a.getClip().duration || 1));
   object.updateMatrixWorld(true); mesh.skeleton.update();

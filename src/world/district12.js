@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { prop, box, plane, flat, signTexture, pbr, built, builtInstances, seat, hang } from '../engine/assets.js';
 import { solidFor, restOn } from '../engine/furniture.js';
 import { mergeStatic } from '../engine/merge.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { M, ropeLine, banner, sealTexture, scatter } from './builders.js';
 
 /**
@@ -537,9 +538,12 @@ async function loadPennant() {
 
 /** Low hills with forest and the mine headframe: what you see over the rooftops. */
 /** A line of Peacekeeper sawhorse barriers (white and red rails on A-frame legs) with a stencilled board. */
+let barricadeMats = null;
 function barricade(x0, z0, x1, z1, S) {
   const g = new THREE.Group(); g.name = 'barricade';
   const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / 2.3)), ry = Math.atan2(x1 - x0, z1 - z0);
+  // the materials are made once for every barricade, and each barricade is merged to one mesh per material
+  const { rail, leg, sign } = barricadeMats ??= (() => {
   const c = document.createElement('canvas'); c.width = 512; c.height = 64; const x = c.getContext('2d');
   for (let i = 0; i < 16; i++) { x.fillStyle = i % 2 ? '#b3141c' : '#f2efe8'; x.beginPath(); x.moveTo(i * 40 - 20, 64); x.lineTo(i * 40 + 20, 0); x.lineTo(i * 40 + 60, 0); x.lineTo(i * 40 + 20, 64); x.fill(); }
   const rail = new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(c), roughness: 0.7 }); rail.map.colorSpace = THREE.SRGBColorSpace;
@@ -547,6 +551,8 @@ function barricade(x0, z0, x1, z1, S) {
   const sc = document.createElement('canvas'); sc.width = 512; sc.height = 160; const sx = sc.getContext('2d');
   sx.fillStyle = '#f4f1ea'; sx.fillRect(0, 0, 512, 160); sx.fillStyle = '#1b1b1b'; sx.font = '700 54px Arial'; sx.textAlign = 'center'; sx.fillText('PEACEKEEPERS', 256, 70); sx.font = '600 38px Arial'; sx.fillText('NO ENTRY · REAPING', 256, 128);
   const sign = new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(sc), roughness: 0.85 }); sign.map.colorSpace = THREE.SRGBColorSpace;
+  return { rail, leg, sign };
+  })();
   for (let k = 0; k < n; k++) {
     const t = (k + 0.5) / n, b = new THREE.Group(); b.position.set(x0 + (x1 - x0) * t, 0, z0 + (z1 - z0) * t); b.rotation.y = ry + Math.PI / 2;
     for (const y of [0.95, 0.6]) { const r = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.16, 0.04), rail); r.position.y = y; b.add(r); }
@@ -556,7 +562,17 @@ function barricade(x0, z0, x1, z1, S) {
     g.add(b);
   }
   S((x0 + x1) / 2, (z0 + z1) / 2, 0.5, L, { ry, h: 1.2, tag: 'the Peacekeepers\' barricade' });
-  return g;
+  return mergeByMaterial(g);
+}
+
+/** One mesh per material for a group built from many small parts (same look, a fraction of the draws). */
+function mergeByMaterial(g) {
+  g.updateMatrixWorld(true);
+  const byMat = new Map();
+  g.traverse(o => { if (!o.isMesh) return; const geo = o.geometry.clone().applyMatrix4(o.matrixWorld); for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(k)) geo.deleteAttribute(k); (byMat.get(o.material) || byMat.set(o.material, []).get(o.material)).push(geo.index ? geo : geo); });
+  const out = new THREE.Group(); out.name = g.name;
+  for (const [mat, list] of byMat) { const m = new THREE.Mesh(mergeGeometries(list, false), mat); m.castShadow = true; m.receiveShadow = true; out.add(m); }
+  return out;
 }
 
 /** Chain-link on concrete-footed steel posts every 3 m, three strands of barbed wire on outward arms. */
