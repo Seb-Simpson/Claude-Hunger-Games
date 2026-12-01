@@ -45,7 +45,65 @@ URL jumps: `?scene=home|road|signin|pen|reaping|walk|partner|hall`, `?chapter=2.
 | 9 | 4, 7 | `chapter1.js` home scene shots | Wren is in frame when she speaks (use `d.on(wren, {clear: true})`); the mother's hand reaches the ear in the "strand behind your ear" gesture (gesture target in `actor.js` `gesture()` — adjust the target, don't rewrite the IK). |
 | 10 | 24 | footsteps (`src/engine/player.js` `onStep`) | Step sounds land when a foot plants (drive from the walk clip's phase, two steps per cycle), not on a timer. |
 
-## Claude is doing (don't duplicate)
+## Playtest 2 (full play, 77 notes: `hunger-games-notes-2026-12-01-17-19.html`)
+
+Fixed already (Claude): people vanishing indoors (notes 1, 16, 60, 63, 67, 76: interior culling no longer touches
+people). Claude may run out of budget: **everything below is open to whoever picks it up**, the engine files
+included. Group by group, highest impact first. Note numbers refer to that file (its pictures show each spot).
+
+**A. Broken controls and feel (play-breaking)**
+- 2, 71 Mouse lock still doesn't engage for the player (src/engine/input.js `lock()`, main.js `wantLock`; Chrome
+  needs `requestPointerLock` inside a user gesture: check the capture-phase mousedown handler really runs on their
+  machine; consider `{ unadjustedMovement: true }` fallback and a visible error).
+- 70 The player drifts backwards with no key pressed (action mode): look for a stuck key in `input.down` (keyup
+  lost on blur/pointer-lock change: clear `down` on `blur` and `pointerlockchange`), or residual `ctl.vel`.
+- 74 Movement and fighting wait for each animation to finish: let a jump interrupt a run, a sprint into a ledge
+  vault without stopping, attacks cancel into a roll/block (src/engine/combat.js `ActionController`, `Fighter`).
+- 73, 77 Archery and throwing in the private session: one target doesn't register hits (check `gym.targets` keys
+  `butt12`/`butt20`/`board0`/`board1` and that session scoring reads them); bullseyes weren't rewarded; it's far too
+  easy: make the reticle not aim-compensated (arrows drop with distance and draw power: aim above at range, a max
+  range), and make it obvious where each station is used (stand markers on the floor, the prompt at the rack itself).
+- 75 Frozen on the scores screen replaying a clip; 74 a constant train sound in Chapter IV (an audio bed left on from
+  Chapter II: `audio.setBeds` / `audio.music.train` must stop when leaving the train).
+- 3 Big lag spike leaving the house (shader compile or the crowd spawning on first view: pre-compile, spread spawning).
+- 47 The parade's TV feed is laggy (render the feed less often or smaller).
+
+**B. Camera and staging**
+- 8 something blocking the shot; 9 the escort isn't in shot when she reads Tam's name; 21, 22, 24 station camera
+  angles (frame the train when the narration describes it); 32 a shot zoomed into a head; 26 camera through the
+  train wall; 57 candles blocking the view (and too many candles).
+- 10 the handshake doesn't touch (hand IK to each other's hand); 48 hands not holding the chariot rail.
+- 12, 23 people walking in perfect unison (stagger starts, vary speed); 31 cut from the compartment straight to
+  everyone seated (show the walk or a transition); 29, 54 people just standing: give them something to do (sit, look
+  out, work); 56 Capitol servants (Avoxes: silent, in white) serving dinner; 62 the Gamemakers should eat, chat and
+  only sometimes watch.
+- 33, 64, 68, 69 necks and heads twisted (look-at limits in actor.js `#lookAt`; check crowd far bodies too); 20 legs
+  twisted on a man at the station; 40 hair broken; 46 see-through gaps in a body (parade).
+
+**C. Sound and music**
+- 6, 11 no music during the walk to the stage; the partner reaping music feels jolly/mystical: should be sparse,
+  tense, low (src/engine/music.js); 45 two music tracks overlapping at the parade.
+
+**D. Sets that look poor (most of the list)**
+- District 12: 4 odd assets and placement on the road; 5 a building blocking a street (a street must lead somewhere
+  or be closed logically); 7 Peacekeeper uniforms render in different whites (one material); 13 the Justice
+  Building floor too shiny and flat; 14 a painting that's just shapes; 15, 17 goodbye room textures plastic (fireplace,
+  walls, carpet, lamps) and a poor lamp and walkway.
+- Station and train: 18 black at the start; 19 the station scene; 25, 28 compartment clipping, panelling and
+  curtains fake, couch clipping; 27 terrain from the train too basic; 29 the bed; 30 a hole in the ceiling; 34 a hand
+  through the table, ugly tablecloth; 35 someone walking through the table; 36, 37 no district lights at night, a chair
+  through the table, houses as plain boxes; 38 the observation car can't be walked and looks geometric; 39 a bright
+  light at the back that lights nothing; 41 the tunnel doesn't read as a tunnel; 42 the Capitol reveal is
+  underwhelming (needs scale, light, detail); 43 the water doesn't read as water.
+- Capitol: 44 the Remake Centre's first shot; 45 the Capitol backdrop; 49 the stands feel empty and calm, the chariot
+  looks poor; 50 the rail and buildings untextured; 51, 61 gaps round the lift doors; 52 the apartment TV only shows
+  District 12 (show all districts' chariots); 53 the apartment isn't part of the city (more city around it, the street
+  far below); 55, 60 doors untextured and geometric; 58 an empty seat at breakfast (whose?); 59 the TV shows the same
+  thing every day (show the training coverage, the scores).
+- Training: 65 the plants station's specimens spill outside its tray; 66 the fire isn't in the pit; 72 poorly made
+  assets; 76 the city outside floor 12 at night needs lights and life.
+
+## Earlier: Claude was doing (now open too)
 
 - Notes 9, 10, 13, 16 (fps), 22, 25, 26: the crash and frame rate in District 12 (141 animated people and ~3,000 draw
   calls looking at the square), people walking about at random, family and Peacekeepers teleporting (8, 25),
