@@ -244,12 +244,18 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
   for (const [x, z] of Object.values(L.signin)) {
     const t = await prop('WoodenTable_03'); t.position.set(x, 0, z); statics.add(t); S(x, z, 1.5, 0.8, { h: 0.9 });
     const c = await prop('wooden_stool_02'); c.position.set(x, 0, z - 0.75); statics.add(c);
-    const ty = 0.83;
-    root.add(box(0.62, 0.025, 0.44, flat(0x2a2620, { roughness: 0.7 }), { x: x - 0.15, y: ty, z: z - 0.05 }));
+    const ty = new THREE.Box3().setFromObject(t).max.y + 0.0125;
+    root.add(box(0.62, 0.025, 0.44, flat(0x2a2620, { roughness: 0.7 }), { x: x - 0.18, y: ty, z: z - 0.05 }));
     const pages = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 0.4), new THREE.MeshStandardMaterial({ map: ledgerTexture(), roughness: 0.9 }));
-    pages.rotation.x = -Math.PI / 2; pages.position.set(x - 0.15, ty + 0.016, z - 0.05); root.add(pages);
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.4), new THREE.MeshStandardMaterial({ map: signTexture(['REGISTRATION', x < 0 ? 'FEMALE · AGES 12–18' : 'MALE · AGES 12–18'], { w: 700, h: 200, size: 70, bg: '#ede5d3', fg: '#28231c' }), roughness: 0.9 }));
-    sign.position.set(x, 0.62, z + 0.46); root.add(sign);
+    pages.rotation.x = -Math.PI / 2; pages.position.set(x - 0.18, ty + 0.016, z - 0.05); root.add(pages);
+    const stand = new THREE.Group();
+    stand.position.set(x + 0.40, 0, z + 0.12);
+    const wood = flat(0x52402f);
+    stand.add(box(0.50, 0.025, 0.15, wood, { y: 0.0125 }));
+    stand.add(box(0.48, 0.17, 0.025, wood, { y: 0.11 }));
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.47, 0.16), new THREE.MeshStandardMaterial({ map: signTexture(['REGISTRATION', x < 0 ? 'FEMALE · AGES 12–18' : 'MALE · AGES 12–18'], { w: 700, h: 200, size: 70, bg: '#ede5d3', fg: '#28231c' }), roughness: 0.9 }));
+    sign.position.set(0, 0.11, 0.013); stand.add(sign);
+    restOn(stand, t); statics.add(stand);
   }
   // queue rails funnel arrivals from the road to the tables
   for (const sx of [-1, 1]) {
