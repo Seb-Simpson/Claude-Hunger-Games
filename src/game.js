@@ -203,12 +203,13 @@ export class Game {
       if (a.solidR && !a.path?.length) this.world.resolve(a.position, a.solidR, a.position.y);
     }
     // interact prompt
-    if (this.combat?.nearPickup && this.player.mode === 'action') this.ui.prompt('Pick up');
+    if (this.combat?.nearPickup && !this.combat.assisted && this.player.mode === 'action') this.ui.prompt('Pick up');
     else if (this.player.mode === 'free' || this.player.mode === 'guided' || this.player.mode === 'action') {
       let best = null, bd = 1e9;
       for (const it of this.interactables) {
         if (!it.enabled) continue;
         const d = Math.hypot(it.pos.x - pp.x, it.pos.z - pp.z);
+        if (Math.abs((it.pos.y || 0) - pp.y) > 1.8) continue; // not from up a tree or on a balcony
         if (d < it.radius && d < bd) { best = it; bd = d; }
       }
       this.ui.prompt(best?.label);

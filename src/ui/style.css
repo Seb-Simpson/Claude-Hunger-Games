@@ -125,7 +125,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .hud .bar.st { height: 4px; } .hud .bar.st i { background: var(--gold); }
 .hud .bar.st.low i { background: #c9473a; animation: pulse .6s infinite alternate; }
 @keyframes pulse { to { opacity: .35; } }
-.hud .wpn { position: absolute; right: 28px; bottom: 28px; text-align: right; color: var(--cream); text-shadow: 0 1px 6px #000c; }
+.hud .wpn { position: absolute; right: 28px; bottom: 74px; text-align: right; color: var(--cream); text-shadow: 0 1px 6px #000c; }
 .hud .wpn b { display: block; font: 600 13px/1 var(--cond); letter-spacing: .22em; text-transform: uppercase; }
 .hud .wpn span { display: block; margin-top: 6px; font: 500 13px/1 var(--cond); color: var(--dim); letter-spacing: .1em; }
 .hud .reticle { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px 0 0 -20px; opacity: 0; transition: opacity .15s; }
@@ -138,7 +138,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .hud .hitmark { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font: 300 28px/1 sans-serif; color: #fff; opacity: 0; text-shadow: 0 0 4px #000; }
 .hud .hitmark.on { animation: hm .3s ease-out; }
 @keyframes hm { 0% { opacity: 1; transform: translate(-50%, -50%) scale(1.3); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1); } }
-.hud .toasts { position: absolute; left: 50%; bottom: 22%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.hud .toasts { position: absolute; left: 50%; bottom: 31%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .hud .toast { font: 600 13px/1 var(--cond); letter-spacing: .18em; text-transform: uppercase; color: var(--cream); background: #000a; padding: 8px 14px; transition: opacity .5s; }
 .hud .toast.out { opacity: 0; }
 .hud .hurtfx { position: absolute; inset: 0; box-shadow: inset 0 0 140px 30px #a0100acc; opacity: 0; }
@@ -181,3 +181,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pause .vol input { width: 160px; accent-color: #c9a24e; }
 .lockhint { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); padding: 8px 16px; border-radius: 6px; background: #0b0a08b3; color: #efe6d2; font: 500 14px var(--cond, system-ui); letter-spacing: 0.06em; text-transform: uppercase; pointer-events: none; z-index: 30; }
 .lockhint.hidden { display: none; }
+
+/* a station challenge in progress: what to do, the clock, the count */
+.hud .challenge { position: absolute; right: 28px; top: 28px; min-width: 220px; max-width: 300px; padding: 14px 18px 12px; background: #000a; border-left: 2px solid var(--gold); color: var(--cream); }
+.hud .challenge.hidden { display: none; }
+.hud .challenge h5 { margin: 0 0 6px; font: 600 11px/1 var(--cond); letter-spacing: .28em; text-transform: uppercase; color: var(--gold); }
+.hud .challenge .big { font: 600 30px/1.05 var(--cond); letter-spacing: .04em; }
+.hud .challenge .sub { margin-top: 6px; font: 500 13px/1.35 var(--cond); color: var(--dim); letter-spacing: .04em; }
+.hud .challenge .meter { height: 8px; margin-top: 10px; background: #ffffff18; position: relative; overflow: hidden; }
+.hud .challenge .meter i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #8e2a22, #e2b24c); }
+.hud .challenge .meter b { position: absolute; top: 0; bottom: 0; background: #7ac47a44; border-left: 1px solid #7ac47a; border-right: 1px solid #7ac47a; }
+.hud .day { position: absolute; left: 28px; bottom: 74px; font: 600 11px/1.6 var(--cond); letter-spacing: .26em; text-transform: uppercase; color: var(--gold); text-shadow: 0 1px 6px #000c; }
+.hud .day span { display: block; color: var(--dim); letter-spacing: .12em; text-transform: none; font-size: 13px; }

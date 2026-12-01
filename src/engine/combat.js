@@ -84,7 +84,7 @@ export class Fighter {
     this.state = 'attack'; this.t = 0; this.def = def; this.hitSet = new Set(); this.queued = null; this.blocking = false;
     this.attacks = (this.attacks || 0) + 1;
     this.actor.play(def.clip, 0.08, { once: true, speed: def.speed, restart: true });
-    this.sys.audio?.sfx('swing', 0.7);
+    if (this.player) this.sys.audio?.sfx('swing', 0.7); else this.sys.sfxAt('swing', 0.5, this.pos);
     this.noise = Math.max(this.noise, 9);
     if (this.onAttack) this.onAttack(def);
     return true;
@@ -153,7 +153,7 @@ export class Fighter {
     if (this.state === 'attack') {
       const def = this.def, [h0, h1] = def.hit;
       this.active = prog >= h0 && prog <= h1;
-      if (def.lunge && prog < h1) { const f = this.forward(_v).multiplyScalar(def.lunge / Math.max(0.1, (h1 * a.current.getClip().duration) / def.speed) * dt); this.move(f.x, f.z); }
+      if (def.lunge && prog < h1 && !this.drill) { /* drilling at a dummy, you stay on your spot */ const f = this.forward(_v).multiplyScalar(def.lunge / Math.max(0.1, (h1 * a.current.getClip().duration) / def.speed) * dt); this.move(f.x, f.z); }
       if (prog >= 1) {
         this.active = false;
         if (this.queued === 'light') { this.state = 'recover'; this.attack(false); return; }
@@ -344,7 +344,7 @@ export class ActionController {
       this.stepT -= dt * v / (v > 4.4 ? 1.9 : 1.4);
       if (this.stepT <= 0) { this.stepT = 0.5; this.game.audio.step('stone', this.crouched ? 0.3 : v > 4.4 ? 1.2 : 0.8); }
     }
-    if (this.game.combat.nearPickup && inp.take('interact')) this.game.combat.takePickup();
+    if (this.game.combat.nearPickup && !this.game.combat.assisted && inp.take('interact')) this.game.combat.takePickup();
     this.hidden = this.crouched && this.game.combat.inCover(p);
     a.update(dt, null);
     // the bow stays upright (a slight cant) with its back to the aim, whatever the animation does to the wrist
@@ -664,10 +664,13 @@ export class CombatSystem {
     const fit = PROP_FIT[w.prop], ws = bone.getWorldScale(new THREE.Vector3()).x || 1;
     m.position.set(...fit.pos).divideScalar(ws); m.quaternion.copy(fit.quat); m.scale.setScalar(1 / ws);
     if (hand === 'l' && w.prop !== 'bow') m.position.x *= -1;
+    m.userData.qaIgnore = true; // in someone's hand: part of them, not scenery
     bone.add(m); f.prop = m;
   }
 
   say(f, text) { if (f.player) this.game.hud?.toast(text); }
+  /** A sound from somewhere in the room: full for you, fading with distance for everyone else's. */
+  sfxAt(name, vol, pos) { const me = this.player?.f; const d = me && pos ? me.pos.distanceTo(pos) : 0; const k = Math.max(0, 1 - d / 26); if (k > 0.04) this.audio?.sfx(name, vol * k); }
   tell(f, dur) { this.game.hud?.tell(f, dur); }
 
   separate(f) {
@@ -702,7 +705,7 @@ export class CombatSystem {
   throw(f, kind, point) {
     const w = f.w; if (f.busy) return;
     if (!f.spend(10)) { this.say(f, 'Too tired'); return; }
-    f.ammo[w.ammo]--; this.game.hud?.weapon(f);
+    f.ammo[w.ammo]--; if (f.player) this.game.hud?.weapon(f);
     f.state = 'attack'; f.def = { clip: 'OverhandThrow', speed: 1.25, hit: [2, 2], reach: 0, arc: 0, dmg: 0, stam: 0 }; f.t = 0; f.hitSet = new Set();
     f.actor.setYaw(Math.atan2(point.x - f.pos.x, point.z - f.pos.z));
     f.actor.play('OverhandThrow', 0.06, { once: true, speed: 1.25, restart: true });
@@ -710,22 +713,22 @@ export class CombatSystem {
     const go = () => {
       const from = f.actor.handPosition('r', new THREE.Vector3());
       this.launch(f, kind, from, point, 1);
-      if (f.ammo[w.ammo] <= 0) { f.equip('fists'); this.game.hud?.weapon(f); this.say(f, `That was your last ${kind}: go and pick it up (E)`); }
-      this.audio?.sfx('whiff');
+      if (f.ammo[w.ammo] <= 0) { f.equip('fists'); if (f.player) this.game.hud?.weapon(f); if (!this.assisted) this.say(f, `That was your last ${kind}: go and pick it up (E)`); }
+      this.sfxAt('whiff', 1, f.pos);
     };
     this.after(0.42 / 1.25 * 1.33, go);
     f.noise = Math.max(f.noise, 6);
   }
   shoot(f, draw, held, point) {
     if (f.ammo.arrows <= 0) return;
-    f.ammo.arrows--; this.game.hud?.weapon(f);
+    f.ammo.arrows--; if (f.player) this.game.hud?.weapon(f);
     // hold a full draw too long and your arm starts to shake
     const shake = Math.max(0, held - 2.6) * 0.012 + (1 - draw) * 0.01;
     const from = f.actor.handPosition('l', new THREE.Vector3()).add(new THREE.Vector3(0, 0.05, 0));
     const dir = point.clone().sub(from).normalize();
     dir.x += (Math.random() - 0.5) * shake * 2; dir.y += (Math.random() - 0.5) * shake * 2; dir.z += (Math.random() - 0.5) * shake * 2;
     this.launch(f, 'arrow', from, from.clone().addScaledVector(dir.normalize(), from.distanceTo(point)), 0.45 + 0.55 * draw);
-    this.audio?.sfx('twang');
+    this.sfxAt('twang', 1, f.pos);
     f.noise = Math.max(f.noise, 4);
   }
   launch(f, kind, from, point, power) {
@@ -782,12 +785,12 @@ export class CombatSystem {
         if (stop > 0.05 && !this.world.clear(f.pos.x, f.pos.z, f.pos.x + dx / d * stop, f.pos.z + dz / d * stop, 0.05, f.pos.y)) return;
         f.hitSet.add(o);
         const dir = _w.set(dx, 0, dz).normalize().clone();
-        if (isStatic) { this.stats.staticHits++; o.onHit?.(dir, f.def.dmg); this.audio?.sfx('hit', 0.6); this.game.hud?.hitmark(); return; }
+        if (isStatic) { o.onHit?.(dir, f.def.dmg); if (f.player) { this.stats.staticHits++; this.audio?.sfx('hit', 0.6); this.game.hud?.hitmark(); } else this.sfxAt('hit', 0.5, f.pos); return; }
         this.resolveHit(f, o, f.def, dir);
       };
       // tributes only ever swing at the player (or, sparring, the trainer at you); you can hit anyone
-      for (const o of this.fighters) if (o !== f && !o.dead && (f.player ? o.team !== f.team : o.player)) tryHit(o, false);
-      if (f.player) for (const s of this.statics) tryHit(s, true);
+      for (const o of this.fighters) if (o !== f && !o.dead && (f.player ? o.team !== f.team : o.player && !f.drill)) tryHit(o, false);
+      if (f.player || f.drill) for (const s of this.statics) tryHit(s, true);
     }
     this.updateProjectiles(dt);
     this.updatePickups();
@@ -811,6 +814,7 @@ export class CombatSystem {
       this.spar.coach?.(res, f === this.spar.trainer);
       return;
     }
+    if (f.player && o.team === 'tribute') this.onFoul?.(o); // hitting another tribute in training: someone will say something
     const res = o.receive(f, def, dir);
     this.feedback(f, o, res, def, dir, false);
     if (res === 'parried') f.stagger('Hit_Head', 1.0, 0.8);
@@ -844,6 +848,7 @@ export class CombatSystem {
           const at = a.clone().lerp(b, t), head = at.y > f.pos.y + 1.5;
           const dmg = Math.round(pr.def.dmg * pr.power * (head ? 1.6 : 1));
           const dir = pr.vel.clone().setY(0).normalize();
+          if (pr.owner?.player && f.team === 'tribute') this.onFoul?.(f);
           const res = f.receive(pr.owner, { dmg, knock: pr.kind === 'spear' }, dir);
           this.feedback(pr.owner, f, res, { dmg }, dir, false);
           if (pr.owner?.player && res !== 'blocked' && res !== 'dodged') this.game.hud?.toast(head ? 'Head shot' : 'Hit');
@@ -879,7 +884,7 @@ export class CombatSystem {
     }
   }
   stick(pr, at, sound) {
-    pr.stuck = true; pr.mesh.position.copy(at); pr.mesh.lookAt(at.clone().sub(pr.vel)); this.audio?.sfx(sound, 0.7);
+    pr.stuck = true; pr.mesh.position.copy(at); pr.mesh.lookAt(at.clone().sub(pr.vel)); this.sfxAt(sound, 0.7, at);
     this.pickups.push({ pos: at.clone(), kind: pr.def.pick, mesh: pr.mesh });
   }
   drop(pr, at) {

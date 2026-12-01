@@ -19,6 +19,8 @@ export class HUD {
       <div class="toasts"></div>
       <div class="hurtfx"></div>
       <div class="sparboard hidden"></div>
+      <div class="challenge hidden"></div>
+      <div class="day"></div>
       <div class="markers"></div>
       <div class="helpcard hidden"></div>
     </div>`);
@@ -50,6 +52,13 @@ export class HUD {
   hitmark() { const e = this.q('.hitmark'); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); }
   tell(f, dur) { const m = this.markers.get(f); if (m) { m.el.classList.add('tell'); setTimeout(() => m.el.classList.remove('tell'), dur * 1000); } }
   spar(s) { const b = this.q('.sparboard'); b.classList.toggle('hidden', !s?.on && !s?.show); if (s) b.innerHTML = `<span>You <b>${s.score.you}</b></span><span>Trainer <b>${s.score.trainer}</b></span><em>first to 3 clean hits</em>`; }
+  /** A station challenge's panel: { title, big, sub, meter: 0..1, band: [a, b] } (null hides it). */
+  challenge(c) {
+    const el = this.q('.challenge'); el.classList.toggle('hidden', !c); if (!c) return;
+    el.innerHTML = `<h5>${c.title}</h5><div class="big">${c.big ?? ''}</div>${c.sub ? `<div class="sub">${c.sub}</div>` : ''}${c.meter !== undefined ? `<div class="meter">${c.band ? `<b style="left:${c.band[0] * 100}%;width:${(c.band[1] - c.band[0]) * 100}%"></b>` : ''}<i style="width:${Math.max(0, Math.min(1, c.meter)) * 100}%"></i></div>` : ''}`;
+  }
+  /** The day and what's left to do, top left. */
+  day(title, sub) { this.q('.day').innerHTML = title ? `${title}${sub ? `<span>${sub}</span>` : ''}` : ''; }
   help(toggle) { this.q('.helpcard').classList.toggle('hidden', toggle === undefined ? undefined : !toggle); }
 
   update(ctl) {

@@ -76,7 +76,7 @@ export function installAudit(game, world, add) {
           else if (hit.y - butt > 0.08) found.push(['seat', `${who} sinks ${((hit.y - butt) * 100).toFixed(0)} cm into ${label(hit.mesh)}`, where]);
         }
         // feet: only for poses where both feet should be down (standing still or seated)
-        if (/Idle|Sitting|Talking|FoldArms|Yes|No_Loop|Interact/.test(clip) && !a.path?.length) {
+        if (/Idle|Sitting|Talking|FoldArms|Yes|No_Loop|Interact/.test(clip) && !/Sword_Idle|Crouch/.test(clip) && !a.path?.length) { // a fighting stance or a crouch isn't feet-flat
           let worst = 0, what = null;
           for (const f of balls) {
             const h = castDown(f.x, f.y + 0.3, f.z, 1.5);

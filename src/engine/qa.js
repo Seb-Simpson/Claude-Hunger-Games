@@ -88,10 +88,12 @@ export function installQA(game, director, world) {
      */
     autopilot() {
       const btn = document.querySelector('.choices:not(.hidden) .choice'); if (btn) { btn.click(); return 'choice'; }
-      const pl = game.player; if (!pl?.actor || !(pl.mode === 'free' || pl.mode === 'guided')) return null;
+      const pl = game.player; if (!pl?.actor || !(pl.mode === 'free' || pl.mode === 'guided' || pl.mode === 'action')) return null;
+      if (game.qaHold?.()) return null; // a challenge is running: let it play out
       const P = pl.position;
-      const it = game.interactables.filter(i => i.enabled).sort((a, b) => a.pos.distanceTo(P) - b.pos.distanceTo(P))[0];
-      if (it) { P.set(it.pos.x - 0.4, world.heightAt(it.pos.x - 0.4, it.pos.z, (it.pos.y || 0) + 0.5), it.pos.z); game.input.pressed.add('interact'); return 'use ' + it.label; }
+      // the nearest thing it hasn't used yet (a station used once already goes to the back of the queue)
+      const it = game.interactables.filter(i => i.enabled).sort((a, b) => ((a.qaUses || 0) - (b.qaUses || 0)) * 1000 + a.pos.distanceTo(P) - b.pos.distanceTo(P))[0];
+      if (it) { it.qaUses = (it.qaUses || 0) + 1; P.set(it.pos.x - 0.4, world.heightAt(it.pos.x - 0.4, it.pos.z, (it.pos.y || 0) + 0.5), it.pos.z); game.input.pressed.add('interact'); return 'use ' + it.label; }
       const zn = world.zones.find(z => z.enabled);
       if (zn) { P.set(zn.x, world.heightAt(zn.x, zn.z, 99), zn.z); return 'zone ' + zn.name; } // stand on whatever floor is there (a stage, a porch)
       return null;

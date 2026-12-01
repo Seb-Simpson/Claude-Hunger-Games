@@ -290,8 +290,160 @@ def training_hall():
     export('training_hall', p)
 
 
+# ── Chapter IV additions ───────────────────────────────────────────────────────────────────────────────────
+def tc_lobby():
+    """The lift lobby behind the hall's south opening (hall coordinates: the opening is x -2..2 at z 15..15.3).
+    Two lifts down from the tribute floors in the back wall; benches along the side walls where tributes wait to be
+    called for their private sessions. Each lift is a closed car behind gold doors (separate leaves the game slides).
+    Bounds: hall wall in front, solid walls on three sides, cars closed behind their doors: nothing opens onto nothing."""
+    reset(); p = []
+    Z0, Z1, X, LH = 15.3, 20.3, 4.0, 3.4
+    STONE = 'tex:marble_01:1.0:#2a2226'
+    PEARL = 'flat:#f4f0ec:0.45'
+    p.append(gbox('lfloor', (2 * X, 0.05, Z1 - Z0), (0, -0.025, (Z0 + Z1) / 2), STONE))
+    p.append(gbox('lceil', (2 * X, 0.1, Z1 - Z0), (0, LH + 0.05, (Z0 + Z1) / 2), PEARL))
+    for k in range(3):
+        p.append(gbox(f'lglow{k}', (2 * X - 1.2, 0.03, 0.18), (0, LH - 0.01, Z0 + 1.0 + k * 1.5), 'glow'))
+    for sx in (-1, 1):
+        p.append(gbox(f'lside{sx}', (0.2, LH, Z1 - Z0 + 0.2), (sx * (X + 0.1), LH / 2, (Z0 + Z1) / 2), PEARL))
+        p.append(gbox(f'ldado{sx}', (0.02, 0.06, Z1 - Z0), (sx * (X - 0.01), 0.9, (Z0 + Z1) / 2), GOLD))
+        p.append(gbox(f'lskirt{sx}', (0.03, 0.12, Z1 - Z0), (sx * (X - 0.015), 0.06, (Z0 + Z1) / 2), 'flat:#1a1618:0.4'))
+        # two upholstered benches on each side wall
+        for bz in (16.6, 19.0):
+            p.append(gbox(f'bseat{sx}{bz}', (0.5, 0.12, 1.8), (sx * (X - 0.3), 0.42, bz), 'flat:#f2ede6:0.85', bevel=0.03))
+            p.append(gbox(f'bbase{sx}{bz}', (0.44, 0.36, 1.7), (sx * (X - 0.3), 0.18, bz), 'flat:#1a1618:0.4'))
+    # the hall-side face of the lobby's front wall is the hall's own wall; the lobby side gets a lining round the opening
+    for sx in (-1, 1):
+        p.append(gbox(f'lfront{sx}', (X - 2.0, LH, 0.05), (sx * (2.0 + (X - 2.0) / 2), LH / 2, Z0 + 0.025), PEARL))
+    p.append(gbox('lfrontl', (4.0, LH - 3.2, 0.05), (0, 3.2 + (LH - 3.2) / 2, Z0 + 0.025), PEARL))
+    # back wall with two lift openings (1.2 x 2.4) at x = -2 and +2
+    BZ = Z1 + 0.1
+    for (x0, x1) in ((-X, -2.6), (-1.4, 1.4), (2.6, X)):
+        p.append(gbox(f'lback{x0}', (x1 - x0, LH, 0.2), ((x0 + x1) / 2, LH / 2, BZ), PEARL))
+    for cx in (-2.0, 2.0):
+        p.append(gbox(f'lhead{cx}', (1.2, LH - 2.4, 0.2), (cx, 2.4 + (LH - 2.4) / 2, BZ), PEARL))
+        for jx in (-0.67, 0.67):
+            p.append(gbox(f'ljamb{cx}{jx}', (0.14, 2.55, 0.26), (cx + jx, 1.275, BZ - 0.02), 'tex:marble_01:1.0:#ffffff', bevel=0.02))
+        p.append(gbox(f'llint{cx}', (1.48, 0.16, 0.26), (cx, 2.48, BZ - 0.02), 'tex:marble_01:1.0:#ffffff', bevel=0.02))
+        p.append(gbox(f'lind{cx}', (0.6, 0.14, 0.03), (cx, 2.75, BZ - 0.12), 'glow'))
+        p.append(gbox(f'lcall{cx}', (0.1, 0.24, 0.03), (cx + 0.9, 1.2, BZ - 0.11), GOLD))
+        tag = 'a' if cx < 0 else 'b'
+        for k, dx in enumerate((-0.3, 0.3)):
+            # inside the wall's thickness: opening, the leaves slide into pockets behind the jambs
+            leaf = gbox(f'lift{tag}_{"l" if k == 0 else "r"}', (0.6, 2.4, 0.05), (cx + dx, 1.2, BZ), GOLD, bevel=0.008)
+            leaf['separate'] = True; p.append(leaf)
+        # the car: closed on its three other sides, a glowing ceiling, a gold rail, a mirror back
+        C0, C1 = Z1 + 0.2, Z1 + 2.2
+        p.append(gbox(f'cfloor{tag}', (1.9, 0.05, C1 - C0), (cx, -0.025, (C0 + C1) / 2), STONE))
+        p.append(gbox(f'cceil{tag}', (1.9, 0.06, C1 - C0), (cx, 2.6, (C0 + C1) / 2), 'glow'))
+        p.append(gbox(f'cback{tag}', (1.9, 2.6, 0.05), (cx, 1.3, C1), 'flat:#d9dde2:0.05'))
+        for sx in (-1, 1):
+            p.append(gbox(f'cside{tag}{sx}', (0.05, 2.6, C1 - C0), (cx + sx * 0.95, 1.3, (C0 + C1) / 2), 'flat:#e7d2a0:0.25'))
+            p.append(gbox(f'crail{tag}{sx}', (0.04, 0.04, C1 - C0 - 0.3), (cx + sx * 0.88, 0.95, (C0 + C1) / 2), GOLD))
+    # a plaque between the lifts (the game letters it)
+    p.append(gbox('plaque', (1.5, 0.42, 0.04), (0, 2.75, BZ - 0.12), 'flat:#1a1618:0.4', bevel=0.01))
+    finish(p, ao=False); export('tc_lobby', p)
+
+
+def snare_station():
+    """The snares station: a trestle table of wire, cord and stakes, and on the floor beside it a working spring snare
+    set over a log (a sapling bent down to a trigger, a wire noose hanging over the run). Front faces +z; table centre at
+    the origin; the demo snare 1.6 m to the right (+x)."""
+    reset(); p = []
+    rnd = random.Random(11)
+    p.append(gbox('top', (2.0, 0.05, 0.85), (0, 0.76, 0), WOOD))
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            l = gbox(f'tleg{sx}{sz}', (0.05, 0.75, 0.05), (sx * 0.9, 0.37, sz * 0.36), STEEL); p.append(l)
+    # coils of cord and wire
+    for k, (x, z, r, c) in enumerate(((-0.65, -0.15, 0.11, 'flat:#c9b48a:0.9'), (-0.38, 0.12, 0.09, 'flat:#c9b48a:0.9'), (0.55, -0.2, 0.08, 'flat:#9aa0a6:0.35'))):
+        for t in range(4):
+            pts = [G(x + math.cos(a) * (r - t * 0.006), 0.795 + t * 0.008, z + math.sin(a) * (r - t * 0.006)) for a in [i / 24 * math.tau for i in range(25)]]
+            p.append(tube(f'coil{k}{t}', pts, 0.006 if c.startswith('flat:#c9') else 0.003, c, segs=5))
+    # a row of sharpened stakes
+    for k in range(6):
+        st = cylinder(f'stake{k}', 0.014, 0.32, loc=G(0.05 + k * 0.06, 0.8, 0.22), material='tex:old_planks_02:0.6:#c9a479', rot=(0, math.pi / 2, 0.1 * (rnd.random() - 0.5)), verts=6)
+        p.append(st)
+    # three finished nooses laid out to learn from
+    for k in range(3):
+        cx, cz = -0.1 + k * 0.22, -0.2
+        pts = [G(cx + math.cos(a) * 0.06, 0.785, cz + math.sin(a) * 0.075) for a in [i / 20 * math.tau for i in range(21)]]
+        p.append(tube(f'noose{k}', pts, 0.0025, 'flat:#9aa0a6:0.35', segs=4))
+        p.append(tube(f'tail{k}', [G(cx, 0.785, cz + 0.075), G(cx + 0.02, 0.785, cz + 0.2)], 0.0025, 'flat:#9aa0a6:0.35', segs=4))
+    # the demo spring snare on the floor to the right
+    DX = 1.6
+    p.append(cylinder('anchor', 0.03, 0.5, loc=G(DX - 0.5, 0.2, -0.25), material='tex:old_planks_02:0.6:#c9a479', verts=6))
+    # a quadratic bend from the stake up and over to the trigger, the way a held-down sapling curves
+    A, B, C = (DX - 0.5, 0.0, -0.25), (DX - 0.35, 1.35, -0.2), (DX + 0.32, 0.45, 0.0)
+    sap = [G(*[(1 - t) ** 2 * A[i] + 2 * (1 - t) * t * B[i] + t * t * C[i] for i in range(3)]) for t in [j / 14 for j in range(15)]]
+    p.append(tube('sapling', sap, 0.02, 'tex:old_planks_02:0.6:#8a6a48', segs=6))
+    for k, (x, z) in enumerate(((DX + 0.22, 0.05), (DX + 0.42, 0.05))):
+        p.append(cylinder(f'trig{k}', 0.015, 0.3, loc=G(x, 0.12, z), material='tex:old_planks_02:0.6:#c9a479', verts=6))
+    p.append(cylinder('trigbar', 0.012, 0.26, loc=G(DX + 0.32, 0.22, 0.05), material='tex:old_planks_02:0.6:#c9a479', rot=(0, 0, math.pi / 2), verts=6))
+    p.append(tube('cord', [G(DX + 0.32, 0.45, 0.0), G(DX + 0.32, 0.23, 0.05)], 0.003, 'flat:#c9b48a:0.9', segs=4))
+    pts = [G(DX + 0.32 + math.cos(a) * 0.07, 0.15 + math.sin(a) * 0.08, 0.12) for a in [i / 20 * math.tau for i in range(21)]]
+    p.append(tube('demonoose', pts, 0.0025, 'flat:#9aa0a6:0.35', segs=4))
+    finish(p, ao=False); export('snare_station', p)
+
+
+def plants_station():
+    """The edible plants station: a white counter with four numbered trays of specimens (the quiz), and a touchscreen
+    on a stand behind it (separate object 'kiosk_screen', the game draws on it). Front (where you stand) faces +z."""
+    reset(); p = []
+    rnd = random.Random(7)
+    p.append(gbox('counter', (2.6, 0.9, 0.7), (0, 0.45, 0), 'flat:#f4f0ec:0.45', bevel=0.02))
+    p.append(gbox('countertop', (2.7, 0.04, 0.76), (0, 0.92, 0), 'tex:marble_01:1.0:#ffffff'))
+    for k in range(4):
+        x = -0.96 + k * 0.64
+        p.append(gbox(f'tray{k}', (0.5, 0.05, 0.4), (x, 0.965, 0.05), 'flat:#2a2622:0.9'))
+        p.append(gbox(f'num{k}', (0.1, 0.06, 0.005), (x, 0.97, 0.351), 'flat:#e2b24c:0.3'))
+        if k == 0:  # 1: dark blue-black berries on a sprig (poison)
+            for i in range(14):
+                p.append(blob(f'b{i}', 0.016, (x + (rnd.random() - 0.5) * 0.22, 1.01, 0.05 + (rnd.random() - 0.5) * 0.18), 'flat:#1d1f3a:0.25', seed=i, rough=0.05))
+            p.append(tube('sprig', [G(x - 0.14, 0.995, 0.1), G(x, 1.0, 0.04), G(x + 0.15, 0.995, -0.04)], 0.004, 'flat:#4a5a2a:0.8', segs=4))
+        if k == 1:  # 2: arrowhead-leaved tubers, washed (food)
+            for i in range(5):
+                p.append(blob(f't{i}', 0.03, (x + (rnd.random() - 0.5) * 0.25, 1.01, 0.05 + (rnd.random() - 0.5) * 0.15), 'flat:#d8cdb0:0.7', seed=20 + i, squash=(1.6, 0.8, 1)))
+            for i in range(3):
+                lf = gbox(f'lf{i}', (0.06, 0.004, 0.14), (x - 0.12 + i * 0.12, 1.0, -0.08), 'flat:#4f7a3a:0.6'); lf.rotation_euler = (0, 0, i - 1); p.append(lf)
+        if k == 2:  # 3: pale mushrooms with white gills and a ring (poison)
+            for i in range(4):
+                cx, cz = x + (rnd.random() - 0.5) * 0.25, 0.05 + (rnd.random() - 0.5) * 0.15
+                p.append(cylinder(f'ms{i}', 0.012, 0.08, loc=G(cx, 1.03, cz), material='flat:#f2efe6:0.7', verts=8))
+                p.append(lathe(f'mc{i}', [(0.0, 0.0), (0.05, 0.0), (0.045, 0.02), (0.0, 0.035)], loc=G(cx, 1.065, cz), material='flat:#e6e2c8:0.6', segments=12))
+        if k == 3:  # 4: pine bark strips (food, if you're desperate)
+            for i in range(5):
+                b = gbox(f'pb{i}', (0.05, 0.012, 0.22), (x - 0.12 + i * 0.06, 0.995, 0.05), 'tex:old_planks_02:0.6:#8a6a48'); b.rotation_euler = (0, 0, (rnd.random() - 0.5) * 0.4); p.append(b)
+    # the touchscreen on its stand, behind the counter (facing +z)
+    p.append(gbox('kpost', (0.08, 1.2, 0.08), (0, 0.6, -0.55), STEEL))
+    p.append(gbox('kfoot', (0.5, 0.03, 0.4), (0, 0.015, -0.55), STEEL))
+    p.append(gbox('kbezel', (1.0, 0.64, 0.05), (0, 1.62, -0.55), 'flat:#121214:0.25', bevel=0.01))
+    scr = gbox('kiosk_screen', (0.92, 0.56, 0.005), (0, 1.62, -0.522), 'glow'); scr['separate'] = True; p.append(scr)
+    finish(p, ao=False); export('plants_station', p)
+
+
+def fire_kit():
+    """The fire station's kit, laid on the floor by a stone fire pit: a hearth board with notches, a spindle, a bow,
+    a bundle of tinder and a heap of kindling. Front faces +z; origin at the board."""
+    reset(); p = []
+    rnd = random.Random(3)
+    p.append(gbox('hearth', (0.4, 0.025, 0.09), (0, 0.0125, 0), 'tex:old_planks_02:0.6:#c9a479'))
+    for k in range(3):
+        p.append(cylinder(f'notch{k}', 0.012, 0.004, loc=G(-0.12 + k * 0.1, 0.026, 0.0), material='flat:#2a1a10:0.9', verts=8))
+    p.append(cylinder('spindle', 0.01, 0.32, loc=G(0.05, 0.03, 0.18), material='tex:old_planks_02:0.6:#b08a62', rot=(0, math.pi / 2, 0.3), verts=6))
+    bowp = [G(-0.25 + i / 10 * 0.5, 0.012, 0.32 + 0.05 * (1 - ((i - 5) / 5) ** 2)) for i in range(11)]
+    p.append(tube('bow', bowp, 0.008, 'tex:old_planks_02:0.6:#8a6a48', segs=5))
+    p.append(tube('bowcord', [bowp[0], bowp[-1]], 0.002, 'flat:#c9b48a:0.9', segs=4))
+    p.append(blob('tinder', 0.06, (-0.3, 0.03, 0.12), 'flat:#b89a6a:0.95', seed=5, rough=0.35, squash=(1.2, 0.5, 1)))
+    for k in range(9):
+        a = rnd.random() * math.tau
+        st = cylinder(f'kin{k}', 0.012 + rnd.random() * 0.008, 0.35 + rnd.random() * 0.2, loc=G(0.42 + (rnd.random() - 0.5) * 0.15, 0.02 + k * 0.012, -0.1 + (rnd.random() - 0.5) * 0.15), material='tex:old_planks_02:0.6:#8a6a48', rot=(0, math.pi / 2, a), verts=6)
+        p.append(st)
+    finish(p, ao=False); export('fire_kit', p)
+
+
 if __name__ == '__main__':
-    todo = {f.__name__: f for f in (knife, spear, bow, arrow, dummy, target_board, archery_butt, training_tree, training_hall)}
+    todo = {f.__name__: f for f in (knife, spear, bow, arrow, dummy, target_board, archery_butt, training_tree, training_hall, tc_lobby, snare_station, plants_station, fire_kit)}
     for k in ('knife', 'spear', 'bow'): todo['rack_' + k] = (lambda k=k: weapon_rack(k))
     for n in (sys.argv[1:] or list(todo)):
         try:
