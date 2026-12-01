@@ -28,10 +28,10 @@ import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 const CX = 8000;                          // Chapter III's sets stand far from Chapters I and II
 const REMAKE = new THREE.Vector3(CX, 0, 0);
 const AVE = new THREE.Vector3(CX + 400, 0, 0);
-const APT = new THREE.Vector3(CX - 300, 0, 0);
+export const APT = new THREE.Vector3(CX - 300, 0, 0);
 const ASSET = import.meta.env.BASE_URL + 'assets/';
 
-const MOOD = {
+export const MOOD = {
   // clinical: white light from everywhere, skin too smooth, colours just past natural
   remake: { fog: [0xf4eef2, 40, 200], sun: [0xffffff, 0.5], sunDir: [0.2, 0.9, 0.3], env: 0.5, bg: 1, exposure: 0.95, saturation: 1.2, contrast: 1.1, vignette: 0.22, bloom: 0.12,
     lift: [0.02, 0.016, 0.022], gain: [1.03, 1.0, 1.04], shadowTint: [0.0, 0.0, 0.01], highlightTint: [0.03, 0.012, 0.03], bleach: 0, grain: 0.01, haze: 0xf4eef2, hazeDensity: 0.00003, rays: 0, scatter: 0.04 },
@@ -46,7 +46,7 @@ const COSTUMES = [[0xf2d58a, 0xffffff], [0x8a8f96, 0x5d6168], [0x2ec4c9, 0x1b6f8
   [0x3f8a3a, 0x7a5a32], [0x9b4dff, 0xff7ad9], [0xe8c776, 0x9a7b3a], [0x8a5a32, 0xe8d6b8], [0x6f8a3a, 0xc9b27a]];
 
 const CH = 'ch3:';
-export async function chapterThree(game, cast = {}, { skipTo } = {}) {
+export async function chapterThree(game, cast = {}, { skipTo, setsOnly } = {}) {
   const { director: d, ui, audio, world, renderer, player } = game;
   const S = game.state, first = S.name.split(' ')[0];
   const rnd = scatter(1, () => {}, 73);
@@ -75,15 +75,16 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
   // arriving from Chapter II, the sets load behind their own loading screen; jumping straight here, main's is up
   const ls = game.loading ? null : new LoadingScreen(ASSET);
   if (ls) { ls.show(); game.loadProgress = (p, s) => ls.set(p, s); }
-  const sets = await buildSets();
+  const sets = await buildSets(setsOnly);
   game.ch3 = sets; // handle for test probes (tools/qa/probe.cjs)
+  if (setsOnly) { if (ls) game.loadProgress = null; ls?.hide(); return { me, tam, mentor, escort, sets }; } // Chapter IV borrows the twelfth floor
   game.loading = false; game.onLoaded?.(); ls?.hide();
 
   const scenes = { remake, parade, apartment };
   const order = Object.keys(scenes);
   let i = Math.max(0, order.indexOf(skipTo || 'remake'));
   for (; i < order.length; i++) { game.sceneId = CH + order[i]; await scenes[order[i]](); }
-  return { me, tam, mentor, escort };
+  return { me, tam, mentor, escort, sets };
 
   // ══════════════════════════════════════════════════════════════════════════
   async function remake() {
@@ -326,10 +327,8 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
     await d.fade(1, 2);
     audio.music?.stop(3);
     d.end();
+    // on into Chapter IV (its card is the bridge; the end-of-story summary comes at the end of the last chapter)
     await ui.card('Chapter IV', 'Training', 'Twenty-four tributes, one hall, three days. Everyone is watching everyone.', 4);
-    ui.screen(`<div class="kicker"><span class="tag">End of Chapter III</span></div><h1 class="title" style="font-size:64px">To be continued</h1>
-      <p class="lede">Your parade: ${{ ember: 'the girl on fire', gilded: 'gold, like the Capitol', miner: 'plain and honest' }[S.costume || 'ember']} · ${S.flags.raisedHands ? 'you lifted Tam’s hand' : S.flags.wavedParade ? 'you waved' : 'you gave them nothing'} · coached ${S.flags.coachTogether ? 'together' : 'apart'} · your skill: ${{ snares: 'snares and plants', climb: 'climbing', knife: 'a knife' }[S.skill]}. Sponsor interest: ${S.sponsors}. Trust: ${S.trust}.</p>
-      <div class="row"><button class="btn primary" onclick="location.reload()">Play again</button></div>`, null).style.opacity = 1;
   }
 
   // ── helpers ───────────────────────────────────────────────────────────────
@@ -369,13 +368,19 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
     return m;
   }
 
-  /** Every Chapter III set, built once. */
-  async function buildSets() {
+  /** Every Chapter III set, built once (only: 'apartment' builds just the twelfth floor and the city round it). */
+  async function buildSets(only) {
     const out = {};
+    out.planted = async (plant, variant, pot, x, z, s = 1) => {
+      const g = new THREE.Group(); const p0 = await built(pot); g.add(p0);
+      const pl = await prop(plant, { variant, scale: s }); pl.position.y = pot === 'planter_tall' ? 0.46 : 0.19; pl.userData.planted = true; g.add(pl); // rooted in the soil, below the rim
+      g.position.set(x, 0, z); game.scene.add(g); return g;
+    };
     // shared: the city skyline (moved behind whichever set is in use)
     game.loadProgress?.(0.1, 'The prep team is waiting');
     out.skyline = buildSkyline(); game.scene.add(out.skyline); await out.skyline.ready;
 
+    if (only !== 'apartment') {
     // ── Remake Centre: a private prep suite (dressing sheet in tools/blender/capitol_sets.py) ──
     const room = await built('remake_room'); room.position.copy(REMAKE); game.scene.add(room);
     const R = REMAKE, putR = async (n, x, z, ry = 0, opts = {}) => { const o = await prop(n, opts); o.position.set(R.x + x, opts.y ?? 0, R.z + z); o.rotation.y = ry; game.scene.add(o); seat(o, opts.y ?? 0); return o; };
@@ -389,11 +394,6 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
     await putR('book_encyclopedia_set_01', 2.66, -0.95, -Math.PI / 2, { y: 0.68 }); await putR('standing_picture_frame_01', 2.74, -0.45, -Math.PI / 2 - 0.3, { y: 0.68 });
     await putR('chinese_screen_panels', -1.7, 2.05, 0.75);
     await putR('bronze_whale_statue', 2.35, 2.45, -2.3);
-    out.planted = async (plant, variant, pot, x, z, s = 1) => {
-      const g = new THREE.Group(); const p0 = await built(pot); g.add(p0);
-      const pl = await prop(plant, { variant, scale: s }); pl.position.y = pot === 'planter_tall' ? 0.46 : 0.19; pl.userData.planted = true; g.add(pl); // rooted in the soil, below the rim
-      g.position.set(x, 0, z); game.scene.add(g); return g;
-    };
     await out.planted('pachira_aquatica_01', 'b', 'planter_tall', R.x - 2.55, R.z + 2.58, 0.9);
     await out.planted('calathea_orbifolia_01', 'b', 'planter_bowl', R.x + 2.55, R.z - 2.45, 1.1);
     // the mirror is a mirror: a live reflection, only while you're in the room
@@ -557,6 +557,8 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
     const parLights = [0, 1, 2].map(k => { const l = new THREE.PointLight(0xffc8e0, 12, 50, 2); l.position.set(AVE.x, 18, AVE.z - 150 - k * 60); return l; });
     game.zoneLights(parLights, new THREE.Vector3(AVE.x, 0, AVE.z - 200), 200);
 
+    } // end of the Remake Centre and the City Circle
+
     // ── Training Center apartment ──
     game.loadProgress?.(0.85, 'Laying the table on the twelfth floor');
     const apt = await built('tc_apartment'); apt.position.copy(APT); game.scene.add(apt); apt.updateMatrixWorld(true);
@@ -582,7 +584,7 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
     await out.planted('calathea_orbifolia_01', 'a', 'planter_bowl', P.x - 1.45, P.z + 4.05, 1.1);
     await out.planted('calathea_orbifolia_01', 'c', 'planter_bowl', P.x + 1.45, P.z + 4.05, 1.1);
     for (const [x, z] of [[-6.4, -3.85], [6.4, -3.85], [-1.45, 4.05], [1.45, 4.05]]) world.solid(P.x + x, P.z + z, 0.6, 0.6, { h: 1 });
-    await put('bronze_whale_statue', -0.6, -3.3, 2.4, [0.6, 0.6, 1.8], { y: 0.9 });
+    await put('bronze_whale_statue', -0.6, -3.3, 2.4, [0.85, 0.85, 1.8], { y: 0.9 }); // on its plinth: the plinth is the footprint
     // the table: chairs round it, food on the stands and the platter, candles down the runner
     out.seats = [];
     const tableX = P.x + 3.8, tz0 = P.z - 0.6;
@@ -606,7 +608,7 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
       g.fillStyle = '#c8102e'; g.fillRect(16, 16, 64, 22); g.fillStyle = '#fff'; g.font = '700 13px sans-serif'; g.fillText('REPLAY', 48, 32);
     });
     const aptTv = new THREE.Mesh(new THREE.PlaneGeometry(2.56, 1.44), new THREE.MeshBasicMaterial({ map: recap, color: 0xbdbdbd, toneMapped: false }));
-    aptTv.position.set(P.x - 6.932, 1.75, P.z - 0.9); aptTv.rotation.y = Math.PI / 2; game.scene.add(aptTv);
+    aptTv.position.set(P.x - 6.932, 1.75, P.z - 0.9); aptTv.rotation.y = Math.PI / 2; game.scene.add(aptTv); out.aptTv = aptTv;
     /** Loop the recorded parade on the screen (8 frames a second, a beat of black between runs); the painted card if nothing was recorded. */
     out.recordedReel = () => {
       const frames = game.tv.record?.frames || game.tv.lastReel || [];
@@ -646,7 +648,7 @@ export async function chapterThree(game, cast = {}, { skipTo } = {}) {
     game.zoneLights(aptLights, P, 14);
 
     // compile everything before the first shot, so the chapter never stalls
-    for (const a of [...out.prep, out.stylist]) a.object.visible = true;
+    for (const a of [...(out.prep || []), out.stylist].filter(Boolean)) a.object.visible = true;
     game.loadProgress?.(0.95, 'Lighting the city');
     try { await renderer.renderer.compileAsync(game.scene, game.camera); } catch { /* compile on first draw */ }
     game.loadProgress?.(1, 'Ready');

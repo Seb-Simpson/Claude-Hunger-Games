@@ -14,6 +14,7 @@ import { chapterOne } from './story/chapter1.js';
 import { chapterTwo, prepareChapterTwo } from './story/chapter2.js';
 import { chapterThree } from './story/chapter3.js';
 import { sandbox } from './story/sandbox.js';
+import { chapterFour } from './story/chapter4.js';
 import { installNotes } from './ui/bugnotes.js';
 
 const ASSET = import.meta.env.BASE_URL + 'assets/';
@@ -28,7 +29,7 @@ const title = ui.screen(`
   <h1 class="title">The Reaping</h1>
   <p class="lede">The coal dust never quite settles in the Seam. Today the mines are closed, the square is roped off, and every child between twelve and eighteen will stand in it while two names are drawn.</p>
   <div class="field"><label for="name">Your name</label><input id="name" maxlength="28" autocomplete="off" value="Lia Hollis"></div>
-  <div class="row"><button class="btn primary" id="begin">Begin</button><button class="btn" id="ch2">Chapter II · The Journey</button><button class="btn" id="ch3">Chapter III · The Capitol</button><button class="btn" id="sbx">Combat test room</button></div>
+  <div class="row"><button class="btn primary" id="begin">Begin</button><button class="btn" id="ch2">Chapter II · The Journey</button><button class="btn" id="ch3">Chapter III · The Capitol</button><button class="btn" id="ch4">Chapter IV · Training</button><button class="btn" id="sbx">Combat test room</button></div>
   <p class="note">Headphones recommended · WASD to move · mouse to look · E to interact · Space to advance dialogue · B to note anything that looks wrong</p>
   <div class="loadbar"><i></i></div>`, ASSET + 'menu/district.webp');
 const bar = title.querySelector('.loadbar i');
@@ -70,6 +71,7 @@ const worldProgress = p => { worldP = p; bar.style.width = `${20 + p * 70}%`; lo
 title.querySelector('#begin').addEventListener('click', start);
 title.querySelector('#ch2').addEventListener('click', () => { params.set('chapter', '2'); params.delete('scene'); start(); });
 title.querySelector('#ch3').addEventListener('click', () => { params.set('chapter', '3'); params.delete('scene'); start(); });
+title.querySelector('#ch4').addEventListener('click', () => { params.set('chapter', '4'); params.delete('scene'); start(); });
 title.querySelector('#sbx').addEventListener('click', () => { params.set('sandbox', '1'); start(); });
 title.querySelector('#name').addEventListener('keydown', e => { if (e.key === 'Enter') start(); });
 
@@ -84,14 +86,16 @@ async function start() {
   title.querySelector('#begin').textContent = 'Preparing the square…';
   game.loadProgress = (p, stage) => loading?.set(0.58 + p * 0.42, stage);
   game.onLoaded = () => { title.style.opacity = 0; setTimeout(() => title.remove(), 900); loading?.hide(); loading = null; };
-  input.allowLock = !matchMedia('(pointer: coarse)').matches;
+  // any mouse or touchpad at all (a touchscreen laptop still has one): the game can lock the pointer
+  input.allowLock = matchMedia('(any-pointer: fine)').matches || !matchMedia('(pointer: coarse)').matches;
   game.onPrep = () => { game.prep ??= prepareChapterTwo(game); };
   const run = async () => {
     if (params.has('sandbox')) return sandbox(game);
     const ch = params.get('chapter') || '1', scene = params.get('scene');
     let cast = ch === '1' ? await chapterOne(game, { skipTo: scene }) : {};
     if (ch === '1' || ch === '2') cast = await chapterTwo(game, cast, { skipTo: ch === '2' ? scene : null });
-    await chapterThree(game, cast, { skipTo: ch === '3' ? scene : null });
+    if (ch !== '4') cast = await chapterThree(game, cast, { skipTo: ch === '3' ? scene : null });
+    await chapterFour(game, cast, { skipTo: ch === '4' ? scene : null });
   };
   run().catch(e => { console.error(e); });
 }
@@ -109,8 +113,13 @@ const notes = installNotes({ game, renderer, canvas, setPause, isPaused: () => p
 pause.querySelector('#notesdl').onclick = () => notes.download();
 for (const k of ['music', 'sound']) { const el = pause.querySelector('#vol' + k); el.value = audio.volumes[k]; el.oninput = () => audio.setVolumes({ [k]: +el.value }); }
 
+const lockHint = document.createElement('div'); lockHint.className = 'lockhint hidden'; lockHint.textContent = 'Click to look around'; document.body.appendChild(lockHint);
 function step(dt) {
   if (input.take('pause') && started) setPause(!paused);
+  // the player has control: the pointer should be locked to the game (and say so if it isn't)
+  const control = started && !paused && !game.loading && !director.active && ['free', 'guided', 'action', 'locked'].includes(game.player?.mode);
+  input.wantLock = control;
+  lockHint.classList.toggle('hidden', !(control && input.allowLock && !input.pointerLocked) || !!document.querySelector('.helpcard:not(.hidden)'));
   if (paused) return;
   director.update(dt);
   renderer.update(dt);
@@ -132,11 +141,14 @@ renderer.renderer.setAnimationLoop(() => {
   const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000), rawDt = (now - last) / 1000; last = now;
   if (simOnly) return;
   fpsShowT += rawDt; fpsShowN++;
-  if (fpsShowT > 0.5) { const i = renderer.renderer.info.render; fpsEl.textContent = `${(fpsShowN / fpsShowT).toFixed(0)} fps · ${renderer.quality}${renderer.adaptLevel ? ' −' + renderer.adaptLevel : ''} · ${(i.triangles / 1e6).toFixed(1)}M tris`; fpsShowT = fpsShowN = 0; }
+  if (fpsShowT > 0.5) { const i = game.frameStats || { triangles: 0, calls: 0 }; game.perf = { fps: Math.round(fpsShowN / fpsShowT), tris: i.tris || 0, calls: i.calls || 0 }; i.triangles = i.tris; fpsEl.textContent = `${(fpsShowN / fpsShowT).toFixed(0)} fps · ${renderer.quality}${renderer.adaptLevel ? ' −' + renderer.adaptLevel : ''} · ${(i.triangles / 1e6).toFixed(1)}M tris`; fpsShowT = fpsShowN = 0; }
   step(dt);
   if (started && !game.loading) {
+    // count the whole frame (scene, shadows, feed, post passes), not just the last fullscreen pass
+    renderer.renderer.info.autoReset = false; renderer.renderer.info.reset();
     if (d12) game.renderFeed(renderer, game.tvScreens || d12.screens);
     renderer.render(dt, now / 1000);
+    { const i = renderer.renderer.info.render; game.frameStats = { tris: i.triangles, calls: i.calls }; } // the whole frame, just drawn
     // measure real frame rate in 4-second windows and step quality down if it's struggling
     const frameS = (now - fpsLast) / 1000; fpsLast = now;
     if (frameS > 3) { fpsFrames = fpsTime = 0; } // a long loading stall, not steady slowness

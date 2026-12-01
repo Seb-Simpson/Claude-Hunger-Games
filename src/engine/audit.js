@@ -18,7 +18,7 @@ import * as THREE from 'three';
  */
 export const RIG = { seatDrop: 0.085, seatHeight: 0.455, seatBack: 0.33, ball: 0.017 };
 
-const visible = o => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
+const visible = o => { for (let p = o; p; p = p.parent) if (!p.visible && !p.userData.culled) return false; return true; }; // culled indoors = still there
 const label = o => {
   for (let p = o; p; p = p.parent) if (p.userData.prop || p.userData.built || p.userData.label) return p.userData.prop || p.userData.built || p.userData.label;
   for (let p = o; p; p = p.parent) if (p.name && !/^(Scene|merged|blend_export|)$/.test(p.name) && !p.isBone) return p.name;
@@ -76,7 +76,7 @@ export function installAudit(game, world, add) {
           else if (hit.y - butt > 0.08) found.push(['seat', `${who} sinks ${((hit.y - butt) * 100).toFixed(0)} cm into ${label(hit.mesh)}`, where]);
         }
         // feet: only for poses where both feet should be down (standing still or seated)
-        if (/Idle|Sitting|Talking|FoldArms|Yes|No_Loop|Interact/.test(clip) && !a.path?.length) {
+        if (/Idle|Sitting|Talking|FoldArms|Yes|No_Loop|Interact/.test(clip) && !/Sword_Idle|Crouch/.test(clip) && !a.path?.length) { // a fighting stance or a crouch isn't feet-flat
           let worst = 0, what = null;
           for (const f of balls) {
             const h = castDown(f.x, f.y + 0.3, f.z, 1.5);

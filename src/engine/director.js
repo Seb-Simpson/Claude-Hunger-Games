@@ -114,11 +114,18 @@ export class Director {
   #clearView(from, target, subject) {
     this._ray ??= new THREE.Raycaster();
     const dir = target.clone().sub(from), L = dir.length(); this._ray.set(from, dir.normalize()); this._ray.near = 0.05; this._ray.far = L - 0.25;
-    const own = new Set(); subject.object.traverse(o => own.add(o));
-    const hits = this._ray.intersectObjects(this.renderer.scene.children, true);
-    if (hits.some(x => !own.has(x.object) && x.object.visible && x.object.isMesh && !x.object.material?.transparent && x.object.material?.depthWrite !== false)) return false;
+    // only plain solid scenery (no sprites, points, people or glass), and a framing check must never break a scene
+    const meshes = []; const seg = new THREE.Box3().setFromPoints([from, target]).expandByScalar(0.5), bb = new THREE.Box3();
+    this.renderer.scene.traverse(o => {
+      if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || !o.visible || o.material?.transparent || o.material?.depthWrite === false) return;
+      for (let q = o.parent; q; q = q.parent) if (!q.visible) return;
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      if (bb.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).intersectsBox(seg)) meshes.push(o);
+    });
+    try { if (this._ray.intersectObjects(meshes, false).length) return false; } catch { return true; }
     // and nobody else's head right by the lens (a cheek filling half the frame)
     let crowded = false;
+    const own = new Set(); subject.object.traverse(o => own.add(o));
     this.renderer.scene.traverse(o => { if (crowded || !o.isBone || o.name !== 'Head' || own.has(o)) return; for (let q = o; q; q = q.parent) if (!q.visible) return; if (o.getWorldPosition(new THREE.Vector3()).distanceTo(from) < 0.9) crowded = true; });
     return !crowded;
   }

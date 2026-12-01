@@ -14,7 +14,7 @@ export function installQA(game, director, world) {
   const issues = [];
   const add = (kind, msg, data = {}) => { const key = kind + msg; if (issues.some(i => i.key === key)) return; issues.push({ key, kind, msg, ...data, at: subtitle() }); };
   const subtitle = () => (document.querySelector('.subtitle')?.innerText || document.querySelector('.objective .what')?.innerText || '').replace(/\s+/g, ' ').slice(0, 70);
-  const visible = o => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
+  const visible = o => { for (let p = o; p; p = p.parent) if (!p.visible && !p.userData.culled) return false; return true; }; // culled indoors = still there
   const label = o => {
     for (let p = o; p; p = p.parent) if (p.userData.prop || p.userData.built) return p.userData.prop || p.userData.built;
     for (let p = o; p; p = p.parent) if (p.name && !/^(Scene|merged|blend_export|)$/.test(p.name) && !p.isBone) return p.name;
@@ -67,15 +67,33 @@ export function installQA(game, director, world) {
       return { found: issues.slice(before).map(i => `[${i.kind}] ${i.msg}${i.where ? ' @' + i.where.join(',') : ''}`), walk: w && { area: w.area, bounds: w.bounds, edge: w.edge } };
     },
     /**
+     * What the camera is paying for right now: triangles and meshes inside the view, grouped by the scene object
+     * they belong to (people separately). Find what to cull or simplify. Returns the top entries.
+     */
+    cost(top = 14) {
+      const c = game.camera; c.updateMatrixWorld(); const F = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
+      const by = {};
+      game.scene.traverse(o => {
+        if (!(o.isMesh || o.isInstancedMesh) || !visible(o)) return;
+        if (o.frustumCulled !== false && !o.isInstancedMesh && !F.intersectsObject(o)) return;
+        const g = o.geometry, t = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1);
+        let k = o.isSkinnedMesh ? 'people' : label(o);
+        by[k] ??= [0, 0]; by[k][0] += t; by[k][1]++;
+      });
+      return Object.entries(by).sort((a, b) => b[1][0] - a[1][0]).slice(0, top).map(([k, [t, n]]) => `${k}: ${(t / 1e3).toFixed(0)}k tris, ${n} meshes`);
+    },
+    /**
      * Keep a scene moving in an unattended run: pick the first option of any choice, otherwise walk the player to the
      * nearest thing they can use (and use it), otherwise into the next trigger zone. Returns what it did.
      */
     autopilot() {
       const btn = document.querySelector('.choices:not(.hidden) .choice'); if (btn) { btn.click(); return 'choice'; }
-      const pl = game.player; if (!pl?.actor || !(pl.mode === 'free' || pl.mode === 'guided')) return null;
+      const pl = game.player; if (!pl?.actor || !(pl.mode === 'free' || pl.mode === 'guided' || pl.mode === 'action')) return null;
+      if (game.qaHold?.()) return null; // a challenge is running: let it play out
       const P = pl.position;
-      const it = game.interactables.filter(i => i.enabled).sort((a, b) => a.pos.distanceTo(P) - b.pos.distanceTo(P))[0];
-      if (it) { P.set(it.pos.x - 0.4, world.heightAt(it.pos.x - 0.4, it.pos.z, (it.pos.y || 0) + 0.5), it.pos.z); game.input.pressed.add('interact'); return 'use ' + it.label; }
+      // the nearest thing it hasn't used yet (a station used once already goes to the back of the queue)
+      const it = game.interactables.filter(i => i.enabled).sort((a, b) => ((a.qaUses || 0) - (b.qaUses || 0)) * 1000 + a.pos.distanceTo(P) - b.pos.distanceTo(P))[0];
+      if (it) { it.qaUses = (it.qaUses || 0) + 1; P.set(it.pos.x - 0.4, world.heightAt(it.pos.x - 0.4, it.pos.z, (it.pos.y || 0) + 0.5), it.pos.z); game.input.pressed.add('interact'); return 'use ' + it.label; }
       const zn = world.zones.find(z => z.enabled);
       if (zn) { P.set(zn.x, world.heightAt(zn.x, zn.z, 99), zn.z); return 'zone ' + zn.name; } // stand on whatever floor is there (a stage, a porch)
       return null;

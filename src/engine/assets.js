@@ -361,22 +361,28 @@ function prepBuilt(scene, shadows) {
  * Many copies of one built asset as InstancedMeshes: one draw per material for the whole set.
  * `placements` are [{x, y, z, ry, s}]. Returns a Group (flagged keep so static merging leaves it alone).
  */
-export async function builtInstances(name, placements, { shadows = true } = {}) {
+export async function builtInstances(name, placements, { shadows = true, chunk = 40 } = {}) {
   const g = await loadGLTF(`models/built/${name}.glb`);
   prepBuilt(g.scene, shadows);
   g.scene.updateMatrixWorld(true);
-  const out = new THREE.Group(); out.name = name + '_set'; out.userData.keep = true;
+  const out = new THREE.Group(); out.name = name + '_set'; out.userData.keep = true; out.userData.built = name;
   const T = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), M4 = new THREE.Matrix4();
-  g.scene.traverse(m => {
-    if (!m.isMesh) return;
-    const im = new THREE.InstancedMesh(m.geometry, m.material, placements.length);
-    placements.forEach((p, i) => {
-      T.compose(new THREE.Vector3(p.x, p.y || 0, p.z), q.setFromAxisAngle(up, p.ry || 0), new THREE.Vector3().setScalar(p.s || 1));
-      im.setMatrixAt(i, M4.multiplyMatrices(T, m.matrixWorld));
+  // split the placements into chunk-sized cells: each cell is its own batch with tight bounds, so a row of houses
+  // across a district isn't drawn in full when only two of them are in view
+  const cells = new Map();
+  for (const p of placements) { const k = Math.floor(p.x / chunk) + ',' + Math.floor(p.z / chunk); (cells.get(k) || cells.set(k, []).get(k)).push(p); }
+  for (const list of cells.values()) {
+    g.scene.traverse(m => {
+      if (!m.isMesh) return;
+      const im = new THREE.InstancedMesh(m.geometry, m.material, list.length);
+      list.forEach((p, i) => {
+        T.compose(new THREE.Vector3(p.x, p.y || 0, p.z), q.setFromAxisAngle(up, p.ry || 0), new THREE.Vector3().setScalar(p.s || 1));
+        im.setMatrixAt(i, M4.multiplyMatrices(T, m.matrixWorld));
+      });
+      im.castShadow = shadows; im.receiveShadow = true;
+      im.computeBoundingSphere();
+      out.add(im);
     });
-    im.castShadow = shadows; im.receiveShadow = true;
-    im.computeBoundingSphere();
-    out.add(im);
-  });
+  }
   return out;
 }

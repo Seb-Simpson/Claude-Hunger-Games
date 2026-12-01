@@ -126,6 +126,24 @@ Each scene goes through the Logic Pass. Cutscenes are **in-engine** (real charac
 - **The private session** with the Gamemakers: 15 minutes in an empty gym, Gamemakers on a balcony, bored and eating. You choose what to show.
 - **Scores on television** (Broadcast cutscene): everyone, 1–12, watched from the tower lounge with your team's reactions.
 
+**As built (Update 6).** Three days compressed to two playable days and the private session:
+- *Morning* on floor 12: the mentor's two rules (learn what you can't do; hide what you can) and a choice of where to start.
+- *Day one*: down in the lift to the lobby, the twenty-four gathered, Atala's rules, then the hall. Ten stations, each a short
+  playable test with a score out of 10 (`src/story/stations.js`): throwing knives, spears, archery (the real weapons), the
+  training tree against the clock, the agility lane, a spring snare set step by step at the demo rig, the edible-plants
+  counter (four trays, four questions, the answers on its screen), a bow drill sawn in rhythm until the pit catches,
+  camouflage (lie up while the trainer walks the edge of the bed), and sparring with Atala. At the station matching your
+  skill you choose to show it or hold it back. Cassia's three knives in the gold; Linnet already at the top of the tree.
+- *Evening*: what you showed, Tam's invitation from the Careers (your answer decides whether he takes it), who's worth having.
+- *Day two*: Tam with the Careers (or not), Linnet's deer knot, Ivy's notes on the Gamemakers and the lift, Thane, and Varro
+  knocking Linnet down at the snares (help her, or don't).
+- *The private session*: waiting in the lobby in district order; ninety seconds alone in the hall, every station live, the
+  Gamemakers' attention falling unless you hold it. If they've stopped watching you can make them look. The score (1–12)
+  comes from what they saw, whether you surprised them (a skill held back until now), and whether they'll remember you.
+- *Scores*: Caesar Flickerman reads them on the wall screen (a live feed of his studio); the room reacts to yours.
+- The other tributes are really training the whole time (`src/story/tributes.js`): knife work that rocks the dummies,
+  knives and spears that fly and stick and get collected, kneeling at the fire and the snares, laps of the hall.
+
 ### Chapter V — The Interview
 - Backstage holding area (logical layout: the tributes wait in order). The stage, the audience in rising tiers, cameras on cranes. Caesar is animated and actually interviews you. Then you watch the other tributes' highlights.
 

@@ -205,7 +205,7 @@ def gable_end(name, w, rise, y, sign):
     return parts
 
 
-def inside(w, d, H, door_x, win_x, ww, wh, win_z):
+def inside(w, d, H, door_x, win_x, ww, wh, win_z, rise=1.25):
     """A lived-in interior: plank walls with real openings, a worn board floor, exposed rafters, a partition."""
     from lib import boolean_cut
     parts = []
@@ -226,17 +226,44 @@ def inside(w, d, H, door_x, win_x, ww, wh, win_z):
     n = int(w / 0.16)
     for i in range(n):
         parts.append(box(f'floor{i}', (w / n - 0.006, d - 0.12, 0.03), loc=(-w / 2 + (i + 0.5) * w / n, 0, FOUND + 0.015), material='tex:old_wooden_floor_01:2.4', bevel=0.003))
-    # rafters and a tie beam under the tin
+    # the roof seen from inside follows the real roof (eaves at H, ridge `rise` above): a boarded lining under each
+    # slope, rafters on the same pitch, a ridge beam, tie beams; boarded gable triangles close both ends
+    slope = math.atan2(rise, d / 2)
+    run = math.hypot(d / 2, rise)
+    for side in (-1, 1):
+        rx = -slope if side > 0 else slope
+        parts.append(box(f'lining{side}', (w - 0.1, run, 0.02), loc=(0, side * d / 4, FOUND + H + rise / 2 - 0.07), material='tex:raw_plank_wall:2:#9a8a74', rot=(rx, 0, 0)))
     for i in range(int(w / 0.75) + 1):
         x = -w / 2 + 0.1 + i * 0.75
         parts.append(box(f'tie{i}', (0.06, d - 0.2, 0.1), loc=(x, 0, FOUND + H - 0.05), material='tex:rough_wood:1.5', bevel=0.005))
         for side in (-1, 1):
-            r = box(f'raf{i}{side}', (0.05, (d / 2) / math.cos(0.75) + 0.1, 0.1), loc=(x, side * d / 4, FOUND + H + 0.6), material='tex:rough_wood:1.5', rot=(side * -0.73, 0, 0))
-            parts.append(r)
-    parts.append(box('ridgebeam', (w - 0.1, 0.1, 0.14), loc=(0, 0, FOUND + H + 1.15), material='tex:rough_wood:1.5'))
-    # underside of the roof (so you never see sky through the gaps)
-    for side in (-1, 1):
-        parts.append(box(f'underroof{side}', (w - 0.1, (d / 2) / math.cos(0.75) + 0.05, 0.01), loc=(0, side * d / 4, FOUND + H + 0.62), material='tex:corrugated_iron_02:2.5:#6a6058', rot=(side * -0.735, 0, 0)))
+            rx = -slope if side > 0 else slope
+            parts.append(box(f'raf{i}{side}', (0.05, run - 0.1, 0.1), loc=(x, side * d / 4, FOUND + H + rise / 2 - 0.14), material='tex:rough_wood:1.5', rot=(rx, 0, 0)))
+    parts.append(box('ridgebeam', (w - 0.1, 0.1, 0.14), loc=(0, 0, FOUND + H + rise - 0.2), material='tex:rough_wood:1.5'))
+    for sx in (-1, 1):
+        bm = bmesh.new()
+        x = sx * (w / 2 - 0.06)
+        vs = [bm.verts.new((x, -d / 2 + 0.05, FOUND + H)), bm.verts.new((x, d / 2 - 0.05, FOUND + H)), bm.verts.new((x, 0, FOUND + H + rise - 0.05))]
+        bm.faces.new(vs if sx < 0 else list(reversed(vs)))
+        g = obj_from_bm(bm, f'gablein{sx}', inner); g.modifiers.new('t', 'SOLIDIFY').thickness = 0.04
+        parts.append(g)
+    # every window gets a frame inside: linings through the wall, a sill, casings round the opening
+    def frame(name, axis, fixed, inward, c, zc, ow, oh):
+        def b(nm, along, depth, height, a, off, z):
+            if axis == 'y':  # wall runs along x at y=fixed
+                return box(f'{name}{nm}', (along, depth, height), loc=(c + a, fixed + inward * off, z), material='tex:rough_wood:1.5:#b9a68a', bevel=0.004)
+            return box(f'{name}{nm}', (depth, along, height), loc=(fixed + inward * off, c + a, z), material='tex:rough_wood:1.5:#b9a68a', bevel=0.004)
+        out = [b('sill', ow + 0.2, 0.14, 0.035, 0, 0.03, zc - oh / 2 - 0.0175)]
+        out += [b('head', ow + 0.16, 0.025, 0.08, 0, 0.04, zc + oh / 2 + 0.04)]
+        for sd in (-1, 1):
+            out.append(b(f'case{sd}', 0.08, 0.025, oh + 0.16, sd * (ow / 2 + 0.04), 0.04, zc))
+            out.append(b(f'lin{sd}', 0.02, 0.16, oh, sd * (ow / 2 - 0.01), -0.04, zc))
+        out.append(b('linhead', ow, 0.16, 0.02, 0, -0.04, zc + oh / 2 - 0.01))
+        return out
+    parts += frame('wfront', 'y', -d / 2 + 0.08, 1, win_x, win_z, ww + 0.02, wh + 0.02)
+    parts += frame('wback', 'y', d / 2 - 0.08, -1, 0, win_z, ww + 0.02, wh + 0.02)
+    for sx in (-1, 1):
+        parts += frame(f'wend{sx}', 'x', sx * (w / 2 - 0.08), -sx, 0, win_z, ww + 0.02, wh + 0.02)
     # partition boarding off the sleeping corner (the curtain hangs in its doorway in the game)
     parts.append(box('partition', (2.2, 0.06, H), loc=(1.9, 1.0, FOUND + H / 2), material=inner))
     parts.append(rough_post('partition_post', 0.8, 1.0, FOUND, H, r=0.05, lean=0.0))
@@ -293,7 +320,7 @@ def house(name, w=6.0, d=5.0, lit=False, porch=True, paint=None, seed=1, interio
             p.rotation_euler.z += rz
         parts += wparts
     if interior:
-        parts += inside(w, d, H, door_x, win_x, ww, wh, win_z)
+        parts += inside(w, d, H, door_x, win_x, ww, wh, win_z, rise=1.25)
         # you can see out of these windows, so no dark room painted behind the glass
         for p in [p for p in parts if p.name.endswith('_room') or p.name.endswith('_curtain')]:
             parts.remove(p); bpy.data.objects.remove(p, do_unlink=True)

@@ -45,10 +45,10 @@ const BASE = process.env.BASE || 'http://localhost:5173/';
     const pilot = []; let seen = false, lastShot = -1, frames = 0, still = 0, lastKey = '', checkedAt = new Set(), t = 0;
     for (; t < MAX; t++) {
       await p.evaluate(() => window.__advance(1));
-      const s = await p.evaluate(() => ({ id: game.sceneId, shot: game.director?.shotId ?? 0, mode: game.player.mode, active: game.director?.active, sub: document.querySelector('.subtitle')?.innerText || '', obj: document.querySelector('.objective .what')?.innerText || '', choice: !document.querySelector('.choices')?.classList.contains('hidden') }));
+      const s = await p.evaluate(() => ({ id: game.sceneId, shot: game.director?.shotId ?? 0, mode: game.player.mode, active: game.director?.active, sub: document.querySelector('.subtitle')?.innerText || '', obj: document.querySelector('.objective .what')?.innerText || '', loading: !!game.loading, choice: !document.querySelector('.choices')?.classList.contains('hidden') }));
       if (s.id === 'ch' + ch + ':' + scene) seen = true; else if (seen) break;
       if (s.shot !== lastShot && s.active && frames < FRAMES) { lastShot = s.shot; frames++; await p.evaluate(() => window.__advance(0.6)); await snap('frame'); }
-      const free = (s.mode === 'free' || s.mode === 'guided') && !s.active;
+      const free = (s.mode === 'free' || s.mode === 'guided' || s.mode === 'action') && !s.active && !s.loading;
       const key = s.obj + '|' + s.mode;
       if (free && !checkedAt.has(s.obj)) {
         checkedAt.add(s.obj);

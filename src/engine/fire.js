@@ -124,3 +124,43 @@ export function flameCape(actor, { scene, intensity = 1.35 } = {}) {
     dispose() { scene.remove(group); geo.dispose(); sg.dispose(); trailGeo.dispose(); },
   };
 }
+
+/**
+ * A campfire: three sheets of flame crossed through the centre (so it reads from any side), an ember bed, sparks
+ * and a warm light that flickers. `strength` (0..1) grows it from a curl of smoke-and-ember to a full fire.
+ *   const f = campfire(scene, position);  f.update(dt);  f.strength = 0.4;  f.dispose();
+ */
+export function campfire(scene, at, { size = 0.55, light = true } = {}) {
+  const group = new THREE.Group(); group.position.copy(at); scene.add(group);
+  const sheets = [];
+  for (let k = 0; k < 3; k++) {
+    const g = new THREE.PlaneGeometry(size, size * 1.5, 1, 1); g.translate(0, size * 0.75, 0);
+    const m = new THREE.Mesh(g, flameMaterial({ intensity: 2.0, rise: 1.6, taper: 0.75 })); m.rotation.y = k * Math.PI / 3; m.renderOrder = 3;
+    group.add(m); sheets.push(m); noAO.add(m);
+  }
+  const ember = new THREE.Mesh(new THREE.CircleGeometry(size * 0.42, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff6a1c, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  ember.position.y = 0.02; group.add(ember); noAO.add(ember);
+  const N = 60, sp = new Float32Array(N * 3), life = new Float32Array(N).map(() => Math.random()), vel = new Float32Array(N * 3);
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+  const sparks = new THREE.Points(sg, new THREE.PointsMaterial({ map: sparkTexture(), color: 0xffb050, size: 0.04, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  sparks.frustumCulled = false; group.add(sparks); noAO.add(sparks);
+  const lamp = light ? new THREE.PointLight(0xff9a4a, 0, 6, 2) : null; if (lamp) { lamp.position.y = 0.5; group.add(lamp); }
+  let t = 0;
+  const api = {
+    group, strength: 0,
+    update(dt) {
+      t += dt; const s = api.strength;
+      sheets.forEach((m, k) => { m.material.uniforms.uTime.value += dt; m.material.uniforms.uIntensity.value = 2.0 * Math.min(1, s * 1.4); m.scale.set(0.5 + 0.5 * s, Math.max(0.05, s) * (1 + 0.08 * Math.sin(t * 9 + k)), 1); m.visible = s > 0.04; });
+      ember.material.opacity = Math.min(0.85, s * 2.5) * (0.85 + 0.15 * Math.sin(t * 7));
+      if (lamp) lamp.intensity = s * (3.2 + Math.sin(t * 13) * 0.4 + Math.sin(t * 5.3) * 0.5);
+      for (let i = 0; i < N; i++) {
+        life[i] -= dt * 0.9;
+        if (life[i] <= 0) { life[i] = 1; sp[i * 3] = (Math.random() - 0.5) * size * 0.5; sp[i * 3 + 1] = 0.1; sp[i * 3 + 2] = (Math.random() - 0.5) * size * 0.5; vel[i * 3] = (Math.random() - 0.5) * 0.3; vel[i * 3 + 1] = (0.6 + Math.random()) * s; vel[i * 3 + 2] = (Math.random() - 0.5) * 0.3; }
+        else { sp[i * 3] += vel[i * 3] * dt; sp[i * 3 + 1] += vel[i * 3 + 1] * dt; sp[i * 3 + 2] += vel[i * 3 + 2] * dt; }
+      }
+      sg.attributes.position.needsUpdate = true; sparks.visible = s > 0.15;
+    },
+    dispose() { scene.remove(group); },
+  };
+  return api;
+}

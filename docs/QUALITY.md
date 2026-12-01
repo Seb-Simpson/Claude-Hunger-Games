@@ -28,6 +28,9 @@ Current notes:
 | Remake Centre | a private prep suite in the Remake Centre | sit in the chair while the prep team works; choose a costume with the stylist | walls, a door to a lit corridor |
 | City Circle | the Capitol's parade avenue, ending at the President's mansion | ride the chariot; choose how to face the crowd | grandstands both sides with townhouses visible behind their arcades; the mansion closes the far end |
 | Training Center floor 12 | see the example above | see above | see above |
+| Training Center gym | the lowest floor of the tower, straight down in the lift | trains at ten stations; watches and is watched; the private session | concrete walls on four sides; the south opening → the lift lobby; the balcony stairs behind doors |
+| Lift lobby | between the lifts and the gym | arrives each morning; waits to be called for the private session | the gym's wall in front; solid walls on three sides; two lifts, closed cars behind gold doors |
+| Caesar's studio | only ever seen on the feed (on the floor 12 wall screen) | watches the scores read out | a backdrop and a desk, framed by the feed camera; nothing else is ever in shot |
 
 ## 2. While building: helpers that make the right thing the easy thing
 
@@ -93,13 +96,18 @@ each thing to use, and a look round at eye height. Read it against this list:
 | seat lab | `node tools/qa/seatlab.cjs out` | every library seat with a person on it, side-on, and the gap measured |
 | music lab | tools/lab/musiclab.html (`__lab.measure('anthem', 12)`) | loudness per second, peak and clipping for each piece |
 | asset lab | tools/lab/assetlab.html?a=name | one built asset under the game's lighting |
-| probe | `node tools/qa/probe.cjs ch3:parade out steps.json` | any moment of any scene, scripted: advance, log values, shoot from any camera |
+| probe | `node tools/qa/probe.cjs ch3:parade out steps.json` | any moment of any scene, scripted: advance, log values, shoot from any camera (Chapter IV's station tests can be played by script: put the player at a station, press interact, then drive the inputs) |
+| combat test room | `?sandbox`, T → *Fill the hall* | all twenty-two tributes at their drills, for checking the hall at full load |
+
+The tour's autopilot plays action scenes too (Chapter IV): it uses each station once before any twice, and with `?qa`
+the station tests run on a short clock so a tour gets through a whole training day.
 
 ## 4. Playtesting: notes from the player
 
 In the game, press **B** at anything that looks wrong: the game freezes on that frame, you type a few words, and the
-note keeps a picture with the scene, objective, your position and the camera. **Esc → Download playtest notes**
-saves them all as one .html file. `node tools/qa/notes.cjs notes.html out --reshoot` lists them and re-shoots each
+note keeps a picture with the scene, objective, your position, the camera and the frame rate. **Esc → Download
+playtest notes** saves them all as one PDF (a page per note: picture, words and every number; attach it anywhere,
+including a chat) and an .html copy. `node tools/qa/notes.cjs notes.html out --reshoot` lists them and re-shoots each
 from the same camera in the current build, so every note can be checked off with a before and after.
 
 ## 5. Rules learned the hard way
@@ -109,3 +117,6 @@ from the same camera in the current build, so every note can be checked off with
 - Hand-typed coordinates rot: anything that depends on where a person or object is should be computed from it.
 - Library assets need checking before use: a bed frame may come without a mattress, outfits may come with gloves.
 - When a fix goes in, the check that would have caught it goes in too.
+- An animation authored in place (a climb, a mantle) has no path of its own: measure the path from the clip (which hand
+  or foot is on something, and keep it there) and drive the body along that, timed by the clip itself.
+- A camera told to look at someone who is about to turn will be looking at their back: turn them first, then frame.
