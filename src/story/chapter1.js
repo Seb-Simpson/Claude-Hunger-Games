@@ -234,7 +234,7 @@ export async function chapterOne(game, { skipTo } = {}) {
     await d.wait(5);
     { // the platform camera pans from the crowd to the stage while the line plays
       const cam = game.d12.platformCam; const from = cam.rotation.y, to = cam.userData.aim; let t = 0;
-      const pan = dt => { t += dt; const k = Math.min(1, Math.max(0, (t - 2.2) / 1.6)); cam.rotation.y = from + (to - from) * k * k * (3 - 2 * k); if (k >= 1) game.tickers.delete(pan); };
+      const pan = dt => { if (t < 1.8 && t + dt >= 1.8) audio.sfx('cough'); t += dt; const k = Math.min(1, Math.max(0, (t - 2.2) / 1.6)); cam.rotation.y = from + (to - from) * k * k * (3 - 2 * k); if (k >= 1) game.tickers.delete(pan); };
       game.tickers.add(pan);
     }
     await d.say('', 'Thousands of people, and almost no sound. Someone coughs. A camera on the platform swivels toward the stage.', { duration: 5 });
@@ -270,6 +270,7 @@ export async function chapterOne(game, { skipTo } = {}) {
     st.escort.walkTo([[-2.2, -20.4], [0, -17.3]]).then(() => { st.escort.setYaw(0); st.escort.play('talk'); });
     await d.shot({ from: [-1.2, 3.2, -12.6], to: [-0.8, 3.25, -13.4], look: [0, 3.1, -17.3], duration: 5, fov: 30 });
     await d.say('Escort', '“Happy Hunger Games! And may the odds be ever in your favour!”', { duration: 3.8 });
+    audio.music?.stop(0);
     audio.ripple(0.15, 2);
     await d.say('Escort', '“As always: ladies first!”', { duration: 2.4 });
     // the walk to the girls' ball
@@ -281,7 +282,7 @@ export async function chapterOne(game, { skipTo } = {}) {
     audio.setBeds({ crowd: 0, wind: 0.35 }, 2); audio.heartbeat(true, 72);
     st.escort.play('interact', 0.2, { once: true });
     await d.wait(3.2);
-    d.setBroadcast(true);
+    d.setBroadcast(true, undefined, { fanfare: false });
     st.escort.walkTo([[-2.4, -17.4], [0, -17.3]]).then(() => { st.escort.setYaw(0); st.escort.play('pickUp', 0.3, { once: true }); });
     await d.shot({ from: [0.6, 3.1, -14.8], look: [0, 3.05, -17.3], duration: 4.8, fov: 28 });
     audio.micTap();
