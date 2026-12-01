@@ -24,6 +24,10 @@ export async function chapterOne(game, { skipTo } = {}) {
   const S = game.state;
   const first = S.name.split(' ')[0];
 
+  // The distant forest is geometry. A sky-only panorama leaves its light and haze to the scene.
+  await renderer.setSky(import.meta.env.BASE_URL + 'assets/hdri/kloofendal_48d_partly_cloudy_puresky_2k.hdr',
+    { intensity: MOOD.outdoor.env, rotation: -1.67 });
+
   // ── Cast ──────────────────────────────────────────────────────────────────
   game.loadProgress?.(0.05, 'Waking the household');
   const me = await game.spawn({ hero: true, sex: 'f', outfit: 'Peasant', hair: 'Hair_Long', cloth: 0x6b6455, cloth2: 0x4d4f46, skin: SKIN[2], hairColor: HAIR[1], scale: 0.97 }, 0, 0);
@@ -522,7 +526,7 @@ function corridor(points, width) {
 
 export const MOOD = {
   // District 12: drained, coal-toned, teal in the shadows and a weak gold in the light, haze lying low
-  outdoor: { fog: [0xa59d8e, 90, 760], sun: [0xffdcb8, 3.0], sunDir: [-0.5, 0.62, 0.6], env: 0.6, bg: 0.85, exposure: 0.95, saturation: 0.78, contrast: 1.08, vignette: 0.38, bloom: 0.22,
+  outdoor: { fog: [0xb4aa98, 65, 300], sun: [0xffdcb8, 3.0], sunDir: [-0.43, 0.74, 0.51], env: 0.6, bg: 0.85, exposure: 0.95, saturation: 0.78, contrast: 1.08, vignette: 0.38, bloom: 0.22,
     lift: [0.010, 0.010, 0.010], gain: [1.03, 1.0, 0.96], shadowTint: [-0.004, 0.004, 0.012], highlightTint: [0.022, 0.012, -0.004], bleach: 0.16,
     haze: 0xb4aa98, hazeDensity: 0.0013, hazeHeight: -2, hazeFalloff: 0.05, rays: 0.35, scatter: 0.45 },
   indoor: { fog: [0x6b6152, 20, 200], sun: [0xffdcb0, 2.6], sunDir: [0.75, 0.45, -0.45], env: 0.2, bg: 0.85, exposure: 1.2, saturation: 0.8, contrast: 1.1, vignette: 0.5, bloom: 0.38,

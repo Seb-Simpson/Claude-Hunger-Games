@@ -654,7 +654,7 @@ function horizon(mats) { // eslint-disable-line no-unused-vars
   const near = [];
   const trunk = new THREE.CylinderGeometry(0.15, 0.25, 3, 6).translate(0, 1.5, 0);
   const crown = new THREE.ConeGeometry(2.2, 7.5, 7).translate(0, 6, 0);
-  const n = 4000, tm = new THREE.InstancedMesh(trunk, flat(0x3a2d22), n), cm = new THREE.InstancedMesh(crown, flat(0x2f3a2a, { roughness: 1 }), n);
+  const n = 4000, tm = new THREE.InstancedMesh(trunk, flat(0x3a2d22), n), cm = new THREE.InstancedMesh(crown, flat(0xffffff, { roughness: 1 }), n);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
   let k = 0, seed = 3; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   while (k < n) {
@@ -669,7 +669,7 @@ function horizon(mats) { // eslint-disable-line no-unused-vars
     m4.compose(p.set(x, hgt - 1.2, z), q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), s.set(sc, sy, sc));
     tm.setMatrixAt(k, m4); cm.setMatrixAt(k, m4); cm.setColorAt(k, new THREE.Color().setHSL(0.27 + rnd() * 0.05, 0.18 + rnd() * 0.1, 0.13 + rnd() * 0.06)); k++;
   }
-  cm.castShadow = true; g.add(tm, cm);
+  cm.castShadow = true; cm.receiveShadow = tm.receiveShadow = true; g.add(tm, cm);
   builtInstances('pine', near, { shadows: true }).then(pn => g.add(pn));
   // the mine: headframe, winding house and stack (built), slag heaps around it
   const mine = new THREE.Group(); mine.position.set(70, 0, 70);
