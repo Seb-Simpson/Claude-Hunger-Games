@@ -166,6 +166,13 @@ export class Game {
 
   update(dt) {
     this.frame++;
+    // crowd members: the full body up close, the light one beyond ~15 m (a little hysteresis so nobody flickers)
+    const cam = this.camera.position;
+    for (const a of this.actors) {
+      const lp = a.object.userData.lodPair; if (!lp) continue;
+      const d = a.position.distanceTo(cam), far = lp.isFar ? d > 13.5 : d > 16;
+      if (far !== lp.isFar) { lp.isFar = far; lp.near.visible = !far; lp.far.visible = far; }
+    }
     if (this.interiors) this.#cullInteriors();
     this.lightPool?.update(this.camera);
     this.world.routeBudget = 3;

@@ -193,21 +193,15 @@ async function mergedParts(sex, outfit, hair, lod) {
 }
 
 export async function buildPerson(spec) {
-  const sex = spec.sex === 'm' ? 'Male' : 'Female', outfit = spec.outfit || 'Peasant', hero = !!spec.hero, lod = hero ? 1 : (spec.lod ?? 0.32); // a crowd member is seen from metres away: about a third of the triangles
+  const sex = spec.sex === 'm' ? 'Male' : 'Female', outfit = spec.outfit || 'Peasant', hero = !!spec.hero, lod = hero ? 1 : (spec.lod ?? 0.45);
   const merged = await mergedParts(sex, outfit, spec.hair || null, lod);
   const base = await part(`base/Superhero_${sex}_FullBody.gltf`);
   const root = SkeletonUtils.clone(base.scene);
   let baseMesh; root.traverse(o => { if (o.isSkinnedMesh && /superhero/i.test(o.name)) baseMesh = o; });
   const skeleton = baseMesh.skeleton;
-  // per-person colours: cloth top and legs carried in a vertex colour, so one material covers the whole outfit
-  const top = new THREE.Color(spec.cloth ?? 0x6b6455), bottom = new THREE.Color(spec.cloth2 ?? spec.cloth ?? 0x4d4f46), col = new Float32Array(merged.legs.length * 3);
-  merged.legs.forEach((l, i) => { const c = l ? bottom : top; col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; });
-  const geo = new THREE.BufferGeometry();
-  for (const k of ['position', 'normal', 'uv', 'skinIndex', 'skinWeight']) geo.setAttribute(k, merged.geo.attributes[k]);
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  geo.setIndex(merged.geo.index); geo.groups = merged.geo.groups; geo.boundingSphere = merged.geo.boundingSphere;
-  const Mat = hero ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
+  const top = new THREE.Color(spec.cloth ?? 0x6b6455), bottom = new THREE.Color(spec.cloth2 ?? spec.cloth ?? 0x4d4f46);
   const skinC = new THREE.Color(spec.skin ?? SKIN[1]), hairC = new THREE.Color(spec.hairColor ?? HAIR[0]);
+  const Mat = hero ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
   const mats = [
     new Mat({ name: 'skin', color: skinC, roughness: 0.55 }),
     new Mat({ name: 'cloth', map: merged.maps.cloth?.map ? greyMap(merged.maps.cloth.map) : null, normalMap: merged.maps.cloth?.normalMap ?? null, vertexColors: true, color: new THREE.Color(1, 1, 1).multiplyScalar(spec.uniform ? 1.05 : hero ? 1.75 : 2.1), roughness: 0.93 }),
@@ -220,42 +214,62 @@ export async function buildPerson(spec) {
     Object.assign(mats[1], { sheen: 0.7, sheenRoughness: 0.8 }); mats[1].sheenColor = top.clone().lerp(new THREE.Color(1, 1, 1), 0.35).multiplyScalar(0.6);
     Object.assign(mats[2], { sheen: 0.8, sheenRoughness: 0.3, clearcoat: 0.25, clearcoatRoughness: 0.4 }); mats[2].sheenColor = hairC.clone().multiplyScalar(1.6);
   }
-  // a crowd member (seen from a distance): every part's colour baked into the vertex colours, one material, one draw
-  // instead of five. Close-up people (heroes, and anyone spawned at lod > 0.5) keep their textured materials.
-  let single = false;
-  if (!hero && lod <= 0.5 && !spec.keepGroups && geo.groups.length) {
-    single = true;
-    const eyesC = new THREE.Color(0x2a2420), part = new Uint8Array(col.length / 3); // 0 skin, 1 cloth, 2 hair, 3 brows, 4 eyes
-    const idx = geo.index.array;
-    for (const gr of geo.groups) for (let i = gr.start; i < gr.start + gr.count; i++) part[idx[i]] = gr.materialIndex;
-    const cs = [skinC, null, hairC, hairC, eyesC];
-    for (let i = 0; i < part.length; i++) if (part[i] !== 1) { const c = cs[part[i]]; col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
-    geo.groups = [];
-    geo.userData.part = part;
+  /** A skinned mesh on this person's skeleton from a merged body. single: every part's colour baked into the vertex
+   *  colours under one material (one draw instead of five, no cloth or hair texture). */
+  const make = (m, single, name) => {
+    const geo = new THREE.BufferGeometry();
+    for (const k of ['position', 'normal', 'uv', 'skinIndex', 'skinWeight']) geo.setAttribute(k, m.geo.attributes[k]);
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(m.legs.length * 3), 3));
+    geo.setIndex(m.geo.index); geo.groups = m.geo.groups; geo.boundingSphere = m.geo.boundingSphere;
+    if (single) {
+      const part = new Uint8Array(m.legs.length), idx = geo.index.array; // 0 skin, 1 cloth, 2 hair, 3 brows, 4 eyes
+      for (const gr of geo.groups) for (let i = gr.start; i < gr.start + gr.count; i++) part[idx[i]] = gr.materialIndex;
+      geo.groups = []; geo.userData.part = part;
+    }
+    paint(geo, m.legs, top, bottom, { skin: skinC, hair: hairC });
+    const mesh = new THREE.SkinnedMesh(geo, single ? new THREE.MeshStandardMaterial({ name: 'person', vertexColors: true, roughness: 0.85 }) : mats);
+    mesh.name = name;
+    baseMesh.parent.add(mesh);
+    mesh.position.copy(baseMesh.position); mesh.quaternion.copy(baseMesh.quaternion); mesh.scale.copy(baseMesh.scale);
+    mesh.bind(skeleton, baseMesh.bindMatrix);
+    mesh.castShadow = spec.castShadow ?? hero; mesh.receiveShadow = true;
+    // cull people who are off screen: the bind-pose sphere, padded for arms and legs in motion
+    if (!geo.boundingSphere) geo.computeBoundingSphere();
+    mesh.boundingSphere = geo.boundingSphere.clone(); mesh.boundingSphere.radius *= 1.45;
+    mesh.userData.legs = m.legs;
+    return mesh;
+  };
+  const mesh = make(merged, false, 'person');
+  // a crowd member gets a second, light body for when they're far from the camera (Game.update swaps them by
+  // distance): full materials and detail up close, a third of the triangles and one draw further away
+  let far = null;
+  if (!hero && lod <= 0.5 && !spec.keepGroups) {
+    far = make(await mergedParts(sex, outfit, spec.hair || null, 0.25), true, 'person_far');
+    far.visible = false; root.userData.lodPair = { near: mesh, far, isFar: false };
   }
-  const mesh = new THREE.SkinnedMesh(geo, single ? new THREE.MeshStandardMaterial({ name: 'person', vertexColors: true, roughness: 0.85 }) : mats);
-  mesh.name = 'person';
-  baseMesh.parent.add(mesh);
-  mesh.position.copy(baseMesh.position); mesh.quaternion.copy(baseMesh.quaternion); mesh.scale.copy(baseMesh.scale);
-  mesh.bind(skeleton, baseMesh.bindMatrix);
-  mesh.castShadow = spec.castShadow ?? hero; mesh.receiveShadow = true;
-  // cull people who are off screen: the bind-pose sphere, padded for arms and legs in motion
-  if (!geo.boundingSphere) geo.computeBoundingSphere();
-  mesh.boundingSphere = geo.boundingSphere.clone(); mesh.boundingSphere.radius *= 1.45;
   // drop the original part meshes; the merged mesh replaces them
-  const old = []; root.traverse(o => { if (o.isMesh && o !== mesh) old.push(o); }); for (const o of old) o.parent.remove(o);
+  const old = []; root.traverse(o => { if (o.isMesh && o !== mesh && o !== far) old.push(o); }); for (const o of old) o.parent.remove(o);
   const s = spec.scale ?? 1;
   root.scale.set(s, s * (spec.height ?? 1), s);
-  mesh.userData.legs = merged.legs;
   return { object: root, skeleton, mesh };
+}
+
+/** Vertex colours: cloth top and legs (one material covers the whole outfit); on a one-material body, the rest too. */
+function paint(geo, legs, top, bottom, { skin, hair } = {}) {
+  const a = geo.attributes.color, part = geo.userData.part, eyes = new THREE.Color(0x2a2420);
+  for (let i = 0; i < legs.length; i++) {
+    const p = part ? part[i] : 1;
+    if (p !== 1 && !skin) continue; // recolouring clothes only: leave skin and hair alone
+    const c = p === 1 ? (legs[i] ? bottom : top) : p === 0 ? skin : p === 4 ? eyes : hair;
+    a.setXYZ(i, c.r, c.g, c.b);
+  }
+  a.needsUpdate = true;
 }
 
 /** Change someone's clothes colour after they've been built (e.g. putting on the blue dress). */
 export function recolourCloth(object, top, bottom = top) {
+  const t = new THREE.Color(top), b = new THREE.Color(bottom);
+  object.traverse(o => { if (o.name === 'person' || o.name === 'person_far') paint(o.geometry, o.userData.legs, t, b); });
   let mesh; object.traverse(o => { if (o.name === 'person') mesh = o; });
-  if (!mesh) return;
-  const a = mesh.geometry.attributes.color, t = new THREE.Color(top), b = new THREE.Color(bottom), part = mesh.geometry.userData.part;
-  mesh.userData.legs.forEach((l, i) => { if (part && part[i] !== 1) return; const c = l ? b : t; a.setXYZ(i, c.r, c.g, c.b); }); // (a one-material crowd member: only the cloth)
-  a.needsUpdate = true;
-  const cloth = Array.isArray(mesh.material) ? mesh.material[1] : null; if (cloth?.sheenColor) cloth.sheenColor = t.clone().lerp(new THREE.Color(1, 1, 1), 0.35).multiplyScalar(0.6);
+  const cloth = Array.isArray(mesh?.material) ? mesh.material[1] : null; if (cloth?.sheenColor) cloth.sheenColor = t.clone().lerp(new THREE.Color(1, 1, 1), 0.35).multiplyScalar(0.6);
 }
