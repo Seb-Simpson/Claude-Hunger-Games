@@ -75,6 +75,8 @@ export async function buildGym(game, { O = O_GYM, gamemakers = true, racks: rack
   const hall = await built('training_hall'); hall.position.copy(O); hall.traverse(m => { if (m.isMesh) m.castShadow = false; }); game.scene.add(hall);
   const lobby = await built('tc_lobby'); lobby.position.copy(O); lobby.traverse(m => { if (m.isMesh) m.castShadow = false; }); game.scene.add(lobby);
   out.hall = hall; out.lobby = lobby;
+  // indoors: no sun shadows while the camera is in the hall or the lobby (all the light in here is the fittings')
+  game.interior({ x0: O.x - 22.3, x1: O.x + 22.3, z0: O.z - 15.3, z1: O.z + 22.5, y0: -1, y1: 9.2, radius: 45 });
   { const pl = textPlane('TRAINING CENTER', 1.46, 0.38, { sub: 'tributes only beyond this point', bg: '#1a1618', fg: '#e2b24c', accent: null }); pl.position.set(O.x, 2.75, O.z + 20.4 - 0.12 - 0.022); pl.rotation.y = Math.PI; game.scene.add(pl); }
   const S = out.S = (x, z, w, d, h = 3, opts = {}) => world.solid(O.x + x, O.z + z, w, d, { h, ...opts });
   const F = out.F = (x, z, w, d, top) => world.floor(O.x + x, O.z + z, w, d, top);

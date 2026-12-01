@@ -285,7 +285,7 @@ export async function chapterFour(game, cast = {}, { skipTo } = {}) {
 
   function toGym({ fresh = false } = {}) {
     me.fixedY = true; tam.fixedY = false;
-    player.setMode('action'); if (fresh) { player.yaw = Math.PI; player.pitch = 0.12; } // a new day: looking into the hall
+    player.setMode('action'); if (fresh) { player.yaw = 0; player.pitch = 0.12; } // a new day: looking north, into the hall
     hud.show(true, meF); hud.help(false);
   }
 
