@@ -253,13 +253,15 @@ export async function chapterOne(game, { skipTo } = {}) {
     // Capitol broadcast: a slow crane down over the crowd onto the stage
     d.shot({ from: [0, 22, 34], to: [0, 7.5, 6], look: [0, 4, -18], lookTo: [0, 3.2, -18], duration: 11, fov: 40, fovTo: 34 });
     game.setFeed([0, 9, 10], [0, 3, -18], 30);
-    st.mayor.walkTo([[2.2, -20.4], [0.4, -17.3]]).then(() => { st.mayor.setYaw(0); st.mayor.play('talk'); });
-    await d.wait(5.5);
+    const atMic = [L.lectern.x, L.lectern.speakerZ];
+    await Promise.all([st.mayor.walkTo([[2.2, -20.4], atMic]), d.wait(5.5)]);
+    st.mayor.position.x = atMic[0]; st.mayor.position.z = atMic[1];
+    st.mayor.setYaw(0); st.mayor.play('talk');
     audio.micTap();
     await d.wait(1.6);
     await d.say('Mayor', '“Out of the ashes of what was once called North America rose Panem: a shining Capitol, ringed by thirteen districts.”', { duration: 5.5 });
-    await d.shot({ from: [3.2, 3.4, -11.5], look: [0.4, 3.2, -17.3], duration: 0, fov: 30 });
-    game.setFeed([2, 3.4, -12], [0.4, 3.1, -17.3], 26);
+    await d.shot({ from: [3.2, 3.4, -11.5], look: [atMic[0], 3.2, atMic[1]], duration: 0, fov: 30 });
+    game.setFeed([2, 3.4, -12], [atMic[0], 3.1, atMic[1]], 26);
     await d.say('Mayor', '“Then came the Dark Days. The uprising. Thirteen was destroyed. And from the Treaty of Treason, the Hunger Games.”', { duration: 5.5 });
     await d.say('Mayor', '“A time for repentance, and a time for thanks.”', { duration: 3.2 });
     // the past victors' chair is empty except for one man who doesn't look up

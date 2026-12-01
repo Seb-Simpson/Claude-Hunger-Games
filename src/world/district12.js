@@ -19,6 +19,7 @@ export const L = {
   square: { x0: -30, x1: 30, z0: -42, z1: 33 },
   justice: { x: 0, z: -33, w: 28, d: 16, h: 11 },
   stage: { x0: -9, x1: 9, z0: -21.8, z1: -15.5, top: 1.6 },
+  lectern: { x: 0, z: -16.4, speakerZ: -17.04 },
   stairs: { x: 0, w: 3.2, z0: -15.5, z1: -12.2 },
   pens: { front: -11, row: 2.9, aisle: 1.4, outer: 14, ages: [18, 17, 16, 15, 14, 13, 12] },
   signin: { girls: [-5, 16], boys: [5, 16] },
@@ -119,12 +120,16 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
   }
   // the lectern, with the Capitol seal on its front and a gooseneck microphone bent toward whoever speaks
   {
-    const g = new THREE.Group(); g.position.set(0, L.stage.top, -16.4);
+    const g = new THREE.Group(); g.position.set(L.lectern.x, L.stage.top, L.lectern.z);
     g.add(await built('lectern'));
     const sealPlate = new THREE.Mesh(new THREE.CircleGeometry(0.17, 32), new THREE.MeshStandardMaterial({ map: sealTexture({ w: 256, h: 256, text: '' }), roughness: 0.45, metalness: 0.3 }));
     sealPlate.position.set(0, 0.83, 0.29); g.add(sealPlate);
-    const mic = await built('microphone', { shadows: false }); mic.rotation.y = Math.PI; mic.position.set(0, 1.25, 0.2); g.add(mic);
-    root.add(g); S(0, -16.4, 1, 0.7, { y: L.stage.top, h: 1.2 });
+    const mic = await built('microphone', { shadows: false });
+    mic.rotation.set(-0.26, Math.PI, 0);
+    mic.position.set(0, 1.145, -0.17);
+    mic.scale.y = 0.78; // shortened stand on the sloping desk puts the grille at mouth height
+    g.add(mic);
+    root.add(g); S(L.lectern.x, L.lectern.z, 1, 0.7, { y: L.stage.top, h: 1.2 });
   }
   // dignitaries' chairs at the back of the stage, in front of the portico columns
   const chairPos = [[-6.5, -21.15], [-2.2, -21.15], [2.2, -21.15], [6.5, -21.15]];
