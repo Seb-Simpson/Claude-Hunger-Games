@@ -120,6 +120,7 @@ function step(dt) {
   const control = started && !paused && !game.loading && !director.active && ['free', 'guided', 'action', 'locked'].includes(game.player?.mode);
   input.wantLock = control;
   lockHint.classList.toggle('hidden', !(control && input.allowLock && !input.pointerLocked) || !!document.querySelector('.helpcard:not(.hidden)'));
+  lockHint.textContent = input.lockFailedAt ? 'The browser refused the mouse lock: click again, or hold the left button and drag to look' : 'Click to look around';
   if (paused) return;
   director.update(dt);
   renderer.update(dt);

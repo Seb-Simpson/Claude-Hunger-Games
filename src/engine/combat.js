@@ -677,7 +677,11 @@ export class CombatSystem {
     for (const o of this.fighters) {
       if (o === f || o.dead) continue;
       const dx = f.pos.x - o.pos.x, dz = f.pos.z - o.pos.z, d = Math.hypot(dx, dz), r = f.radius + o.radius;
-      if (d < r && d > 1e-4 && Math.abs(f.pos.y - o.pos.y) < 1.2) { f.pos.x += dx / d * (r - d); f.pos.z += dz / d * (r - d); }
+      if (d < r && d > 1e-4 && Math.abs(f.pos.y - o.pos.y) < 1.2) {
+        // you shoulder past other tributes (they give way); only someone fighting you pushes back
+        if (f.player && o.team === 'tribute' && !o.dead) { o.pos.x -= dx / d * (r - d); o.pos.z -= dz / d * (r - d); }
+        else { f.pos.x += dx / d * (r - d); f.pos.z += dz / d * (r - d); }
+      }
     }
   }
 

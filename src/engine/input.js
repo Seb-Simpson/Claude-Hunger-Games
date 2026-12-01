@@ -37,11 +37,14 @@ export class Input {
       if (e.button === 2) this.pressed.add('aimDown');
       if (e.button !== 0) return;
       this.pressed.add('click');
-      if (!(this.allowLock && this.wantLock)) this.dragging = true; // no lock (touch, menus): drag to look
+      if (!(this.allowLock && this.wantLock) || this.lockFailedAt) this.dragging = true; // no lock (touch, menus, or the browser refused it): drag to look
     });
     addEventListener('mouseup', e => { this.dragging = false; this.buttons.delete(e.button); if (e.button === 0) this.pressed.add('attackUp'); });
-    document.addEventListener('pointerlockchange', () => { this.pointerLocked = document.pointerLockElement === canvas; });
+    // a lock change or a hidden tab can swallow key-ups: forget what was held, so nobody walks on by themselves
+    const release = () => { this.down.clear(); this.buttons.clear(); this.move.x = this.move.y = 0; this.dragging = false; };
+    document.addEventListener('pointerlockchange', () => { this.pointerLocked = document.pointerLockElement === canvas; if (this.pointerLocked) this.lockFailedAt = 0; else release(); });
     document.addEventListener('pointerlockerror', () => { this.lockFailedAt = performance.now(); });
+    document.addEventListener('visibilitychange', release);
     // take the mouse back as soon as the player acts: a click anywhere that isn't on a button, or a movement key
     // (both count as the user gesture browsers require). `wantLock` is set by the game while the player has control.
     addEventListener('mousedown', e => { if (e.button === 0 && !e.target.closest?.('button, input, textarea, .choice, .notes, .testpanel')) this.lock(); }, true);
