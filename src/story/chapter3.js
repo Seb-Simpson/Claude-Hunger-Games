@@ -213,9 +213,9 @@ export async function chapterThree(game, cast = {}, { skipTo, setsOnly } = {}) {
     sets.skyline.rotation.y = 0;
     audio.setBeds({ crowd: 0, room: 0.7, hum: 0.35, wind: 0.05 }, 2);
     // the wall screen plays tonight's recap: the parade as the Capitol broadcast it (recorded from the live feed)
-    const reel = sets.recordedReel(); void reel;
+    const stopReel = sets.recordedReel();
     game.tv.record = null; game.tv.on = false;
-    audio.music?.train({ level: 0.7 });
+    audio.music?.stop(0.8);
     for (const a of [me, tam]) { a.fixedY = false; a.gesture(null); }
     recolourCloth(me.object, 0x2f3a52, 0x1f2638); recolourCloth(tam.object, 0x3a3f46, 0x25282d); // evening clothes from the stylist
     // the lift: you arrive in it with Tam and the escort; the doors part on the twelfth floor
@@ -327,6 +327,7 @@ export async function chapterThree(game, cast = {}, { skipTo, setsOnly } = {}) {
     await d.fade(1, 2);
     audio.music?.stop(3);
     d.end();
+    stopReel?.();
     // on into Chapter IV (its card is the bridge; the end-of-story summary comes at the end of the last chapter)
     await ui.card('Chapter IV', 'Training', 'Twenty-four tributes, one hall, three days. Everyone is watching everyone.', 4);
   }
@@ -614,9 +615,9 @@ export async function chapterThree(game, cast = {}, { skipTo, setsOnly } = {}) {
       const frames = game.tv.record?.frames || game.tv.lastReel || [];
       game.tv.lastReel = frames;
       if (!frames.length) return null;
-      let t = 0; const still = aptTv.material.map;
-      const f = dt => { t += dt; const i = Math.floor(t * 8) % (frames.length + 6); aptTv.material.map = i < frames.length ? frames[i].texture : still; aptTv.material.needsUpdate = true; };
-      game.tickers.add(f); return () => { game.tickers.delete(f); aptTv.material.map = still; };
+      let t = 0; const material = aptTv.material, still = material.map;
+      const f = dt => { t += dt; const i = Math.floor(t * 8) % (frames.length + 6); material.map = i < frames.length ? frames[i].texture : still; };
+      game.tickers.add(f); return () => { game.tickers.delete(f); material.map = still; };
     };
     const menu = canvasTex((g, w, h) => {
       g.fillStyle = '#16101c'; g.fillRect(0, 0, w, h); g.fillStyle = '#e2b24c'; g.font = '700 26px Georgia'; g.textAlign = 'center'; g.fillText('Twelfth Floor · Menu', w / 2, 46);

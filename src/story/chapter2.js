@@ -400,6 +400,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     await d.say('', S.flags.charmedCapitol ? 'You wave. Hundreds of hands wave back. It\'s horribly easy.' : S.flags.refusedCapitol ? 'You step back into the shadow of the carriage. A few of them boo. Most of them think it\'s mysterious. They cheer louder.' : 'You hold it flat against the glass. The ones nearest go quiet, for a second, as if they understood something.', { duration: 5.5 });
     await d.wait(1.5);
     await d.fade(1, 2);
+    game.onFrame = null; audio.setTrain(0); rumble(false);
     platform.confetti(false); audio.cheer(0); audio.music?.stop(3);
     d.end();
     for (const f of fans) game.despawn(f);

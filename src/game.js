@@ -156,8 +156,8 @@ export class Game {
         });
         // indoors the outdoor sun's shadow map is wasted work (rooms light themselves; sunlight comes in through
         // their own lights): skip it while inside
-        const sun = this.renderer?.sun; if (sun) { r.sunShadow = sun.castShadow; sun.castShadow = false; }
-      } else if (!inside && r.hidden) { for (const o of r.hidden) { o.visible = true; delete o.userData.culled; } r.hidden = null; if (this.renderer?.sun && r.sunShadow !== undefined) this.renderer.sun.castShadow = r.sunShadow; }
+        const sun = this.renderer?.sun; if (sun) { r.sunShadow = sun.shadow.autoUpdate; sun.shadow.autoUpdate = false; }
+      } else if (!inside && r.hidden) { for (const o of r.hidden) { o.visible = true; delete o.userData.culled; } r.hidden = null; if (this.renderer?.sun && r.sunShadow !== undefined) this.renderer.sun.shadow.autoUpdate = r.sunShadow; }
     }
   }
 
@@ -242,12 +242,14 @@ export class Game {
     for (const s of screens) s.visible = false;
     const r = renderer.renderer, prev = r.getRenderTarget(), auto = r.shadowMap.autoUpdate;
     r.shadowMap.autoUpdate = false; // reuse this frame's shadows rather than rendering them again for the screen
-    r.setRenderTarget(this.tv.rt); r.render(this.scene, this.tv.cam);
+    let target = this.tv.rt;
     // recording for a replay later (the evening recap on the apartment TV): a small frame every few feed updates
     const rec = this.tv.record;
     if (rec && rec.frames.length < rec.max && (rec.tick = (rec.tick || 0) + 1) % rec.every === 0) {
-      const f = new THREE.WebGLRenderTarget(320, 180, { type: THREE.HalfFloatType }); r.setRenderTarget(f); r.render(this.scene, this.tv.cam); rec.frames.push(f);
+      target = new THREE.WebGLRenderTarget(256, 144, { type: THREE.HalfFloatType }); rec.frames.push(target);
     }
+    r.setRenderTarget(target); r.render(this.scene, this.tv.cam);
+    this.tv.mat.map = target.texture;
     r.setRenderTarget(prev);
     r.shadowMap.autoUpdate = auto;
     for (const s of screens) s.visible = true;

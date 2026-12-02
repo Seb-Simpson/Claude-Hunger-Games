@@ -65,6 +65,13 @@ export async function chapterOne(game, { skipTo } = {}) {
     game.scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const k of ['map', 'normalMap', 'roughnessMap', 'aoMap', 'emissiveMap', 'alphaMap', 'metalnessMap']) if (m[k] && !seen.has(m[k])) { seen.add(m[k]); try { r.initTexture(m[k]); } catch { /* ignore */ } } });
   }
   game.d12.hall.group.visible = hallWas;
+  // Submit the actual street geometry during loading. Shader compilation alone skips vertex buffers and skinning textures.
+  const streetCamera = game.camera.clone(), door = game.d12.home.exit;
+  streetCamera.position.copy(door).y += 1.6; streetCamera.lookAt(0, 1.6, 31);
+  const gpu = renderer.renderer, oldTarget = gpu.getRenderTarget();
+  const streetTarget = new THREE.WebGLRenderTarget(16, 9, { type: THREE.HalfFloatType });
+  try { gpu.setRenderTarget(streetTarget); gpu.render(game.scene, streetCamera); }
+  finally { gpu.setRenderTarget(oldTarget); streetTarget.dispose(); }
   game.loadProgress?.(1, 'Ready');
   game.loading = false; game.onLoaded?.();
   ui.hint('<span class="key">WASD</span> Move <span class="key">Shift</span> Jog <span class="key">E</span> Interact');
