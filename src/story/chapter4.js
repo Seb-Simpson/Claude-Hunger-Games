@@ -258,7 +258,7 @@ export async function chapterFour(game, cast = {}, { skipTo } = {}) {
     ui.hint('<span class="key">E</span> Train at a station <span class="key">H</span> Controls');
     const its = [];
     for (const [key, st] of Object.entries(gym.stations)) {
-      const it = game.interactable(st.at, `Train: ${STATION_NAMES[key]}`, async () => {
+      const it = game.interactable(st.use ?? st.at, `Train: ${STATION_NAMES[key]}`, async () => {
         for (const x of its) x.enabled = false;
         await stations.run(key);
         for (const x of its) x.enabled = true;
@@ -603,7 +603,7 @@ export async function chapterFour(game, cast = {}, { skipTo } = {}) {
     const its = [];
     for (const [key, st] of Object.entries(gym.stations)) {
       if (key === 'spar' || key === 'camo') continue;
-      const it = game.interactable(st.at, STATION_NAMES[key], async () => {
+      const it = game.interactable(st.use ?? st.at, STATION_NAMES[key], async () => {
         for (const x of its) x.enabled = false;
         const r = await sessionStations.run(key);
         if (r) { results[key] = Math.max(results[key] ?? 0, r.score); attention = Math.min(1, Math.max(0, attention + (r.score - 5) * 0.07)); }

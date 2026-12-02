@@ -38,9 +38,9 @@ export const WEAPONS = {
   bow: { name: 'Bow', block: false, prop: 'bow', hand: 'l', bow: true, ammo: 'arrows' },
 };
 const PROJ = {
-  knife: { speed: 17, dmg: 24, model: 'knife', spin: 14, pick: 'knives' },
-  spear: { speed: 19, dmg: 42, model: 'spear', spin: 0, pick: 'spears' },
-  arrow: { speed: 26, dmg: 18, model: 'arrow', spin: 0, pick: 'arrows' },
+  knife: { range: 18, speed: 17, dmg: 24, model: 'knife', spin: 14, pick: 'knives' },
+  spear: { range: 25, speed: 19, dmg: 42, model: 'spear', spin: 0, pick: 'spears' },
+  arrow: { range: 38, speed: 26, dmg: 18, model: 'arrow', spin: 0, pick: 'arrows' },
 };
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -721,12 +721,14 @@ export class CombatSystem {
   throw(f, kind, point) {
     const w = f.w; if (f.busy) return;
     if (!f.spend(10)) { this.say(f, 'Too tired'); return; }
+    f.pendingThrow = true;
     f.ammo[w.ammo]--; if (f.player) this.game.hud?.weapon(f);
     f.state = 'attack'; f.def = { clip: 'OverhandThrow', speed: 1.25, hit: [2, 2], reach: 0, arc: 0, dmg: 0, stam: 0 }; f.t = 0; f.hitSet = new Set();
     f.actor.setYaw(Math.atan2(point.x - f.pos.x, point.z - f.pos.z));
     f.actor.play('OverhandThrow', 0.06, { once: true, speed: 1.25, restart: true });
     // the projectile leaves the hand at the top of the throw
     const go = () => {
+      f.pendingThrow = false;
       const from = f.actor.handPosition('r', new THREE.Vector3());
       this.launch(f, kind, from, point, 1);
       if (f.ammo[w.ammo] <= 0) { f.equip('fists'); if (f.player) this.game.hud?.weapon(f); if (!this.assisted) this.say(f, `That was your last ${kind}: go and pick it up (E)`); }
@@ -749,12 +751,9 @@ export class CombatSystem {
   }
   launch(f, kind, from, point, power) {
     const def = PROJ[kind], v = point.clone().sub(from).normalize().multiplyScalar(def.speed * power);
-    // aim slightly above a distant point so a full-power throw lands near the reticle (gravity does the rest)
-    const dist = from.distanceTo(point), tFlight = dist / (def.speed * power);
-    v.y += 0.5 * 9.8 * tFlight * (kind === 'arrow' ? 0.6 : 0.85);
     const mesh = this.models[def.model]?.clone() ?? new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.3), new THREE.MeshStandardMaterial());
     mesh.position.copy(from); this.scene.add(mesh);
-    this.projectiles.push({ kind, def, owner: f, pos: from.clone(), vel: v, mesh, life: 0, power, spin: 0 });
+    this.projectiles.push({ kind, def, owner: f, pos: from.clone(), vel: v, mesh, life: 0, remaining: def.range * power, power, spin: 0 });
   }
   after(s, fn) { let t = 0; const g = dt => { t += dt; if (t >= s) { this.game.tickers.delete(g); fn(); } }; this.game.tickers.add(g); }
 
@@ -854,7 +853,13 @@ export class CombatSystem {
         pr.life += h;
         const a = pr.pos.clone();
         pr.vel.y -= 9.8 * h * (pr.kind === 'arrow' ? 0.6 : 0.85);
-        pr.pos.addScaledVector(pr.vel, h);
+        // Keep the object recoverable at the end of its playable range.
+        const travel = Math.hypot(pr.vel.x, pr.vel.z) * h;
+        const fraction = travel ? Math.min(1, pr.remaining / travel) : 1;
+        pr.pos.x += pr.vel.x * h * fraction; pr.pos.z += pr.vel.z * h * fraction;
+        pr.pos.y += pr.vel.y * h;
+        pr.remaining = Math.max(0, pr.remaining - travel);
+        if (!pr.remaining) pr.vel.x = pr.vel.z = 0;
         const b = pr.pos;
         // fighters
         for (const f of this.fighters) {

@@ -79,15 +79,21 @@ export function createStations(ctx) {
     coach(who, intro, 5);
     let total = 0, hits = 0, thrown = 0, foul = false, t = 0, last = f.ammo[{ throwing: 'knives', spear: 'spears', bow: 'arrows' }[weapon]];
     const ammoKey = { throwing: 'knives', spear: 'spears', bow: 'arrows' }[weapon];
-    gym.onTarget = (k, score, at, pr) => { if (pr.owner !== f || k !== target) return; total += score; hits++; hud.toast(RING[score] || 'Hit'); };
+    const eligible = ctx.session ? Object.keys(gym.targets).filter(k => k.startsWith(weapon === 'throwing' ? 'board' : 'butt')) : [target];
+    gym.onTarget = (k, score, at, pr) => {
+      if (pr.owner !== f || !eligible.includes(k)) return;
+      total += score; hits++;
+      hud.toast(score === gym.targets[k].rings.length + 1 ? 'Bullseye' : RING[score]);
+    };
+    if (ctx.session) hud.toast('Take your place at the floor marker. Either target counts.');
     const res = await every(dt => {
       t += dt;
       const now = f.ammo[ammoKey];
       if (now < last) { thrown += last - now; if (local(f.pos).z < line - 0.4) foul = true; }
       last = now;
       const flying = sys.projectiles.some(p => p.owner === f && !p.stuck);
-      if ((t * 10 | 0) !== ((t - dt) * 10 | 0)) hud.challenge({ title: STATION_NAMES[key], big: `${total} pts`, sub: `${thrown} of ${n} thrown · ${hits} on target${foul ? ' · <b>over the line</b>' : ''}` });
-      if (thrown >= n && !flying) return 'done';
+      if (thrown >= n || (t * 10 | 0) !== ((t - dt) * 10 | 0)) hud.challenge({ title: STATION_NAMES[key], big: `${total} pts`, sub: `${thrown} of ${n} thrown · ${hits} on target${foul ? ' · <b>over the line</b>' : ''}` });
+      if (thrown >= n && !f.pendingThrow && !flying) return 'done';
       if (t > timeout * QUICK) return 'time';
     });
     gym.onTarget = null; hud.challenge(null);

@@ -188,9 +188,9 @@ export async function buildGym(game, { O = O_GYM, gamemakers = true, racks: rack
   out.fire = { pit, kit, at: V(0, -9.0) };
   // where you stand to use each station (and what the sign over it says)
   out.stations = {
-    knives: { at: V(-11, 6.4), face: V(-11, -4), sign: ['THROWING', 'knives · spears'] },
-    spears: { at: V(-13.6, 6.4), face: V(-17, -3), sign: null },
-    bow: { at: V(-18, 9.4), face: V(-19, -11), sign: ['ARCHERY', 'butts at 12 m and 20 m'] },
+    knives: { use: V(-8, 8), at: V(-11, 6.4), face: V(-11, -4), sign: ['THROWING', 'knives · spears'] },
+    spears: { use: V(-14, 8), at: V(-13.6, 6.4), face: V(-17, -3), sign: null },
+    bow: { use: V(-20.2, 10.8), at: V(-18, 9.4), face: V(-19, -11), sign: ['ARCHERY', 'butts at 12 m and 20 m'] },
     climb: { at: V(19.35, 2.3), face: V(19.05, 1.2), sign: ['CLIMBING', 'tower · tree'] }, // at the foot of the first branch
     course: { at: V(14, 13.2), face: V(14, 0), sign: ['AGILITY', 'vault · slide · jump'] },
     snares: { at: V(6.4, -7.5), face: V(6.5, -8.6), sign: ['SNARES', 'wire · cord · deadfalls'] },
@@ -199,6 +199,12 @@ export async function buildGym(game, { O = O_GYM, gamemakers = true, racks: rack
     camo: { at: V(-11, 9.4), face: V(-11, 12), sign: ['CAMOUFLAGE', 'mud · leaves · stillness'] },
     spar: { at: V(0, 4.4), face: V(0, 0), sign: null },
   };
+  for (const [key, station] of Object.entries(out.stations)) {
+    if (!station.use) continue;
+    const mark = textPlane({ knives: 'KNIVES', spears: 'SPEARS', bow: 'ARCHERY' }[key], 1.25, 0.46, { bg: '#303b42', fg: '#fff2c8', accent: '#e6bf5e' });
+    mark.position.copy(station.at); mark.position.y = 0.016;
+    mark.rotation.x = -Math.PI / 2; game.scene.add(mark);
+  }
   // signs: the hall's wall boards get their words; the stations under the balcony get standing signs
   const wallSigns = { knives: [-11.0, -14.93, 0], bow: [-18.0, -14.93, 0], climb: [21.93, -10.0, -Math.PI / 2], course: [21.93, 7.0, -Math.PI / 2], camo: [-11.0, 14.93, Math.PI] };
   for (const [k, [x, z, ry]] of Object.entries(wallSigns)) { const s = out.stations[k].sign, m = textPlane(s[0], 2.36, 0.56, { sub: s[1] }); m.position.set(O.x + x + Math.sin(ry) * 0.03, 3.0, O.z + z + Math.cos(ry) * 0.03); m.rotation.y = ry; game.scene.add(m); }
