@@ -49,6 +49,11 @@ const POSES = {
   hug: (t, A) => ({ r: [A.f(0.8).add(A.r(0.5)).add(A.u(-0.2)), A.f(0.55).add(A.r(-0.7)).add(A.u(0.05))], l: [A.f(0.8).add(A.r(-0.5)).add(A.u(-0.25)), A.f(0.55).add(A.r(0.7))], open: ['l', 'r'] }),
   // reach for a point (a face, a hand): upper arm toward it with the elbow low, forearm onto it
   reach: (t, A, g) => ({ r: [g.target.clone().sub(A.shoulder('r')).normalize().add(A.u(-0.35)), g.target.clone().sub(A.elbow('r')).normalize()], open: ['r'] }),
+  contact: (t, A, g) => {
+    const side = g.side || 'r', S = A.shoulder(side), E = A.elbow(side), T = g.target.clone().add(g.offset ??= A.u(0));
+    const joint = ik(S, T, E.distanceTo(S), E.distanceTo(A.hand(side)), A.u(-1).add(A.r(side === 'r' ? 0.4 : -0.4)));
+    return { [side]: [joint.clone().sub(S), T.clone().sub(joint)] };
+  },
   // knife and fork: forearms dip to the plate and the right hand comes up to the mouth every couple of seconds
   eat: (t, A) => { const k = Math.max(0, Math.sin(t * 2.4)) ** 2; return { r: [A.f(0.55).add(A.u(-0.75)).add(A.r(0.25)), A.f(0.95 - 0.7 * k).add(A.u(-0.25 + 1.15 * k)).add(A.r(-0.35 * k))], l: [A.f(0.55).add(A.u(-0.75)).add(A.r(-0.25)), A.f(0.95).add(A.u(-0.3)).add(A.r(0.15))] }; },
   // a glass held up at eye level and turned slowly in the light
@@ -131,6 +136,10 @@ export class Actor {
       hand: s => B['hand_' + s].getWorldPosition(new THREE.Vector3()), head: () => (this.head ? this.head.getWorldPosition(new THREE.Vector3()) : this.position.clone().setY(this.position.y + 1.6)) };
     const pose = POSES[g.name]?.(g.t, A, g); if (!pose) return;
     for (const side of ['r', 'l']) if (pose[side]) this.#arm(side, pose[side][0], pose[side][1], g.w, pose[side][2]);
+    if (g.name === 'contact' && g.w === 1) {
+      const palm = B['middle_01_' + (g.side || 'r')].getWorldPosition(new THREE.Vector3());
+      g.offset.addScaledVector(g.target.clone().sub(palm), Math.min(1, dt * 12)).clampLength(0, 0.25);
+    }
     // an open hand (offering, waving, reaching): fingers ease out of the clip's grip toward the relaxed rest pose
     for (const side of pose.open || []) for (const f of this.fingers[side]) f.quaternion.slerp(f.userData.rest, g.w * 0.6);
   }
@@ -267,7 +276,12 @@ export class Actor {
       }
       this._calmW = (this._calmStand?.getEffectiveWeight() || 0) + (this._calmSit?.getEffectiveWeight() || 0) > 0.01;
     }
+    // Restore the sampled pose before the mixer runs, including bones with constant animation tracks.
+    if (this.headPose) this.head.quaternion.copy(this.headPose);
+    if (this.neckPose) this.neck.quaternion.copy(this.neckPose);
     this.mixer.update(dt);
+    if (this.head) (this.headPose ??= new THREE.Quaternion()).copy(this.head.quaternion);
+    if (this.neck) (this.neckPose ??= new THREE.Quaternion()).copy(this.neck.quaternion);
     // the library clips clench every hand into a claw; ease idle hands toward a relaxed curl (close up only —
     // nobody sees fingers past a few metres). Clips that hold something keep their grip.
     if (this.relaxHands !== false && !GRIP.test(this.current?.getClip().name || '') && (this.nearCamera ?? true))
@@ -314,7 +328,7 @@ export class Actor {
     const head = this.head; const wp = head.getWorldPosition(tmp);
     const dx = this.lookTarget.x - wp.x, dz = this.lookTarget.z - wp.z;
     let yaw = Math.atan2(dx, dz) - this.yaw; yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
-    yaw = Math.max(-1.0, Math.min(1.0, yaw));
+    yaw = Math.max(-0.72, Math.min(0.72, yaw));
     const pitch = Math.max(-0.4, Math.min(0.5, -Math.atan2(this.lookTarget.y - wp.y, Math.hypot(dx, dz))));
     this.lookW = (this.lookW ?? 0);
     head.rotation.y += yaw * 0.7; head.rotation.x += pitch * 0.6;

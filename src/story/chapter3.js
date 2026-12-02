@@ -297,11 +297,18 @@ export async function chapterThree(game, cast = {}, { skipTo, setsOnly } = {}) {
     const seats = sets.seats;
     const sit = (a, k) => sitOn(a, seats[k]);
     sit(me, 0); sit(tam, 1); sit(mentor, 2); sit(escort, 3); sit(st, 4);
+    const server = await game.spawn({ sex: 'f', outfit: 'Peasant', hair: 'Hair_Buns', cloth: 0xecebe7, cloth2: 0xecebe7 }, P.x + 5.9, P.z - 2.7);
+    server.name = 'Avox';
+    server.walkTo([[P.x + 4.5, P.z - 2.7]], { speed: 0.85 }).then(() => {
+      server.face(P.x + 3.8, P.z - 1.8);
+      server.gesture('reach', { dur: 2.2, target: new THREE.Vector3(P.x + 4.12, 1.02, P.z - 2.12) });
+    });
     d.setRig({ key: 1.6, rim: 4, keyColor: 0xffe2c8, rimColor: 0xc8b8ff }); // soft: a white table throws a strong key straight back at the lens
     d.begin({ letterbox: true });
     await d.shot({ from: [P.x + 6.2, 1.9, P.z - 3.6], look: [P.x + 3.8, 0.9, P.z - 0.6], duration: 6, fov: 40, handheld: 0.2 });
     await d.say('', 'Soup the colour of a sunset. Then three courses you don’t have words for. Dessert comes before you’ve finished the soup. In the Capitol, nobody waits for anything.', { duration: 6.5 });
-    await d.shot({ from: [P.x + 4.55, 1.38, P.z + 0.55], look: [P.x + 3.02, 1.2, P.z - 0.22], duration: 0, fov: 38 }); // across the table onto the mentor
+    await d.shot({ ...d.on(mentor, { dist: 1.85, height: 0.22, side: 0.55, fov: 42 }), duration: 0 }); // across the table onto the mentor
+    server.walkTo([[P.x + 5.8, P.z - 2.7]], { speed: 0.85 });
     mentor.play('sitTalk');
     await d.say(MENTOR, '“Training starts tomorrow. Three days, then the Gamemakers score you, then the interviews. First question: do you two want to be coached together, or apart?”', { duration: 6.5 });
     const c1 = await d.choose('', [
@@ -327,7 +334,7 @@ export async function chapterThree(game, cast = {}, { skipTo, setsOnly } = {}) {
     await d.fade(1, 2);
     audio.music?.stop(3);
     d.end();
-    stopReel?.();
+    game.despawn(server); stopReel?.();
     // on into Chapter IV (its card is the bridge; the end-of-story summary comes at the end of the last chapter)
     await ui.card('Chapter IV', 'Training', 'Twenty-four tributes, one hall, three days. Everyone is watching everyone.', 4);
   }
@@ -532,7 +539,14 @@ export async function chapterThree(game, cast = {}, { skipTo, setsOnly } = {}) {
       c.group.position.set(x, 0.006 * Math.abs(Math.sin(c.s * 2.6 + c.a)), z);
       c.group.rotation.set(0, Math.atan2(dx, 1), 0.012 * Math.sin(clock * 1.4 + c.b));
       c.group.updateMatrixWorld(true);
-      for (const [a, dx2] of c.riders) { const w = c.group.localToWorld(new THREE.Vector3(dx2, 0.7, 0.1)); a.position.copy(w); a.setYaw(c.group.rotation.y + Math.PI); }
+      for (const [a, dx2] of c.riders) { const w = c.group.localToWorld(new THREE.Vector3(dx2, 0.66, -0.18)); a.position.copy(w); a.setYaw(c.group.rotation.y + Math.PI);
+        if (a === me || a === tam) {
+          const side = dx2 < 0 ? 'l' : 'r', x = Math.sign(dx2) * 0.62, arc = Math.sqrt(1 - (x / 0.82) ** 2);
+          const target = c.group.localToWorld(new THREE.Vector3(x, 1.17 + 0.4 * arc + 0.045, 0.05 - 0.66 * arc));
+          if (!a.g) { a.gesture('contact', { dur: Infinity, target }); a.g.side = side; }
+          if (a.g.name === 'contact') a.g.target.copy(target);
+        }
+      }
     };
     out.driveChariots = (dt, go = true) => {
       clock += dt;
@@ -594,7 +608,7 @@ export async function chapterThree(game, cast = {}, { skipTo, setsOnly } = {}) {
       out.seats.push(c);
     }
     world.solid(tableX, tz0, 1.35, 3.55, { h: 0.85 });
-    for (const [n, dx, dz, y] of [['strawberry_chocolate_cake', 0, -1.25, 0.975], ['carrot_cake', 0, 0.95, 0.975], ['food_pomegranate_01', -0.07, -0.3, 0.8], ['food_pomegranate_01', 0.08, -0.2, 0.8], ['food_lychee_01', 0.02, -0.36, 0.8], ['food_kiwi_01', -0.06, -0.14, 0.8], ['brass_candleholders', 0, -0.72, 0.795], ['brass_vase_03', 0.02, 0.32, 0.795], ['brass_vase_03', -0.03, 0.42, 0.795]]) {
+    for (const [n, dx, dz, y] of [['strawberry_chocolate_cake', 0, -1.25, 0.975], ['carrot_cake', 0, 0.95, 0.975], ['food_pomegranate_01', -0.07, -0.3, 0.8], ['food_pomegranate_01', 0.08, -0.2, 0.8], ['food_lychee_01', 0.02, -0.36, 0.8], ['food_kiwi_01', -0.06, -0.14, 0.8], ['brass_vase_03', 0.02, 0.32, 0.795], ['brass_vase_03', -0.03, 0.42, 0.795]]) {
       const o = await prop(n); o.position.set(tableX + dx, y, tz0 + dz); o.rotation.y = rnd() * 6; game.scene.add(o); seat(o, y);
     }
     const ch2 = await prop('Chandelier_03', { scale: 0.45 }); ch2.position.set(tableX, 3.0, tz0); game.scene.add(ch2); hang(ch2, 3.4);

@@ -615,15 +615,24 @@ export async function chapterFour(game, cast = {}, { skipTo } = {}) {
     sys.after(30, () => { leave.enabled = true; });
     ui.objective('The private session', 'Show them what you can do. Any station. You have until they call time.');
     ui.hint('<span class="key">E</span> Use a station');
-    const gmLook = on => { for (const g of gms) { g.lookTarget = on ? me.position.clone().setY(me.position.y + 1.4) : null; if (g !== crane) g.play(on ? 'sit' : 'sitTalk', 0.5); } };
-    let watching = null;
+    let watchTime = 0;
+    const gmLook = (on, all = false) => {
+      gms.forEach((gm, i) => {
+        const watching = on && (all || (i + Math.floor(watchTime / 4)) % 3 === 0);
+        gm.lookTarget = watching ? me.position.clone().setY(me.position.y + 1.4) : null;
+        gm.play(!watching && i % 2 ? 'sitTalk' : 'sit', 0.4);
+        gm.gesture(!watching && i % 2 === 0 ? 'eat' : null, { dur: 4.2 });
+      });
+    };
+    let nextLook = 0;
     const end = await new Promise(res => {
       leave.onUse = () => res('left');
       const g = dt => {
         if (d.active) return;
         if (!sessionStations.active) timeLeft -= dt;
         attention = Math.max(0, attention - dt * 0.006);
-        const on = attention > 0.45; if (on !== watching) { watching = on; gmLook(on); }
+        const on = attention > 0.45; watchTime += dt;
+        if (watchTime >= nextLook) { gmLook(on); nextLook = watchTime + 4; }
         for (const gm of gms) if (gm.lookTarget) gm.lookTarget.copy(me.position).setY(me.position.y + 1.4);
         hud.day('Private session', `${Math.max(0, Math.ceil(timeLeft))} s · ${on ? 'the Gamemakers are watching' : 'the Gamemakers are talking among themselves'}`);
         if (timeLeft <= 0 && !sessionStations.active) { game.tickers.delete(g); res('time'); }
@@ -647,7 +656,7 @@ export async function chapterFour(game, cast = {}, { skipTo } = {}) {
       if (c.v === 'shot') { bold = 2; await railShot(crane); }
       else if (c.v === 'shout') {
         bold = 1; await d.say(firstName, '“Excuse me. I’m still down here.”', { duration: 2.5 });
-        gmLook(true); await d.say('', 'The story stops. Six faces turn to look down at you, and none of them are smiling. Then Seneca Crane does.', { duration: 5 });
+        gmLook(true, true); await d.say('', 'The story stops. Six faces turn to look down at you, and none of them are smiling. Then Seneca Crane does.', { duration: 5 });
       } else await d.say('', 'You bow to nobody in particular, and walk out. Behind you, someone laughs at the end of the story.', { duration: 4.5 });
     } else await d.say('', 'When you finish, they’re all looking at you. Seneca Crane makes a note on something you can’t see. “Thank you,” he says. “That will be all.”', { duration: 5.5 });
     S.flags.sessionBold = bold;

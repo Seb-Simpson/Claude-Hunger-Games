@@ -105,7 +105,8 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     mentor.position.set(x - 0.4, P.top, -14.5); mentor.setYaw(Math.PI / 2); mentor.play('idle');
     d.begin({ letterbox: true, broadcast: true });
     d.setBroadcast(true, { tag: 'Departure', title: 'District 12', sub: 'The tributes board the train to the Capitol' });
-    await d.shot({ from: [STATION.platform.x1 - 1.0, 2.4, 24], to: [STATION.platform.x1 - 1.3, 2.2, 15], look: [STATION.platform.x1 - 2.5, 1.8, -8], duration: 6, fov: 42 });
+    renderer.grade.uniforms.fade.value = 0;
+    await d.shot({ from: [STATION.platform.x1 - 4.4, 2.75, 18], to: [STATION.platform.x1 - 3.8, 2.45, 13], look: [STATION.railX, 1.8, -2], duration: 6, fov: 42 });
     await d.fade(0, 1.2);
     await d.say('', 'They drive you round the back of the square in a car with dark windows. Twelve has one train platform. Today it has thirty cameras.', { duration: 5.5 });
     audio.ripple(0.4, 2);
@@ -114,10 +115,10 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     await d.say(ESCORT, '“Chins up, both of you! Smile! The whole country is watching you leave.”', { duration: 4 });
     // through your eyes: the train, impossibly clean against coal-black timber
     d.setBroadcast(false);
-    await d.shot({ from: [me.position.x, P.top + 1.55, -3.6], look: [STATION.railX, 2.2, -16], duration: 0, fov: 42, handheld: 0.8 });
+    await d.shot({ from: [me.position.x, P.top + 1.55, -3.6], look: [STATION.railX, 2.15, -7.5], duration: 0, fov: 42, handheld: 0.8 });
     audio.setBeds({ crowd: 0.15 }, 2);
     await d.say('', 'The train is white and gold and so smooth it looks wet. There is no coal dust on it anywhere. Somebody cleans it every day.', { duration: 5 });
-    me.walkTo([[x, -8.8]], { speed: 1.1 }); tam.walkTo([[x + 0.5, -8.2]], { speed: 1.1 }); audio.cheer(0.35, 6);
+    me.walkTo([[x, -8.8]], { speed: 1.1 }); await d.wait(0.55); tam.walkTo([[x + 0.5, -8.2]], { speed: 0.97 }); audio.cheer(0.35, 6);
     await d.shot({ from: [x - 2.6, P.top + 1.3, -2.0], look: [x + 0.5, P.top + 1.2, -9], duration: 4, fov: 34, handheld: 0.5 });
     await d.say('', 'One last look. Past the end of the platform the rails run north, into the trees on the hill where you used to set snares.', { duration: 4.5 });
     // north along the platform edge and the rails, to the wooded hills (nothing built stands in the way)
@@ -170,6 +171,13 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     const seats = SPOTS.diningSeats;
     const sit = (a, k) => { const [x, z] = seats[k]; sitNear(a, game.scene, TX + x * 1.25, z); };
     player.setMode('locked');
+    await d.fade(1, 0.6);
+    me.halt(); me.position.set(TX, 0, CAR.dining[0] + 1.6);
+    d.begin({ letterbox: true });
+    await d.shot({ from: [TX - 0.9, 1.6, 27], look: [TX, 1.25, 24], duration: 0, fov: 50 });
+    me.walkTo([[TX, 26.5]], { speed: 1.12 });
+    await d.fade(0, 0.65); await d.wait(1); await d.fade(1, 0.55);
+    me.halt();
     sit(me, 'me'); sit(tam, 'tam'); sit(mentor, 'mentor'); sit(escort, 'escort');
     // the mentor's glass stands by his right hand: whisky, not wine
     const glass = await built('goblet', { shadows: false }); glass.scale.setScalar(1.35); const glassSpot = new THREE.Vector3(TX - 0.45, 0.8, 32.45);

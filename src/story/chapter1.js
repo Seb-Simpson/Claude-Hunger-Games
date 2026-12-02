@@ -388,7 +388,8 @@ export async function chapterOne(game, { skipTo } = {}) {
     st.escort.walkTo([[2.5, -17.4], [4.2, -17.6]]).then(() => { st.escort.face(4.6, -18.3); st.escort.play('interact', 0.2, { once: true }); });
     await d.shot({ from: [1.8, 3.6, -15.0], look: [4.6, 3.0, -18.3], duration: 4.5, fov: 30 });
     st.escort.walkTo([[2.4, -17.4], [0, -17.3]]).then(() => { st.escort.setYaw(0); st.escort.play('pickUp', 0.3, { once: true }); });
-    await d.wait(2.5);
+    await d.wait(3.8);
+    await d.shot({ ...d.on(st.escort, { dist: 2.0, side: 0.3, fov: 38 }), duration: 0 });
     await d.say('Escort', `“${PARTNER.name}.”`, { duration: 2.4 });
     // a boy from the seventeens: you know his face from school, not much more
     const [bz0, bz1] = penZ(PARTNER.age);
@@ -400,13 +401,18 @@ export async function chapterOne(game, { skipTo } = {}) {
     await d.say('', `${PARTNER.name.split(' ')[0]} Rook. His father works the same shift as yours did. He walks like he's counting the steps.`, { duration: 5 });
     await new Promise(r => { const chk = () => (boy.path?.length ? setTimeout(chk, 200) : r()); chk(); });
     // shake hands for the cameras
-    me.face(boy.position.x, boy.position.z); boy.face(me.position.x, me.position.z);
-    await d.shot({ from: [0, 3.0, -14.2], look: [0, 3.0, -16.6], duration: 0, fov: 30 });
-    game.setFeed([0, 3.0, -14.2], [0, 3.0, -16.6], 26);
+    const z = -15.95, centreX = -1.48;
+    await Promise.all([me.walkTo([[centreX - 0.31, z]], { speed: 0.95 }), boy.walkTo([[centreX + 0.31, z]], { speed: 1.12 })]);
+    me.setYaw(Math.PI / 2); boy.setYaw(-Math.PI / 2);
+    const grip = me.position.clone().lerp(boy.position, 0.5); grip.y += 1.05;
+    const lens = [centreX - 0.25, grip.y + 0.6, z + 2.35], centre = [centreX, grip.y + 0.28, z];
+    await d.shot({ from: lens, look: centre, duration: 0, fov: 38 });
+    game.setFeed(lens, centre, 38);
     await d.say('Escort', '“Well? Shake hands, you two!”', { duration: 2.4 });
-    me.play('interact', 0.3, { once: true }); boy.play('interact', 0.3, { once: true });
+    for (const a of [me, boy]) a.gesture('contact', { dur: 6, target: grip });
     await d.wait(1.6);
     await d.say('', 'His hand is warm, and steady, and he holds on one second too long.', { duration: 3.6 });
+    me.gesture(null); boy.gesture(null);
     d.setBroadcast(true, { tag: 'Tributes', title: 'District 12', sub: `${S.name} · ${PARTNER.name}` });
     audio.anthem(14);
     audio.setBeds({ hum: 0.3 }, 4);
@@ -417,8 +423,8 @@ export async function chapterOne(game, { skipTo } = {}) {
     // led into the Justice Building
     const [pk1, pk2] = crowd.aislePKs;
     // between the middle pair of portico columns, Peacekeepers closing in either side
-    pk1.walkTo([[-3.2, -18.5], [-1.45, -20.5]]); pk2.walkTo([[3.2, -18.5], [1.45, -20.5]]);
-    me.walkTo([[-1.0, -19], [-0.38, -21.0], [-0.36, -23.5], [-0.4, -24.6]], { speed: 1.1 }); boy.walkTo([[1.0, -19], [0.38, -21.0], [0.36, -23.5], [0.4, -24.6]], { speed: 1.1 });
+    pk1.walkTo([[-3.2, -18.5], [-1.45, -20.5]]); pk2.walkTo([[3.2, -18.5], [1.45, -20.5]], { speed: 1.18 });
+    me.walkTo([[-1.0, -19], [-0.38, -21.0], [-0.36, -23.5], [-0.4, -24.6]], { speed: 1.1 }); await d.wait(0.45); boy.walkTo([[1.0, -19], [0.38, -21.0], [0.36, -23.5], [0.4, -24.6]], { speed: 1.1 });
     await d.shot({ from: [0, 4.2, -11], look: [0, 2.6, -22], duration: 4.5, fov: 32 });
     audio.muffle(0, 1);
     await d.fade(1, 1.4);
