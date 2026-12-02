@@ -25,7 +25,6 @@ export class Input {
       if (e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) e.preventDefault();
     });
     addEventListener('keyup', e => this.down.delete(e.code));
-    addEventListener('blur', () => { this.down.clear(); this.buttons?.clear(); });
     addEventListener('mousemove', e => {
       if (this.pointerLocked || this.dragging) { this.look.x += e.movementX; this.look.y += e.movementY; }
     });
@@ -41,10 +40,17 @@ export class Input {
     });
     addEventListener('mouseup', e => { this.dragging = false; this.buttons.delete(e.button); if (e.button === 0) this.pressed.add('attackUp'); });
     // a lock change or a hidden tab can swallow key-ups: forget what was held, so nobody walks on by themselves
-    const release = () => { this.down.clear(); this.buttons.clear(); this.move.x = this.move.y = 0; this.dragging = false; };
+    this.touches = new Map();
+    this.releaseCount = 0;
+    const release = () => {
+      this.down.clear(); this.buttons.clear(); this.pressed.clear(); this.touches.clear();
+      this.move.x = this.move.y = this.look.x = this.look.y = 0;
+      this.dragging = false; this.releaseCount++;
+    };
+    addEventListener('blur', release);
     document.addEventListener('pointerlockchange', () => { this.pointerLocked = document.pointerLockElement === canvas; if (this.pointerLocked) this.lockFailedAt = 0; else release(); });
     document.addEventListener('pointerlockerror', () => { this.lockFailedAt = performance.now(); });
-    document.addEventListener('visibilitychange', release);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
     // take the mouse back as soon as the player acts: a click anywhere that isn't on a button, or a movement key
     // (both count as the user gesture browsers require). `wantLock` is set by the game while the player has control.
     addEventListener('mousedown', e => { if (e.button === 0 && !e.target.closest?.('button, input, textarea, .choice, .notes, .testpanel')) this.lock(); }, true);
@@ -53,7 +59,7 @@ export class Input {
   }
 
   #touch(canvas) {
-    const touches = new Map();
+    const touches = this.touches;
     canvas.addEventListener('touchstart', e => {
       for (const t of e.changedTouches) touches.set(t.identifier, { x: t.clientX, y: t.clientY, sx: t.clientX, sy: t.clientY, left: t.clientX < innerWidth * 0.45, t0: performance.now() });
       e.preventDefault();
@@ -93,7 +99,9 @@ export class Input {
   /** Lock the pointer to the game if it's wanted and allowed (no-op otherwise; failures are remembered, not thrown). */
   lock() {
     if (!this.allowLock || !this.wantLock || this.pointerLocked || document.pointerLockElement) return;
-    try { const r = this.canvas.requestPointerLock?.(); r?.catch?.(() => { this.lockFailedAt = performance.now(); }); } catch { this.lockFailedAt = performance.now(); }
+    const failed = () => { this.lockFailedAt = performance.now(); this.dragging = this.buttons.has(0); };
+    if (!this.canvas.requestPointerLock) { failed(); return; }
+    try { this.canvas.requestPointerLock()?.catch?.(failed); } catch { failed(); }
   }
 }
 const clamp = v => Math.max(-1, Math.min(1, v));

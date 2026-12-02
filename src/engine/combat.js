@@ -90,16 +90,19 @@ export class Fighter {
     return true;
   }
 
+  get canDefend() { return !this.busy || this.state === 'recover' || (this.state === 'attack' && this.def?.reach > 0); }
+
   setBlock(on) {
-    if (on && (this.busy || !this.w.block || this.dead)) return;
-    if (on && !this.blocking) { this.blockT = 0; this.state = 'block'; this.actor.play('Sword_Block', 0.1, { once: true, speed: 1.4, restart: true }); }
+    if (on && (!this.canDefend || !this.w.block || this.dead)) return;
+    if (on && !this.blocking) { this.queued = null; this.active = false; this.blockT = 0; this.state = 'block'; this.actor.play('Sword_Block', 0.1, { once: true, speed: 1.4, restart: true }); }
     if (!on && this.blocking) { this.state = 'free'; }
     this.blocking = on;
   }
 
   roll(dir) {
-    if (this.dead || this.down || (this.busy && this.state !== 'recover')) return false;
+    if (this.dead || this.down || !this.canDefend) return false;
     if (!this.spend(22)) { this.sys.say(this, 'Too tired'); return false; }
+    this.active = false; this.queued = null;
     this.state = 'roll'; this.t = 0; this.rollDir = dir.clone().setY(0).normalize(); this.blocking = false;
     this.actor.setYaw(Math.atan2(this.rollDir.x, this.rollDir.z));
     this.actor.play('Roll', 0.06, { once: true, speed: 1.7, restart: true });
@@ -207,6 +210,7 @@ export class ActionController {
     this.aiming = false; this.draw = 0; this.drawT = 0; this.lock = null; this.press = 0;
     this.bars = []; // overhead bars: [{x, z, hw, hd, y0}]
     this.hidden = false; this.stepT = 0;
+    this.releaseCount = this.input.releaseCount;
     fighter.actor.fixedY = true;
   }
 
@@ -215,6 +219,11 @@ export class ActionController {
 
   update(dt, owned) {
     const inp = this.input, f = this.f, a = f.actor, p = a.position, P = this.p;
+    if (this.releaseCount !== inp.releaseCount) {
+      this.releaseCount = inp.releaseCount;
+      this.press = this.draw = this.drawT = this.sliding = 0;
+      this.buffer = null; this.vel.set(0, 0, 0);
+    }
     // ── look ──
     const look = inp.consumeLook();
     if (!owned) {
@@ -235,7 +244,7 @@ export class ActionController {
     const ranged = w.aimOnly || w.bow || (w.throwable && rmb);
     this.aiming = (rmb && (w.throwable || w.aimOnly || w.bow)) || (w.bow && this.draw > 0);
     if (w.throwHand && f.propHand !== (this.aiming ? w.throwHand : w.hand)) this.game.combat.attachProp(f, w, this.aiming ? w.throwHand : w.hand);
-    if (w.block) f.setBlock(rmb && !f.busy);
+    if (w.block) f.setBlock(rmb);
     // ── attack / throw / draw (left mouse) ──
     const down = inp.take('attackDown'), up = inp.take('attackUp'), held = inp.held('attack');
     if (w.bow) {
@@ -251,6 +260,7 @@ export class ActionController {
       if (down) this.press = 0.0001;
       if (this.press > 0) { this.press += dt; if (this.press > 0.32) { this.buffer = { heavy: true, t: 0.45 }; this.press = 0; } }
       if (up && this.press > 0) { this.buffer = { heavy: false, t: 0.45 }; this.press = 0; }
+      if (f.blocking) { this.press = 0; this.buffer = null; }
       if (this.buffer) {
         this.buffer.t -= dt;
         const fresh = !f.busy || f.state === 'recover';
@@ -296,14 +306,16 @@ export class ActionController {
     } else this.vel.multiplyScalar(Math.max(0, 1 - dt * 12));
 
     // ── jump / mantle / climb (Space), dodge (Q) ──
-    if (inp.take('jump') && !f.busy && !this.mantle && this.sliding <= 0) {
-      const ledge = this.findLedge(wish.lengthSq() > 0.01 ? wish : f.forward(new THREE.Vector3()));
+    const jump = inp.take('jump');
+    const vault = sprint && this.grounded && this.speedNow > 3 && this.world.blocked(p.x + wish.x * 0.65, p.z + wish.z * 0.65, f.radius, p.y);
+    if ((jump || vault) && !f.busy && !this.mantle && this.sliding <= 0) {
+      const ledge = this.findLedge(wish.lengthSq() > 0.01 ? wish : f.forward(new THREE.Vector3()), !jump);
       if (ledge && f.spend(6)) this.startMantle(ledge);
-      else if (this.grounded && f.spend(8)) { this.vy = 5.3; this.grounded = false; this.fallFrom = p.y; this.crouched = false; this.takeoff(); f.noise = Math.max(f.noise, 5); }
+      else if (jump && this.grounded && f.spend(8)) { this.vy = 5.3; this.grounded = false; this.fallFrom = p.y; this.crouched = false; this.takeoff(); f.noise = Math.max(f.noise, 5); }
     }
     if (inp.take('dodge') && this.grounded && !this.mantle) {
       const dir = wish.lengthSq() > 0.01 ? wish : f.forward(new THREE.Vector3()).negate();
-      if (f.roll(dir)) { this.vel.set(0, 0, 0); this.crouched = false; }
+      if (f.roll(dir)) { this.press = 0; this.buffer = null; this.vel.set(0, 0, 0); this.crouched = false; }
     }
 
     // ── integrate ──
@@ -394,7 +406,7 @@ export class ActionController {
    * A ledge to get up onto, just ahead (or, failing that, the nearest one round you within reach: the next branch up a
    * spiral). Returns { x, z, top, rise, lip, dist, dir } — the spot to stand on, how far up, and how far ahead its edge is.
    */
-  findLedge(dir) {
+  findLedge(dir, forwardOnly = false) {
     const p = this.f.actor.position, d = dir.clone().setY(0).normalize();
     let best = null;
     const consider = (x, z) => {
@@ -406,7 +418,7 @@ export class ActionController {
       if (!best || dist < best.dist) best = { x, z, top, rise, dist };
     };
     for (const r of [0.45, 0.7, 0.95, 1.2]) consider(p.x + d.x * r, p.z + d.z * r);
-    if (!best) for (let k = -8; k <= 8; k++) {
+    if (!best && !forwardOnly) for (let k = -8; k <= 8; k++) {
       const ang = Math.atan2(d.x, d.z) + k * 0.39;
       for (const r of [0.6, 0.9, 1.2]) consider(p.x + Math.sin(ang) * r, p.z + Math.cos(ang) * r);
     }
