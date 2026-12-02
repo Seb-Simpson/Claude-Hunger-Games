@@ -396,6 +396,9 @@ def plants_station():
     for k in range(4):
         x = -0.96 + k * 0.64
         p.append(gbox(f'tray{k}', (0.5, 0.05, 0.4), (x, 0.965, 0.05), 'flat:#2a2622:0.9'))
+        for side in (-1, 1):
+            p.append(gbox(f'tray_side{k}_{side}', (0.018, 0.045, 0.42), (x + side * 0.26, 0.99, 0.05), STEEL, bevel=0.004))
+            p.append(gbox(f'tray_end{k}_{side}', (0.52, 0.045, 0.018), (x, 0.99, 0.05 + side * 0.207), STEEL, bevel=0.004))
         p.append(gbox(f'num{k}', (0.1, 0.06, 0.005), (x, 0.97, 0.351), 'flat:#e2b24c:0.3'))
         if k == 0:  # 1: dark blue-black berries on a sprig (poison)
             for i in range(14):
@@ -405,7 +408,7 @@ def plants_station():
             for i in range(5):
                 p.append(blob(f't{i}', 0.03, (x + (rnd.random() - 0.5) * 0.25, 1.01, 0.05 + (rnd.random() - 0.5) * 0.15), 'flat:#d8cdb0:0.7', seed=20 + i, squash=(1.6, 0.8, 1)))
             for i in range(3):
-                lf = gbox(f'lf{i}', (0.06, 0.004, 0.14), (x - 0.12 + i * 0.12, 1.0, -0.08), 'flat:#4f7a3a:0.6'); lf.rotation_euler = (0, 0, i - 1); p.append(lf)
+                lf = gbox(f'lf{i}', (0.06, 0.004, 0.14), (x - 0.12 + i * 0.12, 1.0, -0.035), 'flat:#4f7a3a:0.6'); lf.rotation_euler = (0, 0, i - 1); p.append(lf)
         if k == 2:  # 3: pale mushrooms with white gills and a ring (poison)
             for i in range(4):
                 cx, cz = x + (rnd.random() - 0.5) * 0.25, 0.05 + (rnd.random() - 0.5) * 0.15
