@@ -150,7 +150,8 @@ export async function chapterThree(game, cast = {}, { skipTo, setsOnly } = {}) {
     sets.resetChariots();
     game.tv.on = true; game.tvScreens = sets.screens;
     game.tv.record = { frames: [], max: 48, every: 3 }; // tonight's recap on the apartment screen is this broadcast
-    d.begin({ letterbox: true, broadcast: true });
+    audio.music?.stop(0.2);
+    d.begin({ letterbox: true, broadcast: true, sting: false });
     d.setBroadcast(true, { tag: 'Tribute Parade', title: 'The City Circle', sub: 'Live · the 74th Hunger Games' });
     audio.music?.anthem({ level: 1.1, bars: 16 });
     // the stands from above: the whole city has come

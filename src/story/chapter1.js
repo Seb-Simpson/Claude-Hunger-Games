@@ -315,6 +315,7 @@ export async function chapterOne(game, { skipTo } = {}) {
   }
 
   async function walk() {
+    audio.music?.stop(0.3); audio.music?.reaping();
     const st = crowd.stage;
     d.end();
     d.shock(0.55, 1);
@@ -342,7 +343,7 @@ export async function chapterOne(game, { skipTo } = {}) {
     ui.hint(''); ui.objective('The Stage', '');
     audio.muffle(0.25, 2); audio.heartbeat(true, 100);
     d.shock(0.2, 2);
-    d.begin({ letterbox: true, broadcast: true });
+    d.begin({ letterbox: true, broadcast: true, sting: false });
     d.setBroadcast(true, { tag: 'Female Tribute', title: S.name, sub: 'District 12 · Age 16' });
     await d.shot({ from: [-1.4, 3.3, -12.4], to: [-1.6, 3.3, -13.6], look: [-1.9, 3.0, -16.6], duration: 5, fov: 28 });
     game.setFeed([-1.6, 3.3, -13.6], [-1.9, 3.0, -16.6], 24);
@@ -381,8 +382,9 @@ export async function chapterOne(game, { skipTo } = {}) {
   }
 
   async function partner() {
+    audio.music?.stop(0.3); audio.music?.reaping();
     const st = crowd.stage, boy = crowd.partner;
-    d.setBroadcast(true, { tag: 'The Reaping', title: 'District 12', sub: 'Male tribute' });
+    d.setBroadcast(true, { tag: 'The Reaping', title: 'District 12', sub: 'Male tribute' }, false);
     await d.shot({ from: [0.6, 3.1, -14.8], look: [0, 3.05, -17.3], duration: 0, fov: 30 });
     await d.say('Escort', '“And now, the boys!”', { duration: 2 });
     st.escort.walkTo([[2.5, -17.4], [4.2, -17.6]]).then(() => { st.escort.face(4.6, -18.3); st.escort.play('interact', 0.2, { once: true }); });
@@ -414,6 +416,7 @@ export async function chapterOne(game, { skipTo } = {}) {
     await d.say('', 'His hand is warm, and steady, and he holds on one second too long.', { duration: 3.6 });
     me.gesture(null); boy.gesture(null);
     d.setBroadcast(true, { tag: 'Tributes', title: 'District 12', sub: `${S.name} · ${PARTNER.name}` });
+    audio.music?.stop(0.4);
     audio.anthem(14);
     audio.setBeds({ hum: 0.3 }, 4);
     await d.shot({ from: [0, 5.5, -6], to: [0, 8, 4], look: [0, 3, -17], duration: 10, fov: 32 });

@@ -34,10 +34,10 @@ export class Director {
   /** Per-scene rig colours/strengths (warm rim at dusk, cool at night...). */
   setRig(style) { Object.assign(this.rigStyle, style); this.key.color.set(this.rigStyle.keyColor); this.rim.color.set(this.rigStyle.rimColor); }
 
-  begin({ letterbox = true, broadcast = false } = {}) {
+  begin({ letterbox = true, broadcast = false, sting = true } = {}) {
     this.active = true;
     this.ui.letterbox(letterbox);
-    this.setBroadcast(broadcast);
+    this.setBroadcast(broadcast, undefined, sting);
     this.input.releaseLock();
     this.base.pos.copy(this.camera.position);
     const dir = new THREE.Vector3(); this.camera.getWorldDirection(dir);
@@ -54,9 +54,9 @@ export class Director {
     this.active = false;
   }
 
-  setBroadcast(on, info) {
+  setBroadcast(on, info, sting = true) {
     // every time the Capitol goes live, its fanfare plays first
-    if (on && !this.onAir) this.audio?.music?.sting(1.1);
+    if (on && !this.onAir && sting) this.audio?.music?.sting(1.1);
     this.onAir = !!on;
     this.broadcastTarget = on ? 1 : 0;
     this.ui.broadcast(on, info);

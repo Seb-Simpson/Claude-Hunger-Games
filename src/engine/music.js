@@ -173,6 +173,20 @@ export class Music {
     });
   }
 
+  /** A held low string note and a neighbour a semitone above, separated by silence. */
+  reaping() {
+    return this.#when(out => {
+      out.gain.gain.value = 0.55;
+      const phrase = start => {
+        this.play('cello', start, 38, 4, 0.48, out, { attack: 0.8, sustain: true, release: 1.5 });
+        this.play('cello', start + 6.5, 39, 2.5, 0.32, out, { attack: 0.65, sustain: true, release: 1.2 });
+      };
+      const start = this.ctx.currentTime + 0.05;
+      phrase(start); let bar = 1;
+      out.timer = setInterval(() => phrase(start + 12 * bar++), 12000);
+    });
+  }
+
   /** Home: a plain tune on the oboe over a harp, 72 bpm, in D dorian (~27 s, loops). Quiet. */
   district({ level = 0.5 } = {}) {
     if (!this.ctx) return;
