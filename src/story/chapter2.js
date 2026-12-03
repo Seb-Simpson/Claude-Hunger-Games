@@ -30,7 +30,7 @@ export const TRAIN_MOOD = {
   tunnel: { fog: [0x0a0908, 5, 80], sun: [0xffffff, 0], env: 0.05, bg: 0, exposure: 1.3, vignette: 0.6, bloom: 0.5, rays: 0, haze: 0x0a0908, hazeDensity: 0.004 },
   // the Capitol: saturated, clean, gold in the highlights, almost no haze
   // the Capitol is graded like a sweet wrapper: candy saturation, pink-gold highlights, glowing bloom, no grit at all
-  capitol: { fog: [0xf2d8e8, 300, 2600], sun: [0xfff2e6, 3.6], sunDir: [-0.4, 0.75, 0.5], env: 1.0, bg: 1.15, exposure: 1.05, saturation: 1.55, contrast: 1.12, vignette: 0.2, bloom: 0.62,
+  capitol: { fog: [0xf2d8e8, 300, 2600], sun: [0xfff2e6, 3.6], sunDir: [-0.4, 0.75, 0.5], env: 1.0, bg: 1.15, exposure: 1.05, saturation: 1.23, contrast: 1.06, vignette: 0.2, bloom: 0.28,
     lift: [0.02, 0.006, 0.02], gain: [1.06, 0.99, 1.05], shadowTint: [0.01, -0.004, 0.03], highlightTint: [0.05, 0.012, 0.03], bleach: 0, grain: 0.01, haze: 0xf5d2e6, hazeDensity: 0.00034, hazeHeight: -10, hazeFalloff: 0.006, rays: 0.32, scatter: 0.65 },
 };
 
@@ -115,7 +115,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     await d.say(ESCORT, '“Chins up, both of you! Smile! The whole country is watching you leave.”', { duration: 4 });
     // through your eyes: the train, impossibly clean against coal-black timber
     d.setBroadcast(false);
-    await d.shot({ from: [me.position.x, P.top + 1.55, -3.6], look: [STATION.railX, 2.15, -7.5], duration: 0, fov: 42, handheld: 0.8 });
+    await d.shot({ from: [P.x0 + 0.8, P.top + 1.65, -28.6], look: [STATION.railX, 1.85, -24.8], duration: 0, fov: 56, handheld: 0.8 });
     audio.setBeds({ crowd: 0.15 }, 2);
     await d.say('', 'The train is white and gold and so smooth it looks wet. There is no coal dust on it anywhere. Somebody cleans it every day.', { duration: 5 });
     me.walkTo([[x, -8.8]], { speed: 1.1 }); await d.wait(0.55); tam.walkTo([[x + 0.5, -8.2]], { speed: 0.97 }); audio.cheer(0.35, 6);
@@ -169,7 +169,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     for (const sh of duskShafts) game.tickers.add(sh.update);
     d.setRig({ key: 4, rim: 10, keyColor: 0xffd8b0, rimColor: 0xffa860 });
     const seats = SPOTS.diningSeats;
-    const sit = (a, k) => { const [x, z] = seats[k]; sitNear(a, game.scene, TX + x * 1.25, z); };
+    const sit = (a, k) => { const [x, z] = seats[k]; sitNear(a, game.scene, TX + x, z); };
     player.setMode('locked');
     await d.fade(1, 0.6);
     me.halt(); me.position.set(TX, 0, CAR.dining[0] + 1.6);
@@ -180,10 +180,10 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     me.halt();
     sit(me, 'me'); sit(tam, 'tam'); sit(mentor, 'mentor'); sit(escort, 'escort');
     // the mentor's glass stands by his right hand: whisky, not wine
-    const glass = await built('goblet', { shadows: false }); glass.scale.setScalar(1.35); const glassSpot = new THREE.Vector3(TX - 0.45, 0.8, 32.45);
+    const glass = await built('goblet', { shadows: false }); glass.scale.setScalar(1.35); const glassSpot = new THREE.Vector3(TX - 0.39, 0.8, 32.94);
     glass.position.copy(glassSpot); game.scene.add(glass);
     // a silent attendant waits by the door through the meal, in white, ready to clear and pour
-    const attendant = await game.spawn({ sex: 'm', outfit: 'Peasant', hair: 'Hair_Buzzed', cloth: 0xf1efe8, cloth2: 0xe6e3da, skin: SKIN[1], hairColor: HAIR[0] }, TX - 0.95, 22.3, Math.PI * 0.85);
+    const attendant = await game.spawn({ sex: 'm', outfit: 'Peasant', hair: 'Hair_Buzzed', cloth: 0xf1efe8, cloth2: 0xe6e3da, skin: SKIN[1], hairColor: HAIR[0] }, TX - 0.84, 35.15, Math.PI);
     attendant.uniform = true; attendant.name = 'attendant';
     // cutlery on china, off-camera: the meal is heard, not mimed
     const cutlery = secs => { let t = 0, next = 0; const f = dt => { t += dt; if (t > next) { audio.step('metal', 0.12 + Math.random() * 0.1); next = t + 0.5 + Math.random() * 0.9; } if (t > secs) game.tickers.delete(f); }; game.tickers.add(f); };
@@ -200,7 +200,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     meal.fx();
     cutlery(S.flags.ateWell ? 14 : 8);
     // close on faces, the plates just out of frame
-    await d.shot({ from: [TX - 0.05, 1.33, 30.85], look: [TX - 0.78, 1.2, 30.4], duration: 4.5, fov: 30, handheld: 0.25 });
+    await d.shot({ from: [TX + 0.27, 1.48, 29.15], look: [TX - 0.76, 1.15, 30.43], duration: 4.5, fov: 42, handheld: 0.25 });
     await d.say('', S.flags.ateWell ? 'You eat until it hurts. Across the table Tam does the same, steadily, like someone filling a cellar for winter.' : 'You eat slowly and watch. The escort cuts everything into very small pieces and never quite eats any of it.', { duration: 5 });
     await d.shot({ from: [TX - 0.2, 1.5, 33.6], look: [TX + 0.78, 1.25, 32.2], duration: 0, fov: 32 });
     escort.play('sitTalk');
@@ -215,10 +215,10 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     let cleared = false;
     const clearGlass = async () => {
       if (cleared) return; cleared = true;
-      await attendant.walkTo([[TX + 0.2, 28.8], [TX + 0.2, 33.45], [TX - 0.35, 33.4]], { speed: 1.1 });
+      await attendant.walkTo([[TX - 0.65, 34.15], [TX - 0.46, 33.42]], { speed: 1.1 });
       attendant.face(glassSpot.x, glassSpot.z); attendant.play('pickUp', 0.2, { once: true });
       await d.wait(0.7); game.scene.remove(glass);
-      attendant.walkTo([[TX + 0.2, 33.45], [TX - 0.95, 22.3]], { speed: 1.1 }).then(() => attendant.setYaw(Math.PI * 0.85));
+      attendant.walkTo([[TX - 0.65, 34.15], [TX - 0.84, 35.15]], { speed: 1.1 }).then(() => attendant.setYaw(Math.PI * 0.85));
     };
     const c = await d.choose('', [
       { label: '“How do we stay alive?”', detail: 'Ask for survival advice.', fx: () => { S.flags.askedSurvival = true; } },
@@ -233,14 +233,14 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
       await d.say(MENTOR, '“Be someone they want to watch. Sponsors don’t pay for good tributes. They pay for good stories.” He finally looks at you. “Do you have a story?”', { duration: 6.5 });
     } else {
       mentor.lookTarget = me.position.clone().setY(me.position.y + 1.25);
-      setTimeout(() => { mentor.nod(0.8); clearGlass(); }, 1600);
+      mentor.nod(0.8);
       await d.shot({ from: [TX + 0.5, 1.6, 34.2], look: [TX - 0.5, 1.05, 32.4], duration: 0, fov: 38, handheld: 0.2 });
-      await d.say('', 'He looks at you for a long moment. Then he nods to the attendant, and the glass is taken away.', { duration: 5 });
+      await Promise.all([clearGlass(), d.say('', 'He looks at you for a long moment. Then he nods to the attendant, and the glass is taken away.', { duration: 5 })]);
       await d.say(MENTOR, '“Fine. You’ve got my attention. Don’t waste it.”', { duration: 3.5 });
     }
     await d.shot({ from: [TX - 0.3, 1.45, 28.6], look: [TX + 0.78, 1.25, 30.4], duration: 0, fov: 32 });
     await d.say('Tam', '“What about training? We get three days, don’t we?”', { duration: 3.4 });
-    await d.shot({ ...d.on(mentor, { dist: 1.7, side: -0.45, height: 0.05, look: -0.08, fov: 34 }), duration: 0 }); // onto him for the answer
+    await d.shot({ from: [TX + 0.35, 1.39, 33.9], look: [TX - 0.78, 1.19, 32.2], fov: 38, duration: 0 }); // onto him for the answer
     await d.say(MENTOR, '“Three days to learn what the Careers learned in ten years. So don’t. Learn one thing they never bothered with. And keep your best skill to yourself until the private session.”', { duration: 7 });
     await d.say(MENTOR, '“The recaps start at nine. Last car. Watch every face.”', { duration: 3.6 });
     mentor.lookTarget = null;
@@ -303,8 +303,8 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
   async function nightTalk() {
     // Tam stays at the rear window. The lights of another district slide away behind the train.
     game.despawn(escort); game.despawn(mentor);
-    const lamp = new THREE.PointLight(0xffc88a, 3.2, 6, 2); lamp.position.set(TX - 1.0, 1.6, CAR.obs[1] - 2.2); game.zoneLights([lamp], new THREE.Vector3(), Infinity);
-    me.play('idle'); me.rest = 'idle'; me.position.set(TX - 0.2, 0, CAR.obs[0] + 4.6);
+    const lamp = new THREE.PointLight(0xffc88a, 1.4, 5, 2); lamp.position.set(TX - 1.0, 2.2, CAR.obs[1] - 2.2); const rearLights = game.zoneLights([lamp], lamp.position, 6);
+    me.halt('idle'); me.fixedY = false; me.position.set(TX + 0.64, 0, CAR.obs[0] + 6.8);
     tam.halt(); tam.position.set(TX + 0.4, 0, CAR.obs[1] - 0.9); tam.setYaw(0); tam.play('rail'); tam.rest = 'rail';
     player.faceCamera(0, 0.1);
     player.setMode('free');
@@ -347,7 +347,7 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     await d.say('', 'The lights go by for a long time. Neither of you says the thing you’re both thinking.', { duration: 4.5 });
     audio.music?.stop(4);
     await d.fade(1, 2);
-    fog.dispose(); tam.lookTarget = null;
+    rearLights.remove(); fog.dispose(); tam.lookTarget = null;
     await d.end();
   }
 
@@ -366,9 +366,11 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     // the tunnel: darkness, lamps flicking past, the roar
     train.outside.setPhase('tunnel'); setTime('tunnel', 0.6);
     rumble(true, 1.8);
-    await d.shot({ from: [TX - 0.2, 1.55, CAR.obs[0] + 8.4], look: [TX - 4, 1.5, CAR.obs[0] + 8.4], duration: 5, fov: 46, handheld: 1.0 });
+    exterior.visible = true; exterior.position.set(TX, -1.11, 0);
+    await d.shot({ from: [TX - 2.25, 1.05, -19.5], look: [TX + 0.15, 1.05, -3], duration: 0, fov: 66, handheld: 0.25 });
     await d.say('', 'The world goes black. Lamps strobe past the window. The noise is a hand pressed over your ears.', { duration: 5 });
     // and out: the city
+    exterior.visible = false;
     skyline.position.set(-470, -2.2, -260); skyline.rotation.y = Math.PI / 2;
     renderer.setMood({ exposure: 2.6, bloom: 0.9 }, 0); // stepping out of the dark: dazzled first
     setTime('capitol', 3.5); train.outside.setPhase('city');
@@ -380,8 +382,8 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     await d.say('', 'Light. Then glass, and gold, and towers so tall the clouds catch on them. Colours you don’t have names for. Every building looks like it was made yesterday.', { duration: 7 });
     // exterior: the train small against the city
     exterior.visible = true; exterior.position.set(TX, -1.11, 0);
-    const flyStart = [TX + 14, 5, -60], flyEnd = [TX + 9, 3.5, -20];
-    await d.shot({ from: flyStart, to: flyEnd, look: [TX - 400, 60, -300], lookTo: [TX - 2, 1.5, 12], duration: 7, fov: 44 });
+    const flyStart = [TX + 50, 12, -56], flyEnd = [TX + 26, 7, -27];
+    await d.shot({ from: flyStart, to: flyEnd, look: [TX - 80, 13, -30], lookTo: [TX - 32, 7, -9], duration: 7, fov: 51 });
     await d.say('Tam', '“Look at them. They’re waving.”', { duration: 3, offscreen: true }); // his voice over the train pulling in
     // the platform: they press against the glass to see you
     train.outside.state.target = 0; train.outside.state.speed = 0; rumble(false);
@@ -430,9 +432,9 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     // the train’s lamps are the light indoors; the sun still comes through the windows
     me.halt(); me.position.set(TX - 0.1, 0, SPOTS.myBerth[1] + 0.6);
     for (const a of [tam, mentor, escort]) { if (!game.actors.includes(a)) continue; a.halt(); a.position.set(TX + 1.0, 0, 6 + Math.random() * 4); }
-    tam.position.set(TX - 0.3, 0, 12.4); tam.setYaw(Math.PI);
+    tam.position.set(TX - 0.48, 0, 12.4); tam.setYaw(-Math.PI / 2); tam.play('foldArms');
     sitNear(mentor, game.scene, TX + 0.78, 33.6); // the side chair by the window
-    escort.position.set(TX + 0.2, 0, 25.4); escort.setYaw(Math.PI); // in the dining car's aisle
+    escort.position.set(TX + 0.74, 0, 24.1); escort.setYaw(Math.PI / 2); escort.play('interact'); // checking the sideboard before dinner
     train.outside.setPhase('country');
     train.outside.state.speed = train.outside.state.target = 46;
   }
@@ -463,7 +465,8 @@ export async function chapterTwo(game, cast = {}, { skipTo } = {}) {
     const P = STATION.platform, out = [];
     for (let k = 0; k < 6; k++) {
       const x = P.x0 + 1.0 + rnd() * 3, z = -1 + rnd() * 8;
-      const a = await game.spawn({ sex: rnd() < 0.5 ? 'f' : 'm', outfit: 'Peasant', hair: rnd() < 0.5 ? 'Hair_Buns' : 'Hair_Buzzed', cloth: CAPITOL_CLOTH[k % 10], cloth2: CAPITOL_CLOTH[(k + 3) % 10], skin: SKIN[0], hairColor: CAPITOL_HAIR[k % 8] }, x, z, Math.atan2(P.x1 - 1.6 - x, -4 - z));
+      const sex = rnd() < 0.5 ? 'f' : 'm';
+      const a = await game.spawn({ sex, outfit: 'Peasant', hair: sex === 'f' ? 'Hair_Buns' : 'Hair_Buzzed', cloth: CAPITOL_CLOTH[k % 10], cloth2: CAPITOL_CLOTH[(k + 3) % 10], skin: SKIN[0], hairColor: CAPITOL_HAIR[k % 8] }, x, z, Math.atan2(P.x1 - 1.6 - x, -4 - z));
       a.position.y = P.top; out.push(a);
       // every other crew member works a camera on a tripod beside them (not floating at shoulder height)
       if (k % 2 === 0) { const cam = await built('broadcast_camera'); cam.position.set(x + 0.55, P.top, z - 0.35); cam.rotation.y = a.yaw + Math.PI; game.scene.add(cam); a.cam = cam; }

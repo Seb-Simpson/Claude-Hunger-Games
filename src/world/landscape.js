@@ -143,19 +143,32 @@ export function buildLandscape(root) {
   for (let i = 0; i < 1400; i++) pines.im.setColorAt(i, new THREE.Color().setHSL(0.28, 0.1, 0.75 + rnd() * 0.35));
 
   // farmsteads in the field country: a barn, a house, a silo, all scrolling as one
-  const farmSpot = it => { for (let k = 0; k < 30; k++) { const side = rnd() < 0.5 ? -1 : 1, x = side * (40 + rnd() * 260); if (landuse(x, it.z - off) === 0) { it.x = x; break; } } it.r = rnd() * 6; it.s = 0.9 + rnd() * 0.4; };
+  const farmSpot = it => { for (let k = 0; k < 30; k++) { const side = rnd() < 0.5 ? -1 : 1, x = side * (40 + rnd() * 260); it.x = x; if (landuse(x, it.z - off) === 0) break; } it.r = rnd() * 6; it.s = 0.9 + rnd() * 0.4; };
   const farms = Array.from({ length: 14 }, (_, i) => { const it = { z: -800 + i * 115 + rnd() * 50 }; farmSpot(it); it.reroll = farmSpot; return it; });
   const barnGeo = mergeColoured([new THREE.BoxGeometry(9, 5, 14).translate(0, 2.5, 0), roofPrism(9.6, 14.6, 3.2).translate(0, 5, 0),
     new THREE.BoxGeometry(6, 3.5, 7).translate(12, 1.75, 2), roofPrism(6.6, 7.6, 2).translate(12, 3.5, 2), new THREE.CylinderGeometry(2, 2, 10, 12).translate(-8, 5, -4), new THREE.ConeGeometry(2.2, 2, 12).translate(-8, 11, -4)],
     [0x7a2e24, 0x3a3532, 0xd8cfbd, 0x5a4a40, 0xb8b4ae, 0x8a8682]);
-  mover(barnGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), farms, { cast: true });
+  const farmBuildings = mover(barnGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), farms, { cast: true });
   // fence posts along the line in field country
   const fence = Array.from({ length: 260 }, (_, i) => ({ x: (i % 2 ? 1 : -1) * (14 + (i % 4 < 2 ? 0 : 0.01)), z: -800 + Math.floor(i / 2) * 12.3, s: 1, r: 0, dy: 0 }));
   const fenceMv = mover(new THREE.BoxGeometry(0.12, 1.2, 0.12).translate(0, 0.6, 0), flat(0x5a4a3a), fence);
   void fenceMv;
   // night: lights of other districts' towns, clustered
-  const lightItems = Array.from({ length: 360 }, (_, i) => { const side = (i / 30 | 0) % 2 ? 1 : -1, cz = -800 + ((i / 30) | 0) * 135; return { x: side * (160 + rnd() * 140), z: cz + rnd() * 40, s: 1, r: 0, dy: 2 + rnd() * 3 }; });
-  const lights = mover(new THREE.SphereGeometry(0.7, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffc070 }), lightItems);
+  const cottages = Array.from({ length: 84 }, (_, i) => {
+    const cluster = Math.floor(i / 7), column = i % 4;
+    return { x: (cluster % 2 ? 1 : -1) * (38 + column * 12), z: -790 + cluster * 132 + i % 7 * 9, s: 0.9 + rnd() * 0.2, r: cluster * 0.37 };
+  });
+  const cottage = mergeColoured([
+    new THREE.BoxGeometry(5.4, 3.1, 7).translate(0, 1.55, 0), roofPrism(5.8, 7.5, 1.9).translate(0, 3.08, 0),
+    new THREE.BoxGeometry(0.75, 2.2, 0.75).translate(1.45, 4.1, -1.5), new THREE.BoxGeometry(1, 2.15, 0.16).translate(0, 1.08, 3.52),
+  ], [0xa8987c, 0x534e48, 0x775d50, 0x453c32]);
+  const houses = mover(cottage, vegMat, cottages);
+  const windowGeo = mergeColoured([
+    new THREE.BoxGeometry(5.42, 0.85, 0.95).translate(0, 1.65, 1.7),
+    new THREE.BoxGeometry(5.42, 0.85, 0.95).translate(0, 1.65, -1.4),
+    new THREE.BoxGeometry(0.95, 0.85, 7.02).translate(-1.45, 1.65, 0),
+  ], [0xffce86, 0xffb762, 0xffdbaf]);
+  const lights = mover(windowGeo, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), cottages.map(it => ({ ...it })));
   lights.im.visible = false;
 
   // ── tunnel ─────────────────────────────────────────────────────────────────
@@ -163,22 +176,29 @@ export function buildLandscape(root) {
   const tunnelMat = pbr('brushed_concrete', { size: 3, color: 0x4a4744, side: THREE.BackSide });
   const tube = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.4, 2400, 24, 1, true, Math.PI / 2, Math.PI).rotateX(Math.PI / 2), tunnelMat); tube.position.y = -1.4; tunnel.add(tube);
   tunnel.add(box(9, 0.2, 2400, tunnelMat, { y: -1.5 }));
-  const lamps = mover(new THREE.BoxGeometry(0.15, 0.15, 1.2), flat(0xffd9a0, { emissive: 0xffc070, emissiveIntensity: 4 }), Array.from({ length: 60 }, (_, i) => ({ x: -3.9, y: 1.6, z: -800 + i * 26.6, s: 1, r: 0 })), { ground: false });
+  const lamps = mover(new THREE.BoxGeometry(0.22, 0.24, 1.2), flat(0xffd9a0, { emissive: 0xffc070, emissiveIntensity: 4 }), Array.from({ length: 120 }, (_, i) => ({ x: i % 2 ? 3.75 : -3.75, y: 1.6, z: -800 + Math.floor(i / 2) * 26.6, s: 1, r: 0 })), { ground: false });
+  const ribs = mover(new THREE.TorusGeometry(4.28, 0.11, 6, 32, Math.PI), flat(0x756e65), Array.from({ length: 100 }, (_, i) => ({ x: 0, y: -1.4, z: -800 + i * 16, s: 1, r: 0 })), { ground: false });
+  ribs.im.visible = false;
   lamps.im.visible = false;
-  const tunnelLight = new THREE.PointLight(0xffc070, 0, 12, 2); tunnelLight.position.set(-3.2, 1.6, 52); g.add(tunnelLight);
+  const tunnelLight = new THREE.PointLight(0xffc070, 0, 12, 2); tunnelLight.position.set(-2.8, 1.3, -8.5); g.add(tunnelLight);
 
+  const viaduct = new THREE.Group(); g.add(viaduct); viaduct.visible = false;
+  viaduct.add(box(5.6, 1.2, 2400, flat(0x82796e), { y: -1.93 }));
+  const piers = mover(new THREE.BoxGeometry(4.2, 12, 1.8), flat(0x898176),
+    Array.from({ length: 64 }, (_, i) => ({ x: 0, y: -8, z: -800 + i * 25, s: 1, r: 0 })), { ground: false });
+  piers.im.visible = false;
   for (const mv of movers) place(mv, false);
   let flick = 0;
-  const showLand = on => { for (const t of tiles) t.mesh.visible = on; for (const mv of [pines, oaks, movers[4]]) mv.im.visible = on; movers[5].im.visible = on; };
+  const showLand = on => { for (const t of tiles) t.mesh.visible = on; for (const mv of [pines, oaks, farmBuildings, houses, fenceMv]) mv.im.visible = on; };
 
   return {
     group: g, state, tunnel,
     setPhase(p) {
       state.phase = p;
       const night = p === 'night', inTunnel = p === 'tunnel', city = p === 'city';
-      lights.im.visible = night; tunnel.visible = inTunnel; lamps.im.visible = inTunnel;
+      lights.im.visible = night; tunnel.visible = inTunnel; lamps.im.visible = ribs.im.visible = inTunnel;
       showLand(!inTunnel && !city);
-      masts.im.visible = !inTunnel;
+      masts.im.visible = !inTunnel; viaduct.visible = piers.im.visible = city;
       tunnelLight.intensity = inTunnel ? 4 : 0;
       if (state.skyline) state.skyline.visible = city;
     },

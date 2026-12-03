@@ -17,7 +17,7 @@ export const TX = 3000;
 export const CAR = { w: 3.0, h: 2.5, sleeper: [0, 20], dining: [21.5, 41.5], obs: [43, 63] };
 export const SPOTS = {
   myBerth: [-1.05, 16.9], myDoor: [0.98, 13.75], corridor: [1.0, 10],
-  diningSeats: { me: [-0.62, 30.4, Math.PI / 2], tam: [0.62, 30.4, -Math.PI / 2], mentor: [-0.62, 32.2, Math.PI / 2], escort: [0.62, 32.2, -Math.PI / 2] },
+  diningSeats: { me: [-0.98, 30.4, Math.PI / 2], tam: [0.98, 30.4, -Math.PI / 2], mentor: [-0.98, 32.2, Math.PI / 2], escort: [0.98, 32.2, -Math.PI / 2] },
   obsSofa: [0, 47.6], screen: [0, 43.4], rearWindow: [0, 61.8], obsWindow: [-1.1, 56],
 };
 
@@ -125,14 +125,19 @@ export async function buildTrain(scene, world, quality = 'high') {
     return o;
   };
   // compartments are dressed in the model (berths made up, lamps, the welcome tray); your suite gets real furniture
-  seat(await put('vintage_day_bed', -W + 0.46, 0, 16.9, Math.PI / 2, { solid: [0.9, 2.0] }), 0);
+  const berth = await put('vintage_day_bed', -W + 0.52, 0, 16.9, Math.PI / 2);
+  seat(berth, 0);
+  const bedBox = new THREE.Box3().setFromObject(berth);
+  // Keep the upholstered side inside the trim, including assets whose origin is off centre.
+  berth.position.x += TX - W + 0.18 - bedBox.min.x;
+  solidFor(world, berth, { pad: 0 });
   seat(await put('ArmChair_01', 0.85, 0, 15.2, -Math.PI * 0.62, { solid: [0.8, 0.8] }), 0);
   seat(await put('side_table_tall_01', 1.15, 0, 16.2, 0, { solid: [0.4, 0.4] }), 0);
   seat(await put('antique_ceramic_vase_01', 1.15, 0.77, 16.2, 0.4, { scale: 0.8 }), 0.765);
   seat(await put('ClassicNightstand_01', -1.22, 0, 15.25, Math.PI / 2, { solid: [0.45, 0.6] }), 0);
   seat(await put('potted_plant_02', -1.22, 0, 18.55, 0, { solid: [0.42, 0.42] }), 0); // in the corner, clear of both doors
   // dining: chairs around the table, a chandelier, the food
-  for (const [k, [x, z, ry]] of Object.entries(SPOTS.diningSeats)) { const c = await put('dining_chair_02', x * 1.25, 0, z, ry); c.userData.seat = k; solidFor(world, c, { pad: 0 }); }
+  for (const [k, [x, z, ry]] of Object.entries(SPOTS.diningSeats)) { const c = await put('dining_chair_02', x, 0, z, ry); c.userData.seat = k; solidFor(world, c, { pad: 0 }); }
   for (const [x, z, ry] of [[-0.78, 29.0, Math.PI / 2], [0.78, 33.6, -Math.PI / 2]]) solidFor(world, await put('dining_chair_02', x, 0, z, ry), { pad: 0 });
   hang(await put('Chandelier_01', 0, 2.4, tz, 0, { scale: 0.5 }), H - 0.03);
   const table = 0.8;
@@ -144,8 +149,14 @@ export async function buildTrain(scene, world, quality = 'high') {
   // desserts wait on the window sideboard for later; the mentor's decanters are on the other one
   for (const [n, z] of [['strawberry_chocolate_cake', dz0 + 1.3], ['carrot_cake', dz0 + 2.4]]) seat(await put(n, W - 0.3, 0.92, z, 0.4), 0.92, { x0: W - 0.55, x1: W - 0.05, z0: -1e9, z1: 1e9 });
   // observation car: sofas facing the screen, a coffee table, plants
-  await put('Sofa_01', -0.55, 0, oz0 + 3.6, Math.PI, { solid: [1.0, 2.0] }).then(o => (o.rotation.y = Math.PI / 2 + Math.PI));
-  await put('sofa_03', 0.85, 0, oz0 + 5.2, -Math.PI / 2, { solid: [0.9, 2.0] });
+  for (const [model, side, z] of [['Sofa_01', -1, oz0 + 3.6], ['sofa_03', 1, oz0 + 5.2]]) {
+    const sofa = await put(model, side * 0.9, 0, z, -Math.PI / 2);
+    seat(sofa, 0);
+    const bounds = new THREE.Box3().setFromObject(sofa);
+    const back = side < 0 ? bounds.min.x : bounds.max.x;
+    sofa.position.x += TX + side * (W - 0.245) - back;
+    solidFor(world, sofa, { pad: 0 });
+  }
   await put('coffee_table_round_01', 0.1, 0, oz0 + 3.2, 0, { solid: [0.7, 0.7] });
   await put('mid_century_lounge_chair', -0.9, 0, oz1 - 2.6, Math.PI * 0.8, { solid: [0.8, 0.8] });
   await put('mid_century_lounge_chair', 0.9, 0, oz1 - 2.6, -Math.PI * 0.8, { solid: [0.8, 0.8] });

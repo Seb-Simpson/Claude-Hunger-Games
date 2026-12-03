@@ -30,7 +30,7 @@ VELVET = 'tex:velour_velvet:0.8:#6b1d2a'
 VELVET_G = 'tex:velour_velvet:0.8:#1f4a3e'
 CARPET = 'tex:quatrefoil_jacquard_fabric:1.1:#8a2a2c'
 CEIL = 'flat:#efe4cc:0.5'
-LINEN = 'flat:#f3eee3:0.85'
+LINEN = 'fabric:cotton:0.35:#ece5d4'
 DARK = 'flat:#16130f:0.8'
 W, H = 1.5, 2.5
 CARS = {'sleeper': (0, 20), 'dining': (21.5, 41.5), 'obs': (43, 63)}
@@ -110,7 +110,11 @@ def shell(p, name, z0, z1, winH=(1.0, 1.9), panoramic=False):
                 c = pleats(f'{name}_drape{sx}{dz:.2f}', dw, (y1 - y0) + 0.25, (0, 0, 0), VELVET, axis='y', depth=0.03, gather=g)
                 c.location = G(sx * (W - 0.09), y1 + 0.13, dz)  # hangs from the pelmet
                 p.append(c)
-                p.append(gbox(f'{name}_tie{sx}{dz:.2f}', (0.05, 0.035, dw * 0.5), (sx * (W - 0.12), y0 + (y1 - y0) * 0.38, dz), BRASS))
+                # Gather the folds toward the jamb and wrap them with a braided tie.
+                tie_y = y1 + 0.13 - 0.62 * (y1 - y0 + 0.25)
+                tie_z = dz - g * dw * 0.225
+                pts = [G(sx * (W - 0.09) + 0.046 * math.cos(t), tie_y + 0.008 * math.sin(t), tie_z + dw * 0.32 * math.sin(t)) for t in [j * math.tau / 12 for j in range(13)]]
+                p.append(tube(f'{name}_cord{sx}{dz:.2f}', pts, 0.008, BRASS))
         # pelmet with a gold fringe, cornice moulding, a cove light
         p.append(gbox(f'{name}_pelmet{sx}', (0.1, 0.2, L), (sx * (W - 0.07), y1 + 0.12, cz), VELVET, bevel=0.01))
         p.append(gbox(f'{name}_fringe{sx}', (0.012, 0.04, L), (sx * (W - 0.125), y1 + 0.005, cz), BRASS))
@@ -223,6 +227,12 @@ def interior():
         for x in (xa, xb):
             for k in range(5):
                 p.append(gbox(f'vb{a}{x}{k}', (0.06, 2.2, 0.12), (x, 1.1, a + 0.15 + k * 0.3), 'flat:#24201b:0.9', bevel=0.02))
+    for z in (0, 20, 21.5, 41.5, 43, 63):
+        # Close the crescent between the end wall and the barrel vault.
+        for k in range(16):
+            x = -W + (k + 0.5) * 2 * W / 16
+            rise = math.sqrt(2.9 ** 2 - x * x) - 2.9 * math.cos(0.56)
+            p.append(gbox(f'vault_end{z}_{k}', (2 * W / 16 + 0.005, rise + 0.02, 0.08), (x, H + rise / 2, z), CEIL))
     # rear: a panoramic glass end with a brass rail
     p.append(gbox('rear_glass', (2 * W, H - 0.6, 0.01), (0, 0.3 + (H - 0.6) / 2, 63.0), 'glass'))
     p.append(gbox('rear_sill', (2 * W, 0.3, 0.12), (0, 0.15, 63.0), WALNUT))
@@ -271,8 +281,10 @@ def interior():
     for (x, z) in ((-0.4, tz - 1.5), (0.4, tz - 1.5), (-0.4, tz + 1.5), (0.4, tz + 1.5)):
         p.append(lathe(f'dt_leg{x}{z}', [(0.0, 0.0), (0.035, 0.0), (0.03, 0.08), (0.045, 0.16), (0.028, 0.5), (0.04, 0.6), (0.04, 0.66), (0.0, 0.66)], loc=G(x, 0.0, z), material=WALNUT, segments=12))
     p.append(gbox('dt_cloth', (1.08, 0.012, 3.48), (0, 0.791, tz), LINEN, bevel=0.004))
-    p.append(gbox('dt_drop1', (0.012, 0.22, 3.48), (0.545, 0.69, tz), LINEN))
-    p.append(gbox('dt_drop2', (0.012, 0.22, 3.48), (-0.545, 0.69, tz), LINEN))
+    for side in (-1, 1):
+        drop = pleats(f'dt_drop{side}', 3.48, 0.18, (0, 0, 0), LINEN, axis='y', depth=0.012, cols=56, rows=3)
+        drop.location = G(side * 0.537, 0.79, tz)
+        p.append(drop)
     p.append(gbox('dt_runner', (0.36, 0.006, 3.3), (0, 0.8, tz), 'tex:velour_velvet:0.8:#7a1a26'))
     for (sx, zc, length) in ((-1, dz1 - 2.0, 3.2), (1, dz0 + 2.2, 3.2)):
         x = sx * (W - 0.3)
