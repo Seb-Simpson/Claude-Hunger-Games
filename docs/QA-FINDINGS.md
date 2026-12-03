@@ -73,3 +73,22 @@ Seven commits since `b230dbf`; main was unchanged. The locked build passes. [Scr
 | `claude/serene-fermi-bfpxnz` | `5c0cfdba32d0921af37b3a74f7e5d919f412f5a5` |
 | `codex/d12-notes` | `770babaff0732887570bd41979f87b8e9065110e` |
 | `codex/playtest-2` | `7dd71dcfb6cb2cdf03dc6ad18ec84579bae2990c` |
+
+## 2026-12-03 UTC, 21:18 watch | codex/playtest-2 @ `113b41d6127c4ac1e133cc241eb7f87fb3f4b34f`
+
+Two commits since `7dd71dc`: crowd rig/material boundaries and a fallback still for each parade district. Built the pinned Vite bundle and used the normal Begin button on Chapter III's Parade and Apartment entry points, followed by deterministic timing. [In-engine captures](qa-evidence/2026-12-03-2118-playtest-2.webp).
+
+- **Fallback district coverage: passes in a direct Apartment jump.** Started without recorded parade footage. All twelve packaged WebPs returned HTTP 200 and decoded as 256×144; the TV material showed all twelve distinct assets, in District 1–12 order. The District 12 still in the TV close-up is diagnostic camera evidence, not a new authored shot. The full continuous Parade → Apartment route and its mixed captured/still playback were not verified.
+- **HG-12 · P2 · a failed recap still leaves its slot without a valid picture.** Start Chapter III → Apartment with no preceding parade footage. Intercept `assets/parade/district-1.webp` with HTTP 503. The reel selects District 1's texture even though it has no decoded image (width 0); District 2 decodes and displays in the next slot. There is no uncaught error or progression block. The loader assigns the texture before success and supplies no error recovery in `src/story/chapter3.js`'s `recordedReel`. Keep the branded title card or last good frame until each image is decoded; on failure skip the slot or use an identified placeholder. Accept only when one delayed or failed image can't produce an empty slot or block later districts.
+- **The recap has coverage, not identity.** In the twelve bundled stills the same cart, angle and stadium background repeat. At 256×144 on an in-world screen, outfit colour is doing almost all the work. Use a legible district label, plus a silhouette or local visual cue that survives TV scale, so the viewer knows what changed. Don't add twelve more renders until the existing twelve read as different groups.
+- **HG-10 · still open.** At 640×360, the “The flames catch” follow shot still clips the riders' heads against the letterbox. The LIVE badge overlaps the right rider, the lower third covers the cart, and the subtitles cross their bodies. This is composition, not a missing character asset. Move the follow aim up and back and expire the introducing lower third before the cut.
+- **Crowd change: no boot or rendering exception on the sampled routes.** This is not acceptance of LOD seams, uniform consistency, or GPU cost. Retest the same near/mid/far crowd angle and poses before claiming the boundary fix visually verified. No changes to main, and previous unresolved findings not exercised here retain their status.
+
+### Branch tips observed
+
+| Branch | SHA |
+|---|---|
+| `main` | `ff8838db153b57287ecc1c6093f5580b7d35dacf` |
+| `claude/serene-fermi-bfpxnz` | `5c0cfdba32d0921af37b3a74f7e5d919f412f5a5` |
+| `codex/d12-notes` | `770babaff0732887570bd41979f87b8e9065110e` |
+| `codex/playtest-2` | `113b41d6127c4ac1e133cc241eb7f87fb3f4b34f` |
