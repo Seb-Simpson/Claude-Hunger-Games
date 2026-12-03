@@ -100,16 +100,19 @@ export class Player {
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
     const pivot = target.clone().addScaledVector(right, this.shoulder);
     this.dist += (this.distTarget - this.dist) * Math.min(1, dt * 3);
-    let dist = this.dist;
-    // pull the camera in if a wall is between it and the player
+    const desired = pivot.clone().addScaledVector(back, this.dist);
+    // A scene cut can put the player an entire set away from the previous camera.
+    if (this.camPos.distanceToSquared(desired) > 36 || this.camPos.lengthSq() === 0) this.camPos.copy(desired);
+    else this.camPos.lerp(desired, Math.min(1, dt * 14));
+    // Sweep from the actor to the actual camera, including its shoulder offset and smoothing.
     if (this.world.occluders.length) {
-      ray.set(pivot, back); ray.far = dist + 0.3;
-      const hit = ray.intersectObjects(this.world.occluders, false)[0];
-      if (hit) dist = Math.max(0.6, hit.distance - 0.3);
+      const offset = this.camPos.clone().sub(target), length = offset.length();
+      if (length > 0.001) {
+        ray.set(target, offset.divideScalar(length)); ray.far = length + 0.18;
+        const hit = ray.intersectObjects(this.world.occluders, false)[0];
+        if (hit) this.camPos.copy(target).addScaledVector(ray.ray.direction, Math.max(0, hit.distance - 0.18));
+      }
     }
-    const desired = pivot.clone().addScaledVector(back, dist);
-    if (this.camPos.lengthSq() === 0) this.camPos.copy(desired);
-    this.camPos.lerp(desired, Math.min(1, dt * 14));
     this.lookAt.copy(pivot).addScaledVector(back, -4);
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.lookAt);
