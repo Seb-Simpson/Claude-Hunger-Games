@@ -185,7 +185,10 @@ export async function buildGym(game, { O = O_GYM, gamemakers = true, racks: rack
   out.kioskScreen(['WHAT GROWS', 'IN THE ARENA?'], { sub: 'touch to begin' });
   const pit = await prop('stone_fire_pit'); pit.position.set(O.x, 0, O.z - 9.0); game.scene.add(pit); seat(pit, 0); solidFor(world, pit, { h: 0.45 });
   const kit = await put('fire_kit', 0.2, -7.75, 0);
-  out.fire = { pit, kit, at: V(0, -9.0) };
+  const bounds = new THREE.Box3().setFromObject(pit);
+  const hearth = bounds.getCenter(new THREE.Vector3());
+  hearth.y = bounds.min.y + (bounds.max.y - bounds.min.y) * 0.40;
+  out.fire = { pit, kit, at: hearth };
   // where you stand to use each station (and what the sign over it says)
   out.stations = {
     knives: { use: V(-8, 8), at: V(-11, 6.4), face: V(-11, -4), sign: ['THROWING', 'knives · spears'] },

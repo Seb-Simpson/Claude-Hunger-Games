@@ -217,7 +217,7 @@ export function createStations(ctx) {
     a.position.set(kitAt.x, 0, kitAt.z + 0.45); a.setYaw(Math.PI); a.play('kneel', 0.3);
     d.begin({ letterbox: false });
     d.shot({ from: [kitAt.x + 1.5, 1.3, kitAt.z + 1.4], look: [kitAt.x - 0.1, 0.35, kitAt.z - 0.4], duration: 0, fov: 46 });
-    fire ??= campfire(game.scene, gym.fire.at.clone().setY(0.18));
+    fire ??= campfire(game.scene, gym.fire.at);
     const holm = ctx.staff?.holm; // he comes and stands over you while you work
     if (holm && !ctx.session) holm.walkTo([[kitAt.x - 1.05, kitAt.z + 0.75]], { speed: 1.3 }).then(() => holm.face(a.position.x, a.position.z));
     fire.strength = 0; game.tickers.add(fireTick);
