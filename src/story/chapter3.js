@@ -641,19 +641,33 @@ export async function chapterThree(game, cast = {}, { skipTo, setsOnly } = {}) {
       for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(255,${120 + Math.random() * 100 | 0},40,${0.3 + Math.random() * 0.6})`; g.beginPath(); g.arc(150 + Math.random() * 210, 120 + Math.random() * 140, 1 + Math.random() * 4, 0, 7); g.fill(); }
       g.fillStyle = '#e2b24c'; g.beginPath(); g.ellipse(256, 236, 110, 36, 0, Math.PI, 0); g.fill();
       g.fillStyle = '#ffffff'; g.font = '700 30px Georgia'; g.textAlign = 'center'; g.fillText('THE TRIBUTE PARADE', 256, 58);
-      g.fillStyle = '#ffd34a'; g.font = '600 16px sans-serif'; g.fillText('TONIGHT’S HIGHLIGHTS · DISTRICT 12', 256, 86);
+      g.fillStyle = '#ffd34a'; g.font = '600 16px sans-serif'; g.fillText('TONIGHT’S HIGHLIGHTS · ALL TWELVE DISTRICTS', 256, 86);
       g.fillStyle = '#c8102e'; g.fillRect(16, 16, 64, 22); g.fillStyle = '#fff'; g.font = '700 13px sans-serif'; g.fillText('REPLAY', 48, 32);
     });
     const aptTv = new THREE.Mesh(new THREE.PlaneGeometry(2.56, 1.44), new THREE.MeshBasicMaterial({ map: recap, color: 0xbdbdbd, toneMapped: false }));
     aptTv.position.set(P.x - 6.932, 1.75, P.z - 0.9); aptTv.rotation.y = Math.PI / 2; game.scene.add(aptTv); out.aptTv = aptTv;
-    /** Loop the recorded parade on the screen (8 frames a second, a beat of black between runs); the painted card if nothing was recorded. */
+    // Prefer this playthrough’s footage. Scene jumps and slow devices can miss districts.
     out.recordedReel = () => {
-      const frames = game.tv.record?.frames.slice().sort((a, b) => a.district - b.district) || game.tv.lastReel || [];
-      game.tv.lastReel = frames;
-      if (!frames.length) return null;
-      let t = 0; const material = aptTv.material, still = material.map;
-      const f = dt => { t += dt; const i = Math.floor(t * 8) % (frames.length + 6); material.map = i < frames.length ? frames[i].texture : still; };
-      game.tickers.add(f); return () => { game.tickers.delete(f); material.map = still; };
+      const captured = game.tv.record?.frames ?? game.tv.lastReel ?? [];
+      const loader = new THREE.TextureLoader();
+      const districts = Array.from({ length: 12 }, (_, district) => {
+        const frames = captured.filter(frame => frame.district === district);
+        if (frames.length) return frames;
+        const texture = loader.load(ASSET + 'parade/district-' + (district + 1) + '.webp');
+        texture.colorSpace = THREE.SRGBColorSpace;
+        return [{ district, texture }];
+      });
+      game.tv.lastReel = districts.flat();
+      const material = aptTv.material, title = material.map;
+      let time = 0;
+      const play = dt => {
+        time = (time + dt) % (districts.length * 1.6 + 0.75);
+        const playhead = time / 1.6, district = Math.floor(playhead);
+        const frames = districts[district];
+        material.map = frames ? frames[Math.floor((playhead - district) * frames.length)].texture : title;
+      };
+      game.tickers.add(play);
+      return () => { game.tickers.delete(play); material.map = title; };
     };
     const menu = canvasTex((g, w, h) => {
       g.fillStyle = '#16101c'; g.fillRect(0, 0, w, h); g.fillStyle = '#e2b24c'; g.font = '700 26px Georgia'; g.textAlign = 'center'; g.fillText('Twelfth Floor · Menu', w / 2, 46);
