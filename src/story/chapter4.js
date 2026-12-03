@@ -56,7 +56,9 @@ export async function chapterFour(game, cast = {}, { skipTo } = {}) {
   for (const a of [tam, mentor, escort]) if (!game.actors.includes(a)) game.actors.push(a);
   for (const a of [me, tam, mentor, escort]) { a.halt(); a.gesture(null); a.lookTarget = null; }
   if (sets.stylist) sets.stylist.object.visible = false;
-  for (const a of [...(sets.prep || []), ...(sets.cheerers || []), ...(sets.chariots || []).flatMap(c => c.riders.map(r => r[0]))]) a.object.visible = false;
+  for (const a of [...(sets.prep || []), ...(sets.cheerers || []), ...(sets.chariots || []).flatMap(c => c.riders.map(r => r[0]))]) {
+    if (a !== me && a !== tam) a.object.visible = false;
+  }
   game.loadProgress?.(0.55, 'Opening the Training Center');
   const gym = await buildGym(game, { racks: false, progress: (p, s) => game.loadProgress?.(0.55 + p * 0.3, s) });
   const { sys, hud, V, O } = gym;
@@ -135,13 +137,16 @@ export async function chapterFour(game, cast = {}, { skipTo } = {}) {
     renderer.setSky(ASSET + 'hdri/bell_park_dawn_2k.hdr', { intensity: MOOD.morning.env, rotation: 2.4 });
     renderer.setMood(MOOD.morning, 0.01);
     game.scene.background = null;
-    sets.skyline.position.set(P.x, -45, P.z - 240); sets.skyline.rotation.y = 0; sets.cityLights.visible = false;
+    sets.skyline.position.set(P.x, -45, P.z - 240); sets.skyline.rotation.y = 0; sets.cityLights.visible = false; sets.skyline.userData.setNight(false);
     audio.setBeds({ crowd: 0, room: 0.6, hum: 0.25, wind: 0.05, birds: 0 }, 1);
     hud.show(false);
     await breakfastTable(true);
     standAll();
     const seats = sets.seats;
     sitOn(me, seats[0]); sitOn(tam, seats[1]); sitOn(mentor, seats[2]); sitOn(escort, seats[3]);
+    // The fifth setting belongs to the stylist who fitted the parade costume.
+    if (!sets.stylist) sets.stylist = await game.spawn({ sex: 'm', outfit: 'Peasant', hair: 'Hair_SimpleParted', cloth: 0x121214, cloth2: 0x0c0c0e }, P.x, P.z);
+    sets.stylist.object.visible = true; sitOn(sets.stylist, seats[4]); sets.stylist.gesture('eat', { dur: 14 });
     recolourCloth(me.object, 0x2f3a52, 0x1f2638); recolourCloth(tam.object, 0x3a3f46, 0x25282d);
     player.setMode('locked');
     d.setRig({ key: 1.6, rim: 4, keyColor: 0xfff0e0, rimColor: 0xd8e4ff });
@@ -200,6 +205,7 @@ export async function chapterFour(game, cast = {}, { skipTo } = {}) {
 
   // ══════════════════════════════════════════════════════════════════════════
   async function hall() {
+    game.tv.on = false;
     await gym.light();
     hud.show(false);
     // everyone else is down already: a loose crowd south of the ring, the Careers together at the front
@@ -392,6 +398,9 @@ export async function chapterFour(game, cast = {}, { skipTo } = {}) {
   async function evening() {
     const P = APT;
     toApartment('night');
+    game.tv.on = true; game.tvScreens = [sets.aptTv];
+    for (const dr of Object.values(drills)) if (dr.rec.drill === 'throw') dr.start({ place: true });
+    game.setFeed([O.x - 6, 3.5, O.z + 8], [O.x - 11, 1.3, O.z - 3], 46);
     await breakfastTable(false);
     standAll();
     const seats = sets.seats;
@@ -447,6 +456,7 @@ export async function chapterFour(game, cast = {}, { skipTo } = {}) {
 
   // ══════════════════════════════════════════════════════════════════════════
   async function day2() {
+    game.tv.on = false;
     await gym.light();
     intoKit();
     // the hall as they left it, everyone back at their stations
@@ -769,7 +779,7 @@ export async function chapterFour(game, cast = {}, { skipTo } = {}) {
     const P = APT;
     for (const k in drills) if (drills[k].on) drills[k].stop();
     game.unfollow(tam); hud.show(false); hud.day(''); ui.objective('', ''); ui.hint('');
-    if (mood === 'night') { renderer.setMood(CH3_MOOD.night, 0.01); game.scene.background = new THREE.Color(0x0d0816); sets.cityLights.visible = true; }
+    if (mood === 'night') { renderer.setMood(CH3_MOOD.night, 0.01); game.scene.background = new THREE.Color(0x0d0816); sets.cityLights.visible = true; sets.skyline.userData.setNight(true); }
     sets.skyline.position.set(P.x, -45, P.z - 240); sets.skyline.rotation.y = 0;
     audio.setBeds({ crowd: 0, room: 0.7, hum: 0.35, wind: 0.05 }, 2);
     for (const a of [me, tam]) { a.object.visible = true; a.halt(); a.fixedY = false; if (a.patch) a.patch.visible = false; }
