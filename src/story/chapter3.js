@@ -102,7 +102,7 @@ export async function chapterThree(game, cast = {}, { skipTo, setsOnly } = {}) {
     d.begin({ letterbox: true });
     renderer.grade.uniforms.fade.value = 1;
     // from the mirror: your face, scrubbed raw, the prep team crowding behind
-    d.shot({ from: [R.x + 0.14, 1.36, R.z - 2.5], to: [R.x + 0.1, 1.34, R.z - 2.42], look: [R.x, 1.18, R.z - 1.3], duration: 8, fov: 50 });
+    d.shot({ from: [R.x + 1.25, 1.62, R.z - 2.82], to: [R.x + 1.14, 1.56, R.z - 2.73], look: [R.x, 1.18, R.z - 1.1], duration: 8, fov: 58 });
     await d.fade(0, 2.5);
     await d.say('', 'Three hours of scrubbing, stripping, buffing. Every hair below your eyebrows, gone. Your nails filed into perfect ovals.', { duration: 5.5 });
     await d.shot({ from: [R.x + 2.1, 1.6, R.z - 0.1], look: [R.x - 0.1, 1.2, R.z - 1.8], duration: 5, to: [R.x + 1.95, 1.55, R.z - 0.25], fov: 46, handheld: 0.3 });
@@ -136,7 +136,7 @@ export async function chapterThree(game, cast = {}, { skipTo, setsOnly } = {}) {
     // The Tribute Parade: twelve chariots down the City Circle at dusk, the crowd in the stands, the President waiting.
     const A = AVE;
     setMood('parade', 'aarfontein_dawn_2_2k.hdr', 2.4);
-    sets.skyline.position.set(A.x, -12, A.z - 360); sets.skyline.rotation.y = 0; sets.cityLights.visible = false;
+    sets.skyline.position.set(A.x, -12, A.z - 360); sets.skyline.rotation.y = 0; sets.cityLights.visible = false; sets.skyline.userData.setNight(false);
     audio.setBeds({ room: 0, hum: 0, wind: 0.2, crowd: 0.9 }, 1.5);
     S.costume ??= 'ember'; // straight into the parade (no Remake Centre): the stylist's fire
     const costume = { ember: [0x1a1512, 0x0d0b0a], gilded: [0xe2b24c, 0xb08a2a], miner: [0x4a4a46, 0x2b2b2a] }[S.costume || 'ember'];
@@ -158,12 +158,17 @@ export async function chapterThree(game, cast = {}, { skipTo, setsOnly } = {}) {
     d.shot({ from: [A.x + 7, 19, A.z - 70], to: [A.x + 5, 16, A.z - 92], look: [A.x, 3, A.z - 170], duration: 9, fov: 50 });
     renderer.grade.uniforms.fade.value = 1;
     await d.fade(0, 1.5);
+    let broadcastTime = 0;
     const roll = dt => {
+      broadcastTime += dt;
       sets.driveChariots(dt);
       for (const c of capes) c.update(dt, ours.v, game.camera);
       const p = ours.group.position;
       if (glow) { glow.position.set(p.x, 2.0, p.z + 0.3); glow.intensity = 4 + Math.sin(performance.now() * 0.021) * 1.2 + Math.random() * 1.2; }
-      game.setFeed([p.x + 2.2, 2.3, p.z - 4.5], [p.x, 1.55, p.z], 30);
+      const district = Math.floor(broadcastTime / 2.4) % sets.chariots.length;
+      const shot = sets.chariots[district].group.position;
+      game.tv.record.district = district;
+      game.setFeed([shot.x + 2.2, 2.3, shot.z - 4.5], [shot.x, 1.55, shot.z], 34);
     };
     game.tickers.add(roll);
     audio.cheer(0.8, 4);
@@ -220,7 +225,7 @@ export async function chapterThree(game, cast = {}, { skipTo, setsOnly } = {}) {
     for (const a of [me, tam]) { a.fixedY = false; a.gesture(null); }
     recolourCloth(me.object, 0x2f3a52, 0x1f2638); recolourCloth(tam.object, 0x3a3f46, 0x25282d); // evening clothes from the stylist
     // the lift: you arrive in it with Tam and the escort; the doors part on the twelfth floor
-    sets.skyline.position.set(P.x, -45, P.z - 240); sets.cityLights.visible = true; // forty-odd metres up, the city below
+    sets.skyline.position.set(P.x, -45, P.z - 240); sets.cityLights.visible = true; sets.skyline.userData.setNight(true); // forty-odd metres up, the city below
     me.halt(); me.position.set(P.x + 7.55, 0, P.z + 1.25); me.setYaw(-Math.PI / 2);
     tam.halt(); tam.position.set(P.x + 7.55, 0, P.z + 1.85); tam.setYaw(-Math.PI / 2);
     escort.halt(); escort.position.set(P.x + 8.3, 0, P.z + 1.55); escort.setYaw(-Math.PI / 2); escort.play('idle');
@@ -359,7 +364,7 @@ export async function chapterThree(game, cast = {}, { skipTo, setsOnly } = {}) {
   }
 
   /** The Capitol's streets seen from a tower at night: a lit grid on the plaza, brighter avenues, traffic. */
-  function cityAtNight() {
+  function cityAtNight(street) {
     const N = 2048, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d');
     g.fillStyle = '#07050a'; g.fillRect(0, 0, N, N);
     let s2 = 7; const r2 = () => ((s2 = (s2 * 16807) % 2147483647) / 2147483647);
@@ -373,6 +378,20 @@ export async function chapterThree(game, cast = {}, { skipTo, setsOnly } = {}) {
     g.globalAlpha = 1;
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(1500, 700).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: t, toneMapped: false }));
+    const traffic = new THREE.InstancedMesh(new THREE.BoxGeometry(1.6, 0.7, 0.9), new THREE.MeshBasicMaterial({ color: 0xffe5ac, toneMapped: false }), 60);
+    street.add(traffic);
+    const matrix = new THREE.Matrix4(); let time = 0;
+    game.tickers.add(dt => {
+      traffic.visible = m.visible;
+      if (!traffic.visible) return;
+      time += dt;
+      for (let i = 0; i < traffic.count; i++) {
+        const side = i % 2 ? 1 : -1, x = ((time * 8 + i * 37) % 220 - 110) * side;
+        traffic.setMatrixAt(i, matrix.makeTranslation(x, 0.6, -10.5 - Math.floor(i / 2) % 3 * 27 + side * 1.6));
+      }
+      traffic.instanceMatrix.needsUpdate = true;
+      if (!traffic.boundingSphere) traffic.computeBoundingSphere();
+    });
     m.position.set(0, 12.06, -350); m.userData.qaIgnore = true; // lies on the skyline's plaza
     return m;
   }
@@ -387,7 +406,8 @@ export async function chapterThree(game, cast = {}, { skipTo, setsOnly } = {}) {
     };
     // shared: the city skyline (moved behind whichever set is in use)
     game.loadProgress?.(0.1, 'The prep team is waiting');
-    out.skyline = buildSkyline(); game.scene.add(out.skyline); await out.skyline.ready;
+    const street = new THREE.Group(); street.position.set(APT.x, -41, APT.z); game.scene.add(street);
+    out.skyline = buildSkyline({ apartmentStreet: street }); game.scene.add(out.skyline); await out.skyline.ready;
 
     if (only !== 'apartment') {
     // ── Remake Centre: a private prep suite (dressing sheet in tools/blender/capitol_sets.py) ──
@@ -457,8 +477,8 @@ export async function chapterThree(game, cast = {}, { skipTo, setsOnly } = {}) {
     // the stands, packed: a baked crowd on all eight tiers, colours from a sweet shop
     const templates = [];
     for (const sex of ['f', 'm']) for (const outfit of ['Peasant', 'Ranger']) for (const [clip, t] of [['railCall', 0.25], ['yes', 0.45], ['idle', 0.3]]) templates.push({ spec: { sex, outfit, hair: sex === 'f' ? (outfit === 'Peasant' ? 'Hair_Buns' : 'Hair_Long') : (outfit === 'Peasant' ? 'Hair_SimpleParted' : 'Hair_Buzzed'), cloth: 0xffffff }, clip, t });
-    const people = [], tiers = low ? 4 : mid ? 6 : 8, step = low ? 1.1 : mid ? 0.85 : 0.72;
-    for (const sx of [-1, 1]) for (let k = 0; k < tiers; k++) for (let z = -40; z > -282; z -= step) {
+    const people = [], tiers = 8, step = low ? 1.32 : mid ? 0.98 : 0.72;
+    for (const sx of [-1, 1]) for (let k = 0; k < tiers; k++) for (let z = -21; z > -282; z -= step) {
       if (rnd() < 0.1) continue;
       if (Math.abs(((-z - 20) % 24) - 12) < 0.5) continue; // keep the aisles clear
       people.push({ x: AVE.x + sx * (13.3 + k * 1.05 + 0.5) + (rnd() - 0.5) * 0.2, y: 0.55 * (k + 1), z: AVE.z + z + (rnd() - 0.5) * 0.3, yaw: sx < 0 ? Math.PI / 2 : -Math.PI / 2, template: (rnd() * templates.length) | 0,
@@ -473,7 +493,8 @@ export async function chapterThree(game, cast = {}, { skipTo, setsOnly } = {}) {
     out.cheerers = [];
     for (let k = 0; k < (low ? 10 : 20); k++) {
       const sx = k % 2 ? -1 : 1, z = -150 - k * 6;
-      const a = await game.spawn({ sex: rnd() < 0.55 ? 'f' : 'm', outfit: 'Peasant', hair: rnd() < 0.5 ? 'Hair_Buns' : 'Hair_Buzzed', cloth: CAPITOL_CLOTH[(rnd() * 10) | 0], cloth2: CAPITOL_CLOTH[(rnd() * 10) | 0], skin: SKIN[0], hairColor: CAPITOL_HAIR[(rnd() * 8) | 0], lod: 0.6 }, AVE.x + sx * 13.75, AVE.z + z, sx < 0 ? Math.PI / 2 : -Math.PI / 2);
+      const sex = rnd() < 0.55 ? 'f' : 'm';
+      const a = await game.spawn({ sex, outfit: 'Peasant', hair: sex === 'f' ? 'Hair_Buns' : 'Hair_Buzzed', cloth: CAPITOL_CLOTH[(rnd() * 10) | 0], cloth2: CAPITOL_CLOTH[(rnd() * 10) | 0], skin: SKIN[0], hairColor: CAPITOL_HAIR[(rnd() * 8) | 0], lod: 0.6 }, AVE.x + sx * 13.75, AVE.z + z, sx < 0 ? Math.PI / 2 : -Math.PI / 2);
       a.fixedY = true; a.position.y = 0.55; // on the first tier, at the barrier
       a.play(['railCall', 'yes'][k % 2]); out.cheerers.push(a);
     }
@@ -627,7 +648,7 @@ export async function chapterThree(game, cast = {}, { skipTo, setsOnly } = {}) {
     aptTv.position.set(P.x - 6.932, 1.75, P.z - 0.9); aptTv.rotation.y = Math.PI / 2; game.scene.add(aptTv); out.aptTv = aptTv;
     /** Loop the recorded parade on the screen (8 frames a second, a beat of black between runs); the painted card if nothing was recorded. */
     out.recordedReel = () => {
-      const frames = game.tv.record?.frames || game.tv.lastReel || [];
+      const frames = game.tv.record?.frames.slice().sort((a, b) => a.district - b.district) || game.tv.lastReel || [];
       game.tv.lastReel = frames;
       if (!frames.length) return null;
       let t = 0; const material = aptTv.material, still = material.map;
@@ -659,7 +680,7 @@ export async function chapterThree(game, cast = {}, { skipTo, setsOnly } = {}) {
       liftWall.disabled = liftK > 0.6;
     });
     // the city far below the glass at night: streets as lines of light, a scatter of moving car lights
-    out.cityLights = cityAtNight(); out.cityLights.visible = false; out.skyline.add(out.cityLights);
+    out.cityLights = cityAtNight(street); out.cityLights.visible = false; out.skyline.add(out.cityLights);
     const aptLights = [[-4.9, -0.9, 0xffd8b0, 4.4], [3.8, -0.6, 0xffeedd, 3.6], [3.8, 3.4, 0xffe0c0, 3.0], [-3.8, 3.2, 0xffe0c0, 2.4], [0, 5.6, 0xfff0e0, 1.5]].map(([x, z, c, i]) => { const l = new THREE.PointLight(c, i, 9, 2); l.position.set(P.x + x, 2.8, P.z + z); return l; });
     game.zoneLights(aptLights, P, 14);
 

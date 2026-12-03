@@ -33,7 +33,7 @@ function boxUV12(geo) { const uv = geo.attributes.uv; for (let i = 0; i < uv.cou
  * The Capitol: towers built into a mountain bowl, seen first across a lake. Glass curtain walls with gold
  * mullions, pastel stone with ribbon windows, roof gardens, sky bridges, spires, a waterfront promenade.
  */
-export function buildSkyline() {
+export function buildSkyline({ apartmentStreet } = {}) {
   const g = new THREE.Group(); g.name = 'skyline';
   const statics = new THREE.Group(); g.add(statics);
   let seed = 21; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -45,11 +45,34 @@ export function buildSkyline() {
     const style = ['ribbon', 'grid', 'curtain', 'fins'][i % 4];
     mats.push(towerMat(style, pastel[i % pastel.length], glassC[(i * 3) % glassC.length], i % 3 ? '#d8b56a' : '#ffffff', style === 'curtain' ? { metal: 0.6, rough: 0.12 } : {}));
   }
+  const panes = document.createElement('canvas'); panes.width = panes.height = 128;
+  const pen = panes.getContext('2d'); pen.fillStyle = '#000'; pen.fillRect(0, 0, 128, 128);
+  for (let y = 4; y < 128; y += 16) for (let x = 3; x < 128; x += 12) {
+    if (rnd() < 0.58) continue;
+    pen.fillStyle = rnd() < 0.8 ? '#ffd596' : '#bbdcee'; pen.fillRect(x, y, 6, 8);
+  }
+  const windows = new THREE.CanvasTexture(panes); windows.wrapS = windows.wrapT = THREE.RepeatWrapping; windows.colorSpace = THREE.SRGBColorSpace;
+  for (const m of mats) { m.emissiveMap = windows; m.emissive.set(0xffffff); m.emissiveIntensity = 0.04; }
+  g.userData.setNight = on => { for (const m of mats) m.emissiveIntensity = on ? 1.6 : 0.04; };
   const pick = () => mats[(rnd() * mats.length) | 0];
   const gold = flat(0xd7b061, { metalness: 1, roughness: 0.25 });
   const green = flat(0x5c8a4a, { roughness: 1 });
   const stone = pbr('marble_01', { size: 20, color: 0xece6da });
   statics.add(box(1500, 12, 700, stone, { y: 6, z: -350 }));
+  if (apartmentStreet) {
+    const block = new THREE.Group();
+    block.add(box(230, 1, 110, flat(0x34333c), { y: -0.5, z: -43 }));
+    for (let row = 0; row < 3; row++) for (let col = -3; col <= 3; col++) {
+      const x = col * 32, z = -24 - row * 27;
+      const height = 13 + (Math.abs(col + row) * 7 + row * 3) % 19;
+      block.add(box(25, 0.32, 19, stone, { x, y: 0.16, z }));
+      const facade = new THREE.Mesh(boxUV12(boxGeoUV(21, height, 16)), mats[(row * 3 + col + 3) % mats.length]);
+      facade.position.set(x, height / 2 + 0.32, z); block.add(facade);
+      block.add(box(22, 0.5, 17, stone, { x, y: height + 0.57, z }));
+      block.add(box(8, 1.8, 5, flat(0x584f56), { x: x + 2, y: height + 1.7, z }));
+    }
+    apartmentStreet.add(block); mergeStatic(block);
+  }
   const tops = [];
   for (let i = 0; i < 190; i++) {
     const x = (rnd() - 0.5) * 1300, z = -70 - rnd() ** 0.8 * 620;
@@ -124,7 +147,13 @@ export function buildSkyline() {
     const m = new THREE.Mesh(new THREE.ConeGeometry(r, hh, 9), rock); m.position.set(x, hh / 2 - 20, z); statics.add(m);
     const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.32, hh * 0.32, 9), snow); cap.position.set(x, hh - 20 - hh * 0.16 + 1, z); statics.add(cap);
   }
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(2200, 500).rotateX(-Math.PI / 2), new THREE.MeshPhysicalMaterial({ color: 0x2c4a5e, roughness: 0.06, metalness: 0.1, clearcoat: 1 }));
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(2200, 500, 240, 96).rotateX(-Math.PI / 2), new THREE.MeshPhysicalMaterial({ color: 0x2c4a5e, roughness: 0.06, metalness: 0.1, clearcoat: 1 }));
+  const surface = water.geometry.attributes.position;
+  for (let i = 0; i < surface.count; i++) {
+    const x = surface.getX(i), z = surface.getZ(i);
+    surface.setY(i, 0.2 * Math.sin(0.19 * z + 0.037 * x) + 0.12 * Math.sin(0.29 * z - 0.064 * x));
+  }
+  water.geometry.computeVertexNormals();
   water.position.set(0, 0.5, 220); water.userData.keep = true; g.add(water);
   g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
   mergeStatic(statics);

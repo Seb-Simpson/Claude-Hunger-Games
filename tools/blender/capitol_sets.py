@@ -301,7 +301,7 @@ def chariot():
     for j in range(rows):
         for i in range(cols):
             bm.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]))
-    shell = obj_from_bm(bm, 'shell', GOLD)
+    shell = obj_from_bm(bm, 'shell', 'tex:black_walnut_veneer_02:0.6:#ad6945')
     shell.modifiers.new('t', 'SOLIDIFY').thickness = 0.03
     for f in shell.data.polygons: f.use_smooth = True
     p.append(shell)
@@ -319,7 +319,7 @@ def chariot():
     for j in range(rows):
         for i in range(cols):
             bm.faces.new((grid[j][i], grid[j + 1][i], grid[j + 1][i + 1], grid[j][i + 1]))
-    lining = obj_from_bm(bm, 'lining', 'flat:#2a0f18:0.3')
+    lining = obj_from_bm(bm, 'lining', 'tex:velour_velvet:0.45:#682138')
     for f in lining.data.polygons: f.use_smooth = True
     p.append(lining)
     # scrollwork: two waving gold bands around the shell
@@ -385,7 +385,7 @@ def grandstand():
     X0, DX, DY, N = 13.3, 1.05, 0.55, 8
     XB = X0 + N * DX
     PINKL = 'flat:#ec5a9c:0.35'
-    TREAD = 'flat:#f2e8ea:0.85'
+    TREAD = 'tex:concrete_floor_worn_001:1.5:#f2e8ea'
     for k in range(N):
         x0 = X0 + k * DX; top = DY * (k + 1)
         p.append(gbox(f't{k}', (XB - x0, DY, L), ((x0 + XB) / 2, top - DY / 2, -L / 2), TREAD))
@@ -397,7 +397,7 @@ def grandstand():
         p.append(cylinder(f'ap{k}', 0.025, 0.95, loc=G(X0 + k * DX + 0.3, DY * (k + 1) + 0.475, -L / 2), material=GOLD, verts=8))
     # the barrier in front of the first tier, hung with fans
     p.append(gbox('bar', (0.3, 1.6, L), (X0 - 0.17, 0.8, -L / 2), 'flat:#d93a86:0.3', bevel=0.02))
-    p.append(gbox('barcap', (0.42, 0.08, L), (X0 - 0.17, 1.64, -L / 2), GOLD, bevel=0.01))
+    p.append(gbox('barcap', (0.42, 0.08, L), (X0 - 0.17, 1.64, -L / 2), 'tex:black_walnut_veneer_02:1.2:#b07849', bevel=0.01))
     p.append(gbox('barbase', (0.4, 0.14, L), (X0 - 0.17, 0.07, -L / 2), WHITE))
     for i in range(int(L / 2)):
         fan(p, f'fan{i}', X0 - 0.33, 1.58, -1.0 - i * 2.0, 0.62, ['flat:#ffffff:0.7', 'flat:#ff4fa3:0.6', 'flat:#e2b24c:0.4'], sign=1)
@@ -447,7 +447,7 @@ def townhouse(variant='a'):
     a roof garden. Variants differ in colour and height."""
     reset()
     p = []
-    wall, Hh, tower = {'a': ('flat:#ffc1dc:0.55', 20.0, False), 'b': ('flat:#bdf2e2:0.55', 24.0, True), 'c': ('flat:#fff0a8:0.55', 17.0, False), 'd': ('flat:#dcc8ff:0.55', 22.0, False)}[variant]
+    wall, Hh, tower = {'a': ('tex:grey_plaster:2:#ffc1dc', 20.0, False), 'b': ('tex:grey_plaster:2:#bdf2e2', 24.0, True), 'c': ('tex:grey_plaster:2:#fff0a8', 17.0, False), 'd': ('tex:grey_plaster:2:#dcc8ff', 22.0, False)}[variant]
     Wd, D = 24.0, 14.0
     STONE = 'tex:rectangular_facade_tiles:2.5:#fff8f2'
     DARKG = 'flat:#2b2a3a:0.08'
@@ -724,7 +724,7 @@ def apartment():
     p.append(gbox('lifthead', (0.14, 0.4, 2.4), (W / 2 - 0.05, 2.7, 1.5), 'tex:marble_01:1.0:#ffffff', bevel=0.02))
     # the two door leaves slide apart (the game opens them): separate objects, origin at each leaf's centre
     for k, dz in enumerate((-0.49, 0.49)):
-        leaf = gbox('lift_l' if k == 0 else 'lift_r', (0.05, 2.5, 0.98), (W / 2 - 0.1, 1.25, 1.5 + dz), GOLD, bevel=0.01)
+        leaf = gbox('lift_l' if k == 0 else 'lift_r', (0.055, 2.52, 1.002), (W / 2 - 0.1, 1.25, 1.5 + dz), GOLD, bevel=0.01)
         leaf['separate'] = True; p.append(leaf)
     # the car behind them: mirror-backed, gold rail, a glowing ceiling, the floor numbers above the door inside
     LX0, LX1, LZ0, LZ1, LH = W / 2 + 0.02, W / 2 + 1.9, 0.4, 2.6, 2.65
@@ -767,9 +767,9 @@ def apartment():
     for sx in (-1, 1):
         p.append(gbox(f'cend{sx}', (0.15, 2.9, 2.0), (sx * 4.5, 1.45, (CZ0 + CZ1) / 2), PEARL))
     for k, x in enumerate((-2.6, 0.0, 2.6)):
-        p.append(gbox(f'cdoor{k}', (0.95, 2.2, 0.05), (x, 1.1, CZ1 - 0.02), TRIM, bevel=0.008))
+        p.append(gbox(f'cdoor{k}', (0.95, 2.2, 0.05), (x, 1.1, CZ1 - 0.02), 'tex:black_walnut_veneer_02:0.7:#955c45', bevel=0.008))
         for y0, y1 in ((0.25, 1.0), (1.2, 2.0)):
-            p.append(gbox(f'cdp{k}{y0}', (0.7, y1 - y0, 0.012), (x, (y0 + y1) / 2, CZ1 - 0.05), TRIM, bevel=0.01))
+            p.append(gbox(f'cdp{k}{y0}', (0.7, y1 - y0, 0.012), (x, (y0 + y1) / 2, CZ1 - 0.05), 'tex:black_walnut_veneer_02:0.5:#724535', bevel=0.01))
         p.append(cylinder(f'cknob{k}', 0.025, 0.06, loc=G(x + 0.38, 1.0, CZ1 - 0.07), material=GOLD, rot=(math.pi / 2, 0, 0), verts=12))
         p.append(gbox(f'cl{k}', (0.4, 0.02, 0.4), (x, 2.79, (CZ0 + CZ1) / 2), 'glow'))
     strip(p, 'csk', 'x', CZ1, -1, -4.5, 4.5, 0.07, 0.14, 0.022, TRIM)

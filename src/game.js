@@ -51,7 +51,7 @@ export class Game {
     };
   }
   peacekeeper(rnd, sex = rnd() < 0.75 ? 'm' : 'f') {
-    return { sex, outfit: 'Ranger', uniform: true, hair: sex === 'm' ? 'Hair_Buzzed' : 'Hair_BuzzedFemale', cloth: 0xf4f2ee, cloth2: 0xdedbd4, skin: SKIN[(rnd() * 6) | 0], hairColor: HAIR[0], scale: 1.0 + rnd() * 0.05 };
+    return { sex, outfit: 'Ranger', uniform: true, hair: sex === 'm' ? 'Hair_Buzzed' : 'Hair_BuzzedFemale', cloth: 0xf4f2ee, cloth2: 0xf4f2ee, skin: SKIN[(rnd() * 6) | 0], hairColor: HAIR[0], scale: 1.0 + rnd() * 0.05 };
   }
 
   interactable(pos, label, onUse, radius = 1.6) {
@@ -245,8 +245,10 @@ export class Game {
     let target = this.tv.rt;
     // recording for a replay later (the evening recap on the apartment TV): a small frame every few feed updates
     const rec = this.tv.record;
-    if (rec && rec.frames.length < rec.max && (rec.tick = (rec.tick || 0) + 1) % rec.every === 0) {
-      target = new THREE.WebGLRenderTarget(256, 144, { type: THREE.HalfFloatType }); rec.frames.push(target);
+    const captured = rec?.frames.filter(frame => frame.district === rec.district).length;
+    if (Number.isInteger(rec?.district) && rec.frames.length < rec.max && captured < 4 &&
+        (!captured || (rec.tick = (rec.tick || 0) + 1) % rec.every === 0)) {
+      target = new THREE.WebGLRenderTarget(256, 144, { type: THREE.HalfFloatType }); target.district = rec.district; rec.frames.push(target);
     }
     r.setRenderTarget(target); r.render(this.scene, this.tv.cam);
     this.tv.mat.map = target.texture;
