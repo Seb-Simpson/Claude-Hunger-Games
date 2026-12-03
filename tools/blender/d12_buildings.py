@@ -339,9 +339,9 @@ def goodbye_room():
     W, D, H = 10.0, 8.0, 4.2
     p = []
     DAMASK = 'tex:quatrefoil_jacquard_fabric:0.55:#a06a58'
-    PAINT = 'flat:#ddd3c0:0.85'
-    MARBLE = 'tex:marble_01:1.4'
-    p.append(box('floor', (W, D, 0.06), loc=(0, 0, -0.03), material='tex:old_wooden_floor_01:2.0:#a07a58'))
+    PAINT = 'tex:grey_plaster:0.85:#dad1bb'
+    MARBLE = 'tex:concrete_floor_worn_001:0.85:#a69781'
+    p.append(box('floor', (W, D, 0.06), loc=(0, 0, -0.03), material='tex:wood_planks_dirt:1.25:#b8a188'))
     p.append(box('ceiling', (W, D, 0.1), loc=(0, 0, H + 0.05), material='tex:grey_plaster:3:#ebe4d8'))
     walls = {
         'front': box('wf', (W + 0.4, 0.2, H), loc=(0, -D / 2 - 0.1, H / 2), material=DAMASK),
@@ -484,7 +484,10 @@ def goodbye_room():
         p.append(box(f'cwall{sx}', (0.1, CY0 - CY1, 3.0), loc=(sx * 1.25, (CY0 + CY1) / 2, 1.5), material=DAMASK))
         p.append(box(f'cwain{sx}', (0.04, CY0 - CY1, 1.1), loc=(sx * 1.18, (CY0 + CY1) / 2, 0.55), material=WALNUT, bevel=0.01))
     p.append(box('cend', (2.4, 0.1, 3.0), loc=(0, CY1, 1.5), material=WALNUT))
-    p.append(box('cendlamp', (0.25, 0.05, 0.35), loc=(0, CY1 + 0.07, 2.1), material='lit'))
+    p.append(box('sconce_plate', (0.16, 0.035, 0.25), loc=(0, CY1 + 0.075, 2.0), material=GILT, bevel=0.015))
+    p.append(tube('sconce_arm', [(0, CY1 + 0.09, 1.96), (0, CY1 + 0.23, 1.94), (0, CY1 + 0.27, 2.03)], 0.018, GILT))
+    p.append(lathe('sconce_globe', [(0.04, 0), (0.11, 0.05), (0.13, 0.13), (0.11, 0.20), (0.065, 0.23)], loc=(0, CY1 + 0.27, 2.03), material='lit', segments=20))
+    p.append(lathe('sconce_crown', [(0.068, 0), (0.075, 0.014), (0.058, 0.025), (0, 0.03)], loc=(0, CY1 + 0.27, 2.25), material=GILT, segments=20))
     p.append(leaf_obj); leaf_obj['separate'] = True
     finish(p, ao=False)
     # move the leaf's origin to its hinge after finish (finish applies modifiers only)

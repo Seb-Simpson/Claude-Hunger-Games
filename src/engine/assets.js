@@ -190,37 +190,8 @@ function paintingTexture(n) {
   const c = document.createElement('canvas'); c.width = 384; c.height = 480; const g = c.getContext('2d');
   let s = n * 9301 + 49297; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   if (n >= 10) return capitolArt(n, c, r);
-  const landscape = n === 3 || n === 4;
-  if (landscape) { c.width = 576; c.height = 340; }
-  const W = c.width, H = c.height;
-  const bg = g.createLinearGradient(0, 0, 0, H);
-  if (landscape) {
-    const cap = n === 4;
-    bg.addColorStop(0, cap ? '#c9a77a' : '#9fae9c'); bg.addColorStop(0.55, cap ? '#e8cfa0' : '#d7cfae'); bg.addColorStop(1, '#3d3a2a');
-    g.fillStyle = bg; g.fillRect(0, 0, W, H);
-    if (cap) { // spires against a golden sky
-      for (let i = 0; i < 26; i++) { const x = r() * W, w = 8 + r() * 26, h = 60 + r() * 170; g.fillStyle = `rgba(${90 + r() * 60},${80 + r() * 40},${90 + r() * 50},0.9)`; g.fillRect(x, H * 0.72 - h, w, h); g.beginPath(); g.moveTo(x, H * 0.72 - h); g.lineTo(x + w / 2, H * 0.72 - h - 30 - r() * 40); g.lineTo(x + w, H * 0.72 - h); g.fill(); }
-    } else { // green hills, a river, a line of trees: the District before the coal
-      for (let k = 0; k < 4; k++) { g.fillStyle = ['#6f7d5a', '#5c6c48', '#4c5a3a', '#3c4630'][k]; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 8) g.lineTo(x, H * (0.45 + k * 0.1) + Math.sin(x * 0.01 + k * 2 + n) * 18); g.lineTo(W, H); g.fill(); }
-      g.strokeStyle = '#a9b5ac'; g.lineWidth = 6; g.beginPath(); g.moveTo(W * 0.2, H); g.quadraticCurveTo(W * 0.5, H * 0.7, W * 0.8, H * 0.62); g.stroke();
-    }
-    g.fillStyle = '#3d3a2a'; g.fillRect(0, H * 0.86, W, H * 0.14);
-  } else {
-    bg.addColorStop(0, '#2b2319'); bg.addColorStop(1, '#120e0a'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
-    const halo = g.createRadialGradient(W / 2, H * 0.36, 10, W / 2, H * 0.4, W * 0.6); halo.addColorStop(0, 'rgba(120,90,55,0.55)'); halo.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = halo; g.fillRect(0, 0, W, H);
-    const coat = ['#1d2230', '#2c2018', '#3a1a1c', '#1e2a22', '#2a2a2a'][n % 5], skin = ['#c49a7a', '#b88a6a', '#d0a888'][n % 3];
-    g.fillStyle = coat; g.beginPath(); g.moveTo(W * 0.12, H); g.quadraticCurveTo(W * 0.18, H * 0.6, W * 0.5, H * 0.56); g.quadraticCurveTo(W * 0.82, H * 0.6, W * 0.88, H); g.fill();
-    g.fillStyle = '#d9cfba'; g.beginPath(); g.moveTo(W * 0.44, H * 0.57); g.lineTo(W * 0.5, H * 0.7); g.lineTo(W * 0.56, H * 0.57); g.fill();
-    g.fillStyle = skin; g.beginPath(); g.ellipse(W / 2, H * 0.4, W * 0.13, H * 0.13, 0, 0, 7); g.fill();
-    g.fillStyle = 'rgba(0,0,0,0.35)'; g.beginPath(); g.ellipse(W * 0.54, H * 0.42, W * 0.09, H * 0.12, 0, 0, 7); g.fill();
-    g.fillStyle = ['#3a2a1a', '#8a8070', '#1a1410', '#5a4030'][n % 4]; g.beginPath(); g.ellipse(W / 2, H * 0.31, W * 0.14, H * 0.07, 0, Math.PI, 0); g.fill();
-    if (n === 0) { g.fillStyle = '#b8935a'; g.font = '600 18px Georgia'; g.textAlign = 'center'; g.fillText('PRESIDENT', W / 2, H * 0.95); g.fillStyle = '#efe7da'; g.fillRect(W * 0.38, H * 0.28, W * 0.24, H * 0.05); }
-  }
-  // varnish: craquelure and darkened edges
-  for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(0,0,0,${r() * 0.08})`; g.fillRect(r() * W, r() * H, 1 + r() * 3, 1); }
-  const v = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(20,10,0,0.55)'); g.fillStyle = v; g.fillRect(0, 0, W, H);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = anisotropy;
-  return t;
+  // The official portrait and local views use the people and streets of this district.
+  return tex('art/civic-' + n + '.webp', true);
 }
 
 const builtMats = new Map();

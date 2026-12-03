@@ -489,7 +489,8 @@ async function buildHall(root, world) {
   W((R.x0 + cx - 0.6) / 2, R.z1 + 0.1, cx - 0.6 - R.x0, 0.2); W((R.x1 + cx + 0.6) / 2, R.z1 + 0.1, R.x1 - cx - 0.6, 0.2);
   W(cx - 1.32, R.z1 + 1.9, 0.12, 3.4); W(cx + 1.32, R.z1 + 1.9, 0.12, 3.4); W(cx, R.z1 + 3.65, 2.6, 0.12);
   const leaf = room.getObjectByName('door_leaf');
-  const rug = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 3.3).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: rugTexture(), roughness: 1 }));
+  const pile = pbr('velour_velvet', { size: 0.24 });
+  const rug = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 3.3).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: rugTexture(), normalMap: pile.normalMap, normalScale: new THREE.Vector2(0.55, 0.55), roughness: 1 }));
   rug.position.set(cx + 0.2, R.y + 0.024, cz - 0.4); rug.receiveShadow = true; g.add(rug);
   // furniture stands on the floor and is solid; ornaments are rested on whatever they're put on (looked up, not typed)
   const put = async (n, x, z, ry = 0, { y = R.y, scale = 1, onto = false, solid = true } = {}) => {
