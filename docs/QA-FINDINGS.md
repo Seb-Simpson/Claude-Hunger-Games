@@ -47,3 +47,29 @@
 | `codex/playtest-2` | `b230dbfd58144abb0229610160dfe2b2397496cd` |
 
 The hourly watch ignores its own report branch. It checks for changes to remote tips, not local-only branches, and cannot guarantee it sees every transient intermediate tip. Append future builds below with exact tested refs and mark findings Open, Fixed (retested), or Blocked; preserve the baseline.
+
+## 2026-12-03 UTC, 13:18 watch | codex/playtest-2 @ `7dd71dcfb6cb2cdf03dc6ad18ec84579bae2990c`
+
+Seven commits since `b230dbf`; main was unchanged. The locked build passes. [Screenshots, A–F](qa-evidence/2026-12-03-1318-playtest-2.webp).
+
+**Verdict: the parade gets a proper reveal, then the camera crops the two people we're supposed to care about. The apartment and training hall still need shot direction, not more props.**
+
+| Finding | Result on this branch | Next change / acceptance |
+|---|---|---|
+| HG-01 | **Fixed in input event test on this branch; main unchanged.** A rejected pointer lock followed by 33×12 px of drag produced 33×12 px of look, and unlock cleared held W. | Keep the fix in the eventual merge. Verify in an actual rejecting embed plus tab-switch cases before calling it fixed in the release. |
+| HG-06 | **Establishing beat passes sampled retest.** With “stands twenty rows deep” active, both stands, the chariot procession and its destination are now visible, including at the end of the opening shot. The existing broadcast overlay still covers the middle foreground, but the city reads. | Keep this angle and review the next cut separately. Do not infer all twelve broadcast clips made it to the recap from this visual check. |
+| HG-08 | **Partial, still open.** The window now reveals lit buildings as the party walks in, but the glass line starts with no skyline and a blank doorway taking roughly a third of the frame. Even after 1.8 seconds the city is squeezed into the right edge. | Start the line on the reveal, not the walk-in. Give the skyline one unambiguous shot with a foreground silhouette. |
+| HG-09 | **Partial, still open.** Lia and Tam now visibly enter through the far doorway. The camera still sells the lift lobby more than the hall: two samples during the line centre the white doorway while nearby tributes crop at the edges. This is not a failure to enter or move. | Keep the pair visible, but cut to the whole room before the line about the 22 tributes. Include visible station landmarks in that shot. |
+| HG-10 | **P2 · parade hero shot cuts off the heroes.** Chapter III → Parade → wait into “The flames catch.” In the follow shot, Lia and Tam's heads sit at or above the letterbox; the LIVE badge crosses the right rider, and the lower third persists across the chariot. | `src/story/chapter3.js` around the first `d.follow`: frame both riders relative to eye height (not just cart position), and dismiss the establishing lower third before the cut. Check the full line at 640×360 and 1280×720; both faces must stay readable in the safe area. |
+| HG-11 | **P2 · the meal choice hides the meal.** Chapter II → Dinner → first Eat / Watch choice. At 640×360 the two nearly full-width controls obscure the tabletop and much of the cast's hands while the player is deciding how to eat. Verified on this build; not classified as introduced by this branch. | Add a compact choice treatment or cut to a wider/raised angle specifically for the choice. Reserve safe space for the cards without covering the plates or the reactions. Verify keyboard selection and touch targets after changing layout. |
+
+**Test notes.** Exercised the normal Begin button on four chapter jumps in a production bundle, then used the game's stepped clock for deterministic captures. On Training Hall I sent Space / choice inputs to the first actionable state, held W, and moved 2.64 m; P opened pause. No uncaught page errors were observed on those sampled routes. Three missing MP3s are optional local overrides documented in `src/engine/music.js`; they are not evidence that the synthesised soundtrack is broken. No real-device FPS, complete audio, full campaign, glass-removal choice, all-12-district recap, train-window orbit or lit training fire acceptance in this pass. HG-02/HG-03 code paths are unchanged; not reclassified. HG-04/HG-05/HG-07 were not remeasured.
+
+### Branch tips observed
+
+| Branch | SHA |
+|---|---|
+| `main` | `ff8838db153b57287ecc1c6093f5580b7d35dacf` |
+| `claude/serene-fermi-bfpxnz` | `5c0cfdba32d0921af37b3a74f7e5d919f412f5a5` |
+| `codex/d12-notes` | `770babaff0732887570bd41979f87b8e9065110e` |
+| `codex/playtest-2` | `7dd71dcfb6cb2cdf03dc6ad18ec84579bae2990c` |
