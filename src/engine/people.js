@@ -49,7 +49,7 @@ function filterTris(mesh, roots, keepInside, tag) {
   const idx = g.index ? g.index.array : [...Array(g.attributes.position.count).keys()], out = [];
   for (let t = 0; t < idx.length; t += 3) {
     const n = inside.has(top(idx[t])) + inside.has(top(idx[t + 1])) + inside.has(top(idx[t + 2]));
-    if (keepInside ? n === 3 : n < 3) out.push(idx[t], idx[t + 1], idx[t + 2]);
+    if (keepInside ? n > 0 : n < 3) out.push(idx[t], idx[t + 1], idx[t + 2]);
   }
   const ng = g.clone(); ng.setIndex(out); ng.userData.tris = out.length / 3;
   subCache.set(key, ng);
@@ -166,18 +166,25 @@ async function mergedParts(sex, outfit, hair, lod) {
     if (lod < 1) {
       await MeshoptSimplifier.ready;
       const P = new Float32Array(pos), out = [], ng = [];
-      // weld by position so texture seams don't look like holes to the simplifier
-      const canon = new Uint32Array(P.length / 3), seen = new Map();
-      for (let i = 0; i < canon.length; i++) { const k = `${Math.round(P[i * 3] * 1e4)},${Math.round(P[i * 3 + 1] * 1e4)},${Math.round(P[i * 3 + 2] * 1e4)}`; let c = seen.get(k); if (c === undefined) { c = i; seen.set(k, i); } canon[i] = c; }
       for (const gr of groups) {
-        const welded = index.slice(gr.start, gr.start + gr.count).map(i => canon[i]);
+        // Only weld duplicates on the same material with the same bone influences.
+        const seen = new Map(), canonical = new Map();
+        const welded = index.slice(gr.start, gr.start + gr.count).map(i => {
+          if (canonical.has(i)) return canonical.get(i);
+          const v = i * 3, w = i * 4;
+          let key = `${Math.round(P[v] * 1e4)},${Math.round(P[v + 1] * 1e4)},${Math.round(P[v + 2] * 1e4)}`;
+          for (let k = w; k < w + 4; k++) if (sw[k]) key += `|${si[k]}:${sw[k]}`;
+          const original = seen.get(key) ?? i;
+          seen.set(key, original); canonical.set(i, original);
+          return original;
+        });
         let res = welded;
         if (gr.count > 300) {
           // the simplifier needs a buffer of unique positions: compact, simplify, then map back
           const local = new Map(), back = [], uniq = [];
           const cidx = new Uint32Array(welded.map(i => { let l = local.get(i); if (l === undefined) { l = back.length; local.set(i, l); back.push(i); uniq.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); } return l; }));
           const target = Math.max(3, Math.floor(gr.count * lod / 3) * 3);
-          const [r] = MeshoptSimplifier.simplify(cidx, new Float32Array(uniq), 3, target, lod < 0.2 ? 0.08 : 0.03, []);
+          const [r] = MeshoptSimplifier.simplify(cidx, new Float32Array(uniq), 3, target, lod < 0.2 ? 0.08 : 0.03, ['LockBorder']);
           res = Array.from(r, l => back[l]);
         }
         ng.push({ slot: gr.slot, start: out.length, count: res.length }); for (const x of res) out.push(x);
@@ -204,7 +211,7 @@ export async function buildPerson(spec) {
   const Mat = hero ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
   const mats = [
     new Mat({ name: 'skin', color: skinC, roughness: 0.55 }),
-    new Mat({ name: 'cloth', map: merged.maps.cloth?.map ? greyMap(merged.maps.cloth.map) : null, normalMap: merged.maps.cloth?.normalMap ?? null, vertexColors: true, color: new THREE.Color(1, 1, 1).multiplyScalar(spec.uniform ? 1.05 : hero ? 1.75 : 2.1), roughness: 0.93 }),
+    new Mat({ name: 'cloth', map: !spec.uniform && merged.maps.cloth?.map ? greyMap(merged.maps.cloth.map) : null, normalMap: merged.maps.cloth?.normalMap ?? null, vertexColors: true, color: new THREE.Color(1, 1, 1).multiplyScalar(spec.uniform ? 1.05 : hero ? 1.75 : 2.1), roughness: 0.93 }),
     new Mat({ name: 'hair', map: merged.maps.hair?.map ?? null, normalMap: merged.maps.hair?.normalMap ?? null, color: hairC.clone().multiplyScalar(1.5), roughness: 0.45 }),
     new Mat({ name: 'brows', color: hairC, roughness: 0.6 }),
     new Mat({ name: 'eyes', map: merged.maps.eyes?.map ?? null, roughness: 0.25 }),
