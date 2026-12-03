@@ -183,7 +183,7 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
     root.add(barricade(sx * 30.3, -36.9, sx * 30.3, -42.7, S));          // the side street past the last shop
     root.add(barricade(sx * 30.3, -42.7, sx * 14.0, -42.7, S));          // across the street behind the last shop
     root.add(barricade(sx * 14.0, -42.7, sx * 14.0, -40.6, S));          // and up to the Justice Building's back corner
-    S(sx * 30.6, 31, 0.6, 6.5, { h: 2, tag: 'the corner of the shop row' }); // close the gap where the row meets the road
+    root.add(barricade(sx * 24, 33.5, sx * 31.2, 33.5, S)); // close the lane between the corner terrace and the grain or mining office
     // the alleys between the shops are barricaded across their mouths; behind the shop fronts a continuous line
     // (inside the buildings) makes sure no gap is missed
     for (const z of [-26.5, -13, 1, 15, 28.5]) root.add(barricade(sx * 29.8, z - 1.3, sx * 29.8, z + 1.3, S));
@@ -286,7 +286,6 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
       statics.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, m, b), 10, 0.01, 4), wireMat));
     }
   }
-  const clutter = ['Barrel_01', 'wooden_crate_01', 'wooden_bucket_01', 'metal_trash_can', 'wicker_basket_01', 'painted_wooden_bench', 'wooden_stool_01'];
   const placed = new Map();
   const place = async (name, x, z, ry = 0, solid = 0.5) => {
     if (!placed.has(name)) placed.set(name, await prop(name));
@@ -299,8 +298,8 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
   for (const h of houses) {
     if (!VARIANT[h.v].porch) continue;
     const side = h.position.x < 0 ? -1 : 1;
-    const px = h.position.x - side * 3.6, pz = h.position.z + (rnd() - 0.5) * 3;
-    await place(clutter[(rnd() * 3) | 0], px, pz, rnd() * 6);
+    const px = h.position.x - side * (VARIANT[h.v].d / 2 + 0.55), pz = h.position.z + VARIANT[h.v].w / 2 - 0.45;
+    await place(h.v === 'b' ? 'Barrel_01' : 'wooden_bucket_01', px, pz, 0);
     if (rnd() < 0.5) await place('painted_wooden_bench', h.position.x - side * 3.4, h.position.z - side * 1.8, side < 0 ? Math.PI / 2 : -Math.PI / 2);
   }
   // the square: crates and barrels outside shops, a bench under each lamp
