@@ -24,7 +24,6 @@ export class Player {
     this.camPos = new THREE.Vector3();
     this.lookAt = new THREE.Vector3();
     this.vel = new THREE.Vector3();
-    this.stepTimer = 0;
     this.onStep = null;
     this.lookLimit = null; // {yaw, range} for locked mode
   }
@@ -54,7 +53,7 @@ export class Player {
       }
     } else inp.consumeLook();
 
-    let moving = false;
+    let moving = false, fast = false, phaseBefore;
     if ((this.mode === 'free' || this.mode === 'guided') && !cameraOwned) {
       const ax = inp.axis();
       const run = this.mode === 'free' && inp.held('sprint');
@@ -78,15 +77,19 @@ export class Player {
       if (this.leash) this.leash(p);
       if (moving) a.targetYaw = Math.atan2(this.vel.x, this.vel.z);
       a.externalMotion = moving;
-      const fast = this.vel.length() > this.walkSpeed * 1.25;
+      fast = this.vel.length() > this.walkSpeed * 1.25;
       a.play(moving ? (fast ? 'jog' : 'walk') : 'idle', 0.25, { speed: moving ? (fast ? this.vel.length() / 2.6 : Math.max(0.6, this.vel.length() / 1.3)) : 1 });
-      if (moving) {
-        this.stepTimer -= dt * (this.vel.length() / (fast ? 1.6 : 1.1));
-        if (this.stepTimer <= 0) { this.stepTimer = 0.5; this.onStep?.(fast); }
-      }
+      if (moving) phaseBefore = a.progress();
       this.world.updateZones(p, p.y);
     }
     a.update(dt, this.world);
+    if (moving) {
+      // Walk_Loop lands on the heel at phase 0; Jog_Fwd_Loop lands on the forefoot at 0.04.
+      // The opposite foot follows half a cycle later. Compare across the actual mixer update.
+      const plant = fast ? 0.04 : 0, phase = a.progress();
+      const halfStep = p => Math.floor((p - plant) * 2);
+      if (halfStep(phaseBefore) !== halfStep(phase + (phase < phaseBefore ? 1 : 0))) this.onStep?.(fast);
+    }
 
     if (!cameraOwned) this.#camera(dt);
   }

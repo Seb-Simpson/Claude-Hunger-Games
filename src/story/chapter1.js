@@ -24,6 +24,10 @@ export async function chapterOne(game, { skipTo } = {}) {
   const S = game.state;
   const first = S.name.split(' ')[0];
 
+  // The distant forest is geometry. A sky-only panorama leaves its light and haze to the scene.
+  await renderer.setSky(import.meta.env.BASE_URL + 'assets/hdri/kloofendal_48d_partly_cloudy_puresky_2k.hdr',
+    { intensity: MOOD.outdoor.env, rotation: -1.67 });
+
   // ── Cast ──────────────────────────────────────────────────────────────────
   game.loadProgress?.(0.05, 'Waking the household');
   const me = await game.spawn({ hero: true, sex: 'f', outfit: 'Peasant', hair: 'Hair_Long', cloth: 0x6b6455, cloth2: 0x4d4f46, skin: SKIN[2], hairColor: HAIR[1], scale: 0.97 }, 0, 0);
@@ -98,6 +102,8 @@ export async function chapterOne(game, { skipTo } = {}) {
     me.position.set(hx + 3.0, L.home.floor, hz - 1.44); me.setYaw(Math.PI / 2); player.faceCamera(-Math.PI / 2, 0.18);
     mother.position.set(hx - 2.5, L.home.floor, hz + 1.9); mother.setYaw(-0.5); mother.play('interact'); mother.rest = 'idle';
     sitNear(wren, game.scene, hx + 0.2, hz + 1.62, { face: [hx + 0.65, hz + 0.75] }); // on the stool by the table, turned to the room
+    // The room's first visibility pass uses world bounds, including the newly seated mesh.
+    wren.object.updateMatrixWorld(true);
     // outside, a neighbour is already on the road with a bucket: the Seam is awake
     const neighbour = await game.spawn(game.resident(rnd, { sex: 'f' }), -2.6, 127, Math.PI);
     neighbour.walkTo([[-2.8, 118], [-2.4, 104]], { speed: 0.75 });
@@ -116,7 +122,7 @@ export async function chapterOne(game, { skipTo } = {}) {
     d.handheld = 0.4;
     await d.say(MOTHER, `“I let out the hem of my blue dress last night. It's on your bed, ${first}.”`);
     mother.play('idle');
-    await d.shot({ ...d.on(wren, { dist: 1.4, side: 0.5, height: 0.42, look: -0.22, fov: 40 }), duration: 0 }); // on Wren at her stool, over the table
+    await d.shot({ ...d.on(wren, { dist: 0.98, side: -0.28, height: 0.12, look: 0.045, fov: 39, clear: true }), duration: 0 }); // on Wren at her stool, over the table
     await d.say(SISTER, '“It\'s my first reaping. My name\'s only in once. That\'s nothing, right?”');
     const c = await d.choose('', [
       { label: '“Once is nothing. They won\'t pick you.”', detail: 'Reassure her.', fx: () => (S.flags.reassured = true) },
@@ -143,12 +149,15 @@ export async function chapterOne(game, { skipTo } = {}) {
     S.flags.blueDress = true;
     await d.fade(0, 0.8);
     await d.begin({ letterbox: true });
-    await d.shot({ from: [L.home.x + 0.5, 1.5, L.home.z + 0.6], look: [me.position.x, 1.35, me.position.z], duration: 0, fov: 38 });
-    mother.walkTo([[me.position.x + 0.55, me.position.z + 0.35]]).then(() => mother.face(me.position.x, me.position.z));
+    const portrait = me.head.getWorldPosition(new THREE.Vector3());
+    await d.shot({ from: [L.home.x + 0.45, portrait.y + 0.1, L.home.z + 0.45], look: portrait, duration: 0, fov: 34 });
+    mother.walkTo([[me.position.x + 0.39, me.position.z + 0.26]]).then(() => mother.face(me.position.x, me.position.z));
     await d.wait(1.6);
-    me.face(mother.position.x, mother.position.z);
+    me.setYaw(yawTo(me, mother.position.x, mother.position.z));
     // her hand to the side of your head, and it stays there
-    mother.gesture('reach', { dur: 3.2, target: me.position.clone().add(new THREE.Vector3(0, 1.52, 0)) });
+    const ear = me.head.getWorldPosition(new THREE.Vector3());
+    ear.add(new THREE.Vector3(Math.cos(me.yaw) * 0.09, 0.11, -Math.sin(me.yaw) * 0.09));
+    mother.gesture('tuckHair', { dur: 3.2, target: ear });
     await d.say(MOTHER, '“There.” She tucks a loose strand behind your ear. Her hand stays a moment longer than it needs to.');
     await d.end();
     ui.objective('The Seam', 'Walk to the square with your family.');
@@ -237,7 +246,7 @@ export async function chapterOne(game, { skipTo } = {}) {
     await d.wait(5);
     { // the platform camera pans from the crowd to the stage while the line plays
       const cam = game.d12.platformCam; const from = cam.rotation.y, to = cam.userData.aim; let t = 0;
-      const pan = dt => { t += dt; const k = Math.min(1, Math.max(0, (t - 2.2) / 1.6)); cam.rotation.y = from + (to - from) * k * k * (3 - 2 * k); if (k >= 1) game.tickers.delete(pan); };
+      const pan = dt => { if (t < 1.8 && t + dt >= 1.8) audio.sfx('cough'); t += dt; const k = Math.min(1, Math.max(0, (t - 2.2) / 1.6)); cam.rotation.y = from + (to - from) * k * k * (3 - 2 * k); if (k >= 1) game.tickers.delete(pan); };
       game.tickers.add(pan);
     }
     await d.say('', 'Thousands of people, and almost no sound. Someone coughs. A camera on the platform swivels toward the stage.', { duration: 5 });
@@ -256,13 +265,15 @@ export async function chapterOne(game, { skipTo } = {}) {
     // Capitol broadcast: a slow crane down over the crowd onto the stage
     d.shot({ from: [0, 22, 34], to: [0, 7.5, 6], look: [0, 4, -18], lookTo: [0, 3.2, -18], duration: 11, fov: 40, fovTo: 34 });
     game.setFeed([0, 9, 10], [0, 3, -18], 30);
-    st.mayor.walkTo([[2.2, -20.4], [0.4, -17.3]]).then(() => { st.mayor.setYaw(0); st.mayor.play('talk'); });
-    await d.wait(5.5);
+    const atMic = [L.lectern.x, L.lectern.speakerZ];
+    await Promise.all([st.mayor.walkTo([[2.2, -20.4], atMic]), d.wait(5.5)]);
+    st.mayor.position.x = atMic[0]; st.mayor.position.z = atMic[1];
+    st.mayor.setYaw(0); st.mayor.play('talk');
     audio.micTap();
     await d.wait(1.6);
     await d.say('Mayor', '“Out of the ashes of what was once called North America rose Panem: a shining Capitol, ringed by thirteen districts.”', { duration: 5.5 });
-    await d.shot({ from: [3.2, 3.4, -11.5], look: [0.4, 3.2, -17.3], duration: 0, fov: 30 });
-    game.setFeed([2, 3.4, -12], [0.4, 3.1, -17.3], 26);
+    await d.shot({ from: [3.2, 3.4, -11.5], look: [atMic[0], 3.2, atMic[1]], duration: 0, fov: 30 });
+    game.setFeed([2, 3.4, -12], [atMic[0], 3.1, atMic[1]], 26);
     await d.say('Mayor', '“Then came the Dark Days. The uprising. Thirteen was destroyed. And from the Treaty of Treason, the Hunger Games.”', { duration: 5.5 });
     await d.say('Mayor', '“A time for repentance, and a time for thanks.”', { duration: 3.2 });
     // the past victors' chair is empty except for one man who doesn't look up
@@ -273,6 +284,7 @@ export async function chapterOne(game, { skipTo } = {}) {
     st.escort.walkTo([[-2.2, -20.4], [0, -17.3]]).then(() => { st.escort.setYaw(0); st.escort.play('talk'); });
     await d.shot({ from: [-1.2, 3.2, -12.6], to: [-0.8, 3.25, -13.4], look: [0, 3.1, -17.3], duration: 5, fov: 30 });
     await d.say('Escort', '“Happy Hunger Games! And may the odds be ever in your favour!”', { duration: 3.8 });
+    audio.music?.stop(0);
     audio.ripple(0.15, 2);
     await d.say('Escort', '“As always: ladies first!”', { duration: 2.4 });
     // the walk to the girls' ball
@@ -284,7 +296,7 @@ export async function chapterOne(game, { skipTo } = {}) {
     audio.setBeds({ crowd: 0, wind: 0.35 }, 2); audio.heartbeat(true, 72);
     st.escort.play('interact', 0.2, { once: true });
     await d.wait(3.2);
-    d.setBroadcast(true);
+    d.setBroadcast(true, undefined, { fanfare: false });
     st.escort.walkTo([[-2.4, -17.4], [0, -17.3]]).then(() => { st.escort.setYaw(0); st.escort.play('pickUp', 0.3, { once: true }); });
     await d.shot({ from: [0.6, 3.1, -14.8], look: [0, 3.05, -17.3], duration: 4.8, fov: 28 });
     audio.micTap();
@@ -315,7 +327,7 @@ export async function chapterOne(game, { skipTo } = {}) {
   }
 
   async function walk() {
-    audio.music?.stop(0.3); audio.music?.reaping();
+    audio.music?.stop(0.3); // the walk to the stage is silent: the crowd, your footsteps, nothing else (playtest note)
     const st = crowd.stage;
     d.end();
     d.shock(0.55, 1);
@@ -538,7 +550,7 @@ function corridor(points, width) {
 
 export const MOOD = {
   // District 12: drained, coal-toned, teal in the shadows and a weak gold in the light, haze lying low
-  outdoor: { fog: [0xa59d8e, 90, 760], sun: [0xffdcb8, 3.0], sunDir: [-0.5, 0.62, 0.6], env: 0.6, bg: 0.85, exposure: 0.95, saturation: 0.78, contrast: 1.08, vignette: 0.38, bloom: 0.22,
+  outdoor: { fog: [0xb4aa98, 65, 300], sun: [0xffdcb8, 3.0], sunDir: [-0.43, 0.74, 0.51], env: 0.6, bg: 0.85, exposure: 0.95, saturation: 0.78, contrast: 1.08, vignette: 0.38, bloom: 0.22,
     lift: [0.010, 0.010, 0.010], gain: [1.03, 1.0, 0.96], shadowTint: [-0.004, 0.004, 0.012], highlightTint: [0.022, 0.012, -0.004], bleach: 0.16,
     haze: 0xb4aa98, hazeDensity: 0.0013, hazeHeight: -2, hazeFalloff: 0.05, rays: 0.35, scatter: 0.45 },
   indoor: { fog: [0x6b6152, 20, 200], sun: [0xffdcb0, 2.6], sunDir: [0.75, 0.45, -0.45], env: 0.2, bg: 0.85, exposure: 1.2, saturation: 0.8, contrast: 1.1, vignette: 0.5, bloom: 0.38,

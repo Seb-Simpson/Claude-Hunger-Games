@@ -1,0 +1,16 @@
+[
+  {"until": "document.querySelector('.subtitle')?.innerText.includes('first reaping')", "max": 100},
+  {"eval": "const wren = game.actors.find(a => a.name === 'Wren'); if (!wren.object.getObjectByName('person').visible) throw Error('Seated Wren was culled');"},
+  {"shot": "wren"},
+  {"until": "!document.querySelector('.choices').classList.contains('hidden')"},
+  {"choose": 1},
+  {"shot": "wren-reply"},
+  {"until": "game.player.mode==='free' && !game.director.active"},
+  {"eval": "__qa.autopilot()"},
+  {"until": "document.querySelector('.subtitle')?.innerText.includes('strand')", "max": 100},
+  {"adv": 1},
+  {"log": "(() => { const m = game.actors.find(a => a.name === 'Mother'), ear = m.g.target; return Object.fromEntries(['hand_r','index_03_r','middle_03_r','ring_03_r','pinky_03_r'].map(name => [name, m.bones[name].getWorldPosition(ear.clone()).distanceTo(ear)])); })()", "label": "Hand and fingertip distances from the ear (m)"},
+  {"shot": "ear"},
+  {"shot": "window", "cam": {"from": [-13.3, 1.74, 122.4], "look": [-15.4, 1.78, 122.55]}},
+  {"shot": "privacy-wire", "cam": {"from": [-13.3, 1.65, 122.7], "look": [-14.4, 2.09, 121.2]}}
+]

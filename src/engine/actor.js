@@ -56,6 +56,15 @@ const POSES = {
   },
   // knife and fork: forearms dip to the plate and the right hand comes up to the mouth every couple of seconds
   eat: (t, A) => { const k = Math.max(0, Math.sin(t * 2.4)) ** 2; return { r: [A.f(0.55).add(A.u(-0.75)).add(A.r(0.25)), A.f(0.95 - 0.7 * k).add(A.u(-0.25 + 1.15 * k)).add(A.r(-0.35 * k))], l: [A.f(0.55).add(A.u(-0.75)).add(A.r(-0.25)), A.f(0.95).add(A.u(-0.3)).add(A.r(0.15))] }; },
+  // Use the rig's existing two-bone solve to keep the hand at the ear while the elbow hangs down.
+  tuckHair: (t, A, g) => {
+    const shoulder = A.shoulder('r'), elbow = A.elbow('r');
+    // The arm solver places the wrist. Allow for the open hand so the fingertips meet the hair.
+    g.wristOffset ??= A.f(-0.16).add(A.r(0.085)).add(A.u(-0.075));
+    const wrist = g.target.clone().add(g.wristOffset);
+    const bend = ik(shoulder, wrist, elbow.distanceTo(shoulder), A.hand('r').distanceTo(elbow), A.u(-1));
+    return { r: [bend.clone().sub(shoulder), wrist.sub(bend)], open: ['r'] };
+  },
   // a glass held up at eye level and turned slowly in the light
   inspect: (t, A) => ({ r: [A.f(0.45).add(A.u(-0.65)).add(A.r(0.35)), A.f(0.55).add(A.u(0.85)).add(A.r(-0.2 + 0.08 * Math.sin(t * 1.3)))] }),
   wave: (t, A) => ({ r: [A.f(0.25).add(A.u(0.85)).add(A.r(0.45)), A.u(1).add(A.r(0.35 * Math.sin(t * 7)))], open: ['r'] }),
@@ -142,6 +151,11 @@ export class Actor {
     }
     // an open hand (offering, waving, reaching): fingers ease out of the clip's grip toward the relaxed rest pose
     for (const side of pose.open || []) for (const f of this.fingers[side]) f.quaternion.slerp(f.userData.rest, g.w * 0.6);
+    if (g.name === 'tuckHair' && g.w === 1) {
+      // Account for the open hand's changing angle as the elbow bends.
+      const finger = B.middle_03_r.getWorldPosition(new THREE.Vector3());
+      g.wristOffset.addScaledVector(g.target.clone().sub(finger), Math.min(1, dt * 12)).clampLength(0, 0.24);
+    }
   }
 
   /**

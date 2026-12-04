@@ -48,7 +48,7 @@ export function numberPatch(actor, n) {
   g.fillStyle = '#7a1f28'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#e9e2d6'; g.lineWidth = 5; g.strokeRect(7, 7, 114, 114);
   g.fillStyle = '#f4efe6'; g.font = '800 78px "Helvetica Neue", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(n), 64, 70);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.17), new THREE.MeshStandardMaterial({ map: t, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.17), new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 }));
   m.userData.qaIgnore = true; // part of a person, not scenery
   const bone = actor.bones.spine_03 || actor.bones.spine_02; if (!bone) return null;
   // measure where the back is: just behind the spine bone, facing backward, upright
@@ -99,7 +99,7 @@ export class TributeDrill {
       case 'kneel': {
         const c = this.gym.stations[r.at].face;
         // the fire: kneeling round the pit; snares: two at the table (standing), one kneeling at the demo snare
-        const spots = r.at === 'fire' ? [[-0.95, 0.55, 0, 0], [0.95, 0.55, 0, 0], [0.0, -0.95, 0, 0]] : [[-0.85, 1.0, -0.85, 0], [0.8, 1.0, 0.8, 0], [1.85, 0.55, 1.75, -0.1]];
+        const spots = r.at === 'fire' ? [[-1.15, 0.6, 0, 0], [1.15, 0.6, 0, 0], [0.0, -1.3, 0, 0]] /* outside the pit's stone rim */ : [[-0.85, 1.0, -0.85, 0], [0.8, 1.0, 0.8, 0], [1.85, 0.55, 1.75, -0.1]];
         const [ox, oz, fx, fz] = spots[r.slot]; return { at: [c.x + ox, c.z + oz], face: [c.x + fx, c.z + fz] };
       }
       case 'study': { const c = this.gym.stations.plants.face; const [ox, oz] = [[-1.0, 1.05], [0.95, 1.05], [1.75, 0.45]][r.slot]; return { at: [c.x + ox, c.z + oz], face: [c.x + ox * 0.5, c.z] }; }
@@ -175,7 +175,7 @@ export class TributeDrill {
   async collect(s) {
     this.phase = 'collect';
     const T = s.target, mine = () => this.sys.pickups.filter(k => this.sys.projectiles.some(p => p.mesh === k.mesh && p.owner === this.f));
-    const front = [T.center.x + (Math.random() - 0.5) * 0.6, T.center.z + 0.9];
+    const front = [T.center.x + (this.rec.slot - 1) * 0.75, T.center.z + 0.9]; // each to their own side of the target, not into each other
     await this.a.walkTo([front], { speed: 1.5 });
     if (!this.on) return;
     this.a.face(T.center.x, T.center.z); this.a.play('pickUp', 0.2, { once: true, speed: 1.2, restart: true });

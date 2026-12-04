@@ -3,6 +3,7 @@ import { prop, box, plane, flat, signTexture, pbr, built, builtInstances, seat, 
 import { solidFor, restOn } from '../engine/furniture.js';
 import { mergeStatic } from '../engine/merge.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { noise } from './landscape.js';
 import { M, ropeLine, banner, sealTexture, scatter } from './builders.js';
 
 /**
@@ -19,6 +20,7 @@ export const L = {
   square: { x0: -30, x1: 30, z0: -42, z1: 33 },
   justice: { x: 0, z: -33, w: 28, d: 16, h: 11 },
   stage: { x0: -9, x1: 9, z0: -21.8, z1: -15.5, top: 1.6 },
+  lectern: { x: 0, z: -16.4, speakerZ: -17.04 },
   stairs: { x: 0, w: 3.2, z0: -15.5, z1: -12.2 },
   pens: { front: -11, row: 2.9, aisle: 1.4, outer: 14, ages: [18, 17, 16, 15, 14, 13, 12] },
   signin: { girls: [-5, 16], boys: [5, 16] },
@@ -38,7 +40,10 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
   // ── Ground ───────────────────────────────────────────────────────────────
   const sq = L.square;
   // ground layers fade into each other at their edges (no hard seams between cobbles, road and packed earth)
-  const outer = plane(600, 600, pbr('brown_mud_dry', { size: 6, color: 0x8a8270 }), { y: 0 }); statics.add(outer);
+  const earth = pbr('brown_mud_dry', { size: 6, color: 0x8a8270 }).clone();
+  earth.vertexColors = true;
+  const outer = new THREE.Mesh(groundGeometry(600, 600, 0, 0, 5), earth);
+  outer.receiveShadow = true; statics.add(outer);
   root.add(feathered(46, L.road.z1 - L.road.z0 + 12, pbr('gravel_road', { size: 4, color: 0x9a9080 }), 0, (L.road.z0 + L.road.z1) / 2 + 2, 0.004, 6));
   root.add(feathered(L.road.w + 3, L.road.z1 - L.road.z0 + 10, mats.dirt, L.road.x, (L.road.z0 + L.road.z1) / 2 - 2, 0.008, 2.2));
   root.add(feathered(sq.x1 - sq.x0 + 4, sq.z1 - sq.z0 + 4, mats.cobble, (sq.x0 + sq.x1) / 2, (sq.z0 + sq.z1) / 2, 0.012, 2.5));
@@ -62,8 +67,20 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
     for (let i = 0; i < 6; i++) S(-6 + i * 2.4, J.z + J.d / 2 + 2.6, 0.95, 0.95, { y: L.stage.top, h: 9 });
     // banners hang between the columns, over the stage backdrop, and between the outer windows
     const seal = sealTexture();
-    for (const x of [-4.8, 4.8]) { const b = banner(seal, 2.0, 5.2); b.position.set(x, 6.4, J.z + J.d / 2 + 2.95); dyn.add(b); }
-    for (const x of [-9.7, 9.7]) { const b = banner(seal, 0.95, 4.2); b.position.set(x, 7.4, J.z + J.d / 2 + 0.2); dyn.add(b); }
+    const iron = flat(0x39332c, { metalness: 0.6 });
+    for (const [offset, width, height, y, depth, span] of [
+      [4.8, 2, 5.2, 6.4, 2.95, 2.4], [9.7, 0.95, 4.2, 7.4, 0.2, 1.1],
+    ]) {
+      for (const x of [-offset, offset]) {
+        const z = J.z + J.d / 2 + depth, head = y + height / 2;
+        const cloth = banner(seal, width, height);
+        cloth.position.set(x, y, z); dyn.add(cloth);
+        statics.add(box(span + 0.08, 0.065, 0.08, iron, { x, y: head, z }));
+        for (const end of [-1, 1]) {
+          statics.add(box(0.08, 0.12, 0.42, iron, { x: x + end * span / 2, y: head, z: z - 0.18 }));
+        }
+      }
+    }
   }
   progress(0.2);
 
@@ -104,12 +121,16 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
   }
   // the lectern, with the Capitol seal on its front and a gooseneck microphone bent toward whoever speaks
   {
-    const g = new THREE.Group(); g.position.set(0, L.stage.top, -16.4);
+    const g = new THREE.Group(); g.position.set(L.lectern.x, L.stage.top, L.lectern.z);
     g.add(await built('lectern'));
     const sealPlate = new THREE.Mesh(new THREE.CircleGeometry(0.17, 32), new THREE.MeshStandardMaterial({ map: sealTexture({ w: 256, h: 256, text: '' }), roughness: 0.45, metalness: 0.3 }));
     sealPlate.position.set(0, 0.83, 0.29); g.add(sealPlate);
-    const mic = await built('microphone', { shadows: false }); mic.rotation.y = Math.PI; mic.position.set(0, 1.25, 0.2); g.add(mic);
-    root.add(g); S(0, -16.4, 1, 0.7, { y: L.stage.top, h: 1.2 });
+    const mic = await built('microphone', { shadows: false });
+    mic.rotation.set(-0.26, Math.PI, 0);
+    mic.position.set(0, 1.145, -0.17);
+    mic.scale.y = 0.78; // shortened stand on the sloping desk puts the grille at mouth height
+    g.add(mic);
+    root.add(g); S(L.lectern.x, L.lectern.z, 1, 0.7, { y: L.stage.top, h: 1.2 });
   }
   // dignitaries' chairs at the back of the stage, in front of the portico columns
   const chairPos = [[-6.5, -21.15], [-2.2, -21.15], [2.2, -21.15], [6.5, -21.15]];
@@ -122,7 +143,7 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
     ['MERCHANT GOODS', 36, -20, -Math.PI / 2, 'shop_c'], ['POST & TELEGRAPH', 36, -6, -Math.PI / 2, 'shop_a'], ['HARDWARE', 36, 8, -Math.PI / 2, 'shop_b'],
     ['SWEET SHOP', -36, 22, Math.PI / 2, 'shop_c'], ['TAILOR', 36, 22, -Math.PI / 2, 'shop_d'],
     ['MINING OFFICE', -18, 38.5, Math.PI, 'shop_c'], ['GRAIN STORE', 18, 38.5, Math.PI, 'shop_a'],
-    ['', -21, -42, 0, 'shop_b'], ['', 21, -42, 0, 'shop_d'],
+    ['HABERDASHERY', -21, -42, 0, 'shop_b'], ['IRONMONGER', 21, -42, 0, 'shop_d'],
   ];
   for (const v of ['shop_a', 'shop_b', 'shop_c', 'shop_d']) {
     const mine = shops.filter(s => s[4] === v);
@@ -131,9 +152,8 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
   for (const [name, x, z, ry] of shops) {
     const w = 12, d = 10;
     S(x, z, Math.abs(Math.sin(ry)) > 0.5 ? d : w, Math.abs(Math.sin(ry)) > 0.5 ? w : d, { h: 7 });
-    if (!name) continue;
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(9, 0.62), new THREE.MeshStandardMaterial({ map: signTexture(name, { w: 1024, h: 72, size: 50, bg: '#e4d8bd', fg: '#2a2219', border: false }), roughness: 0.8 }));
-    sign.position.set(x + Math.sin(ry) * 5.115, 3.3, z + Math.cos(ry) * 5.115); sign.rotation.y = ry; statics.add(sign);
+    sign.position.set(x + Math.sin(ry) * 5.102, 3.3, z + Math.cos(ry) * 5.102); sign.rotation.y = ry; statics.add(sign);
   }
   // continuous facades fill the gaps so the square reads as enclosed
   // plain brick terraces close the corners, so the square reads as enclosed
@@ -234,12 +254,18 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
   for (const [x, z] of Object.values(L.signin)) {
     const t = await prop('WoodenTable_03'); t.position.set(x, 0, z); statics.add(t); S(x, z, 1.5, 0.8, { h: 0.9 });
     const c = await prop('wooden_stool_02'); c.position.set(x, 0, z - 0.75); statics.add(c);
-    const ty = 0.83;
-    root.add(box(0.62, 0.025, 0.44, flat(0x2a2620, { roughness: 0.7 }), { x: x - 0.15, y: ty, z: z - 0.05 }));
+    const ty = new THREE.Box3().setFromObject(t).max.y + 0.0125;
+    root.add(box(0.62, 0.025, 0.44, flat(0x2a2620, { roughness: 0.7 }), { x: x - 0.18, y: ty, z: z - 0.05 }));
     const pages = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 0.4), new THREE.MeshStandardMaterial({ map: ledgerTexture(), roughness: 0.9 }));
-    pages.rotation.x = -Math.PI / 2; pages.position.set(x - 0.15, ty + 0.016, z - 0.05); root.add(pages);
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.4), new THREE.MeshStandardMaterial({ map: signTexture(['REGISTRATION', x < 0 ? 'FEMALE · AGES 12–18' : 'MALE · AGES 12–18'], { w: 700, h: 200, size: 70, bg: '#ede5d3', fg: '#28231c' }), roughness: 0.9 }));
-    sign.position.set(x, 0.62, z + 0.46); root.add(sign);
+    pages.rotation.x = -Math.PI / 2; pages.position.set(x - 0.18, ty + 0.016, z - 0.05); root.add(pages);
+    const stand = new THREE.Group();
+    stand.position.set(x + 0.40, 0, z + 0.12);
+    const wood = flat(0x52402f);
+    stand.add(box(0.50, 0.025, 0.15, wood, { y: 0.0125 }));
+    stand.add(box(0.48, 0.17, 0.025, wood, { y: 0.11 }));
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.47, 0.16), new THREE.MeshStandardMaterial({ map: signTexture(['REGISTRATION', x < 0 ? 'FEMALE · AGES 12–18' : 'MALE · AGES 12–18'], { w: 700, h: 200, size: 70, bg: '#ede5d3', fg: '#28231c' }), roughness: 0.9 }));
+    sign.position.set(0, 0.11, 0.013); stand.add(sign);
+    restOn(stand, t); statics.add(stand);
   }
   // queue rails funnel arrivals from the road to the tables
   for (const sx of [-1, 1]) {
@@ -315,20 +341,23 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
   // bunting across the square: cloth pennants in Capitol red and gold, put up for the broadcast
   {
     const pg = await loadPennant();
-    const strings = [];
-    for (const z of [-2, 14]) strings.push([new THREE.Vector3(-26, 7.4, z), new THREE.Vector3(26, 7.4, z), 1.6]);
-    for (const x of [-20, 20]) strings.push([new THREE.Vector3(x, 7.0, -24.5), new THREE.Vector3(x, 7.0, 30), 1.4]);
+    // Tie each span into the upper brickwork, clear of the screen rigs at z = -19.
+    const strings = [-6, 8].map(z => {
+      for (const x of [-30.94, 30.94]) {
+        statics.add(box(0.16, 0.2, 0.16, flat(0x40392e), { x, y: 5.9, z }));
+      }
+      return [new THREE.Vector3(-30.86, 5.9, z), new THREE.Vector3(30.86, 5.9, z), 1.6];
+    });
     const total = strings.length * 48;
     const flags = new THREE.InstancedMesh(pg, new THREE.MeshStandardMaterial({ roughness: 0.95, side: THREE.DoubleSide }), total);
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(); let k = 0;
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), along = new THREE.Vector3(1, 0, 0); let k = 0;
     for (const [a, b, sag] of strings) {
       const mid = a.clone().lerp(b, 0.5); mid.y -= sag;
       const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
       statics.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 30, 0.008, 4), flat(0x1a1714)));
-      const dir = b.clone().sub(a).normalize(), yaw = Math.atan2(dir.x, dir.z) - Math.PI / 2;
       for (let i = 0; i < 48; i++) {
-        const p = curve.getPoint((i + 0.5) / 48);
-        q.setFromEuler(e.set((Math.random() - 0.5) * 0.25, yaw, (Math.random() - 0.5) * 0.1));
+        const t = (i + 0.5) / 48, p = curve.getPoint(t);
+        q.setFromUnitVectors(along, curve.getTangent(t));
         flags.setMatrixAt(k, m4.compose(p, q, new THREE.Vector3(0.8, 0.8, 0.8)));
         flags.setColorAt(k++, new THREE.Color(i % 2 ? 0x8e2a22 : 0xc8a25a));
       }
@@ -350,6 +379,24 @@ export async function buildDistrict12(scene, world, progress = () => {}) {
   return { root, balls, screens, home, hall, mats, station, chimneys, platformCam, stageGates, barricadePosts };
 }
 
+// Broad coal-dust patches run across material boundaries. Slightly distort the metre UVs
+// so the same cracks and stones don't line up in rows under the player's feet.
+function groundGeometry(w, d, x, z, spacing = 1.5) {
+  const geo = new THREE.PlaneGeometry(w, d, Math.ceil(w / spacing), Math.ceil(d / spacing));
+  geo.rotateX(-Math.PI / 2);
+  const { position, uv } = geo.attributes, colours = [];
+  geo.setAttribute('uv1', uv.clone());
+  for (let i = 0; i < position.count; i++) {
+    const px = x + position.getX(i), pz = z + position.getZ(i);
+    const patch = noise(px / 11, pz / 11), streak = noise(px / 3.6, pz / 8);
+    const dust = THREE.MathUtils.smoothstep(patch + 0.4 * streak, -0.45, 0.5);
+    colours.push(1 - 0.56 * dust, 1 - 0.53 * dust, 1 - 0.48 * dust);
+    uv.setXY(i, px + 1.4 * noise(px / 7, pz / 7), -pz + 1.4 * noise(px / 7 + 23, pz / 7));
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+  return geo;
+}
+
 /** A ground layer whose edges fade out over `feather` metres, so it blends into whatever is under it. */
 function feathered(w, d, mat, x, z, y, feather) {
   const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
@@ -365,9 +412,8 @@ function feathered(w, d, mat, x, z, y, feather) {
   const alpha = new THREE.CanvasTexture(c);
   const m = mat.clone(); m.alphaMap = alpha; m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -1 - y * 100;
   // the alpha map spans the whole plane once while the colour maps keep tiling in metres
-  const geo = new THREE.PlaneGeometry(w, d); const uv = geo.attributes.uv; geo.setAttribute('uv1', uv.clone());
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w, uv.getY(i) * d);
-  geo.rotateX(-Math.PI / 2);
+  m.vertexColors = true;
+  const geo = groundGeometry(w, d, x, z);
   alpha.channel = 1; // sample the alpha with the second (whole-plane) UV set
   const mesh = new THREE.Mesh(geo, m); mesh.position.set(x, y, z); mesh.receiveShadow = true; mesh.renderOrder = Math.round(y * 1000) - 20;
   return mesh;
@@ -445,15 +491,18 @@ async function buildHome(root, world) {
   world.floor(H.x, H.z, 7.2, 6, F);
   world.floor(H.x + 4.35, H.z + 0.45, 1.5, 3.72, 0.35); // porch
   world.floor(H.x + 5.45, H.z + 0.8, 1.1, 0.7, 0.35, { ry: -Math.PI / 2, rise: 0.35 }); // porch steps
-  // a faded curtain on a wire across the sleeping corner, with real folds
   // the sleeping corner's curtain hangs on a wire across its open side; it's morning, so it's drawn back
   // and bunched against the partition post (deep folds, gathered at the top, flaring at the hem)
   const cg = new THREE.PlaneGeometry(0.5, 2.05, 28, 8), cp = cg.attributes.position;
   for (let i = 0; i < cp.count; i++) { const x = cp.getX(i), y = cp.getY(i), t = (1.025 - y) / 2.05; cp.setX(i, x * (0.55 + 0.6 * t)); cp.setZ(i, Math.sin(x * 38) * (0.05 + 0.035 * t) + Math.sin(x * 9) * 0.015); }
   cg.computeVertexNormals();
   const curtain = new THREE.Mesh(cg, pbr('quatrefoil_jacquard_fabric', { size: 0.7, color: 0x6a5c4c, side: THREE.DoubleSide }));
-  curtain.position.set(H.x - 1.32, F + 1.06, H.z - 0.5); curtain.castShadow = true; curtain.userData.prop = 'curtain'; root.add(curtain);
-  root.add(box(2.6, 0.012, 0.012, flat(0x2a2a2a, { metalness: 0.6 }), { x: H.x - 2.3, y: F + 2.12, z: H.z - 0.5 }));
+  curtain.position.set(H.x - 1.22, F + 1.06, H.z - 0.8); curtain.castShadow = true; curtain.userData.prop = 'curtain'; root.add(curtain);
+  // Stretch the privacy wire from the inside wall to the partition post.
+  const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 2.49, 10), flat(0x39352e));
+  wire.rotation.z = Math.PI / 2;
+  wire.position.set(H.x - 2.245, curtain.position.y + 1.025, H.z - 0.8);
+  root.add(wire);
   return { group: g, door: leaf, spawn: new THREE.Vector3(H.x - 2.2, F, H.z - 1.4), exit: new THREE.Vector3(H.x + 5.2, 0.3, H.z + 0.8), doorAt: new THREE.Vector3(H.x + 3.6, 0, H.z + 0.8) };
 }
 
@@ -629,7 +678,7 @@ function horizon(mats) { // eslint-disable-line no-unused-vars
   const near = [];
   const trunk = new THREE.CylinderGeometry(0.15, 0.25, 3, 6).translate(0, 1.5, 0);
   const crown = new THREE.ConeGeometry(2.2, 7.5, 7).translate(0, 6, 0);
-  const n = 4000, tm = new THREE.InstancedMesh(trunk, flat(0x3a2d22), n), cm = new THREE.InstancedMesh(crown, flat(0x2f3a2a, { roughness: 1 }), n);
+  const n = 4000, tm = new THREE.InstancedMesh(trunk, flat(0x3a2d22), n), cm = new THREE.InstancedMesh(crown, flat(0xffffff, { roughness: 1 }), n);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
   let k = 0, seed = 3; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   while (k < n) {
@@ -644,7 +693,7 @@ function horizon(mats) { // eslint-disable-line no-unused-vars
     m4.compose(p.set(x, hgt - 1.2, z), q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), s.set(sc, sy, sc));
     tm.setMatrixAt(k, m4); cm.setMatrixAt(k, m4); cm.setColorAt(k, new THREE.Color().setHSL(0.27 + rnd() * 0.05, 0.18 + rnd() * 0.1, 0.13 + rnd() * 0.06)); k++;
   }
-  cm.castShadow = true; g.add(tm, cm);
+  cm.castShadow = true; cm.receiveShadow = tm.receiveShadow = true; g.add(tm, cm);
   builtInstances('pine', near, { shadows: true }).then(pn => g.add(pn));
   // the mine: headframe, winding house and stack (built), slag heaps around it
   const mine = new THREE.Group(); mine.position.set(70, 0, 70);

@@ -108,3 +108,13 @@ included. Group by group, highest impact first. Note numbers refer to that file 
 - Notes 9, 10, 13, 16 (fps), 22, 25, 26: the crash and frame rate in District 12 (141 animated people and ~3,000 draw
   calls looking at the square), people walking about at random, family and Peacekeepers teleporting (8, 25),
   heads snapping (20), eyes following you on the walk to the stage (23), "random people not in the sections" (13).
+
+## The five notes that needed their photos (extracted to `docs/playtest-2/`)
+
+| Note | Photo | What it shows | Still open? |
+|---|---|---|---|
+| 8 | `note-08.jpg` | ch1:walk, the shot "You look into the lens until the operator looks away first": a dark camera/floodlight housing fills the top-left of the frame. Move that shot's camera clear of the camera platform (or hide the housing for that shot). | open |
+| 20 | `note-20.jpg` | ch2:station: a man kneeling on the platform behind the escort with his legs twisted through each other (the kneeling clip on a crowd body). Give him a standing task or fix the pose. | open |
+| 40 | `note-40.jpg` | ch2:nightTalk: Tam's hair has a hole at the crown (the back of the head shows through the hair mesh). | open |
+| 46 | `note-46.jpg` | ch3:parade, on the chariot: see-through gaps where the male tribute's arms and outfit meet the body. | open |
+| 72 | `note-72.jpg` | ch4:session at the climbing tower: plain blue blocks and dark wall (still worth dressing), and a "12" number patch showing through the wall: the patch was drawn with a depth offset. | patch fixed (Claude); dressing open |

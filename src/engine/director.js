@@ -54,9 +54,10 @@ export class Director {
     this.active = false;
   }
 
-  setBroadcast(on, info, sting = true) {
-    // every time the Capitol goes live, its fanfare plays first
-    if (on && !this.onAir && sting) this.audio?.music?.sting(1.1);
+  setBroadcast(on, info, opts = true) {
+    // every time the Capitol goes live, its fanfare plays first (callers pass false, or { fanfare: false }, to skip it)
+    const fanfare = typeof opts === 'object' ? opts.fanfare ?? true : opts;
+    if (on && !this.onAir && fanfare) this.audio?.music?.sting(1.1);
     this.onAir = !!on;
     this.broadcastTarget = on ? 1 : 0;
     this.ui.broadcast(on, info);

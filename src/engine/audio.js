@@ -142,6 +142,10 @@ export class Audio {
     else if (kind === 'land') noise(this.brownBuf, 400, 150, 'lowpass', 0.7, 0.8, 0.003, 0.12);
     else if (kind === 'whiff') noise(this.noiseBuf, 900, 3000, 'bandpass', 1.5, 0.22, 0.03, 0.12);
     // doors: a dry hinge creak rising in pitch as it swings, a wooden knock as it shuts against the stops
+    else if (kind === 'cough') {
+      noise(this.noiseBuf, 1500, 480, 'bandpass', 1.1, 0.9, 0.012, 0.18);
+      tone(145, 85, 'triangle', 0.14, 0.018, 0.12);
+    }
     else if (kind === 'creak') { tone(170, 260, 'sawtooth', 0.035, 0.08, 0.55); noise(this.noiseBuf, 700, 1100, 'bandpass', 9, 0.08, 0.1, 0.5, 0.6); }
     else if (kind === 'thud') { noise(this.brownBuf, 260, 90, 'lowpass', 0.9, 0.9, 0.002, 0.16); tone(95, 70, 'sine', 0.3, 0.002, 0.14); }
     else if (kind === 'ding') { tone(1318, 1318, 'sine', 0.18, 0.005, 1.2); setTimeout(() => this.sfx?.('dong', loud), 260); }

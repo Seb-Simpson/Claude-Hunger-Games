@@ -1,0 +1,17 @@
+[
+  {"eval": "window.cues = []; const audio = game.audio, sfx = audio.sfx.bind(audio); audio.sfx = (kind, ...args) => { if (kind === 'cough') cues.push([kind, document.querySelector('.subtitle').innerText]); return sfx(kind, ...args); };"},
+  {"eval": "__qa.autopilot()"},
+  {"until": "document.querySelector('.subtitle')?.innerText.includes('Someone coughs')", "max": 100},
+  {"adv": 2},
+  {"shot": "cough"},
+  {"until": "document.querySelector('.subtitle')?.innerText.includes('ashes')", "max": 100},
+  {"log": "game.actors.filter(a=>Math.abs(a.position.z+17.04)<.25&&Math.abs(a.position.x)<.2).map(a=>({feet:a.position.toArray(),head:a.head.getWorldPosition(a.position.clone()).toArray()}))", "label": "Mayor at the lectern"},
+  {"shot": "mayor", "cam": {"from": [1.45, 3.25, -15.55], "look": [0, 3.05, -16.85], "fov": 35}},
+  {"until": "document.querySelector('.subtitle')?.innerText.includes('ladies first')", "max": 100},
+  {"log": "[cues, game.audio.music.playing.size]", "label": "Cough cue and active scores"},
+  {"shot": "draw"},
+  {"eval": "if (cues.length !== 1 || !cues[0][1].includes('Someone coughs') || game.audio.music.playing.size) throw Error('Drawing cues out of sync');"},
+  {"adv": 14},
+  {"log": "[cues, game.audio.music.playing.size]", "label": "Cough cue and active scores"},
+  {"eval": "if (game.audio.music.playing.size) throw Error('Music resumed during the draw');"}
+]

@@ -264,11 +264,39 @@ def inside(w, d, H, door_x, win_x, ww, wh, win_z, rise=1.25):
     parts += frame('wback', 'y', d / 2 - 0.08, -1, 0, win_z, ww + 0.02, wh + 0.02)
     for sx in (-1, 1):
         parts += frame(f'wend{sx}', 'x', sx * (w / 2 - 0.08), -sx, 0, win_z, ww + 0.02, wh + 0.02)
+    # A salvaged iron rod screwed to the back-window head, with gathered sackcloth at either end.
+    rod_y = d / 2 - 0.23
+    rod_z = win_z + wh / 2 + 0.065
+    iron = 'flat:#564c40:0.65'
+    parts.append(cylinder('window_rod', 0.014, ww + 0.32, loc=(0, rod_y, rod_z),
+                          material=iron, rot=(0, math.pi / 2, 0), verts=16))
+    for side in (-1, 1):
+        x = side * (ww / 2 + 0.05)
+        parts.append(cylinder('rod_bracket', 0.018, 0.11, loc=(x, rod_y + 0.055, rod_z),
+                              material=iron, rot=(math.pi / 2, 0, 0)))
+        bm = bmesh.new()
+        rows = []
+        for j in range(9):
+            t = j / 8
+            row = []
+            for i in range(25):
+                u = i / 24
+                fold = math.sin(u * math.tau * 4)
+                row.append(bm.verts.new((side * (ww / 2 - u * (0.20 + 0.08 * t)),
+                                         rod_y + fold * (0.009 + 0.024 * t),
+                                         rod_z - t * (wh + 0.06) + t * 0.006 * fold)))
+            rows.append(row)
+        for upper, lower in zip(rows, rows[1:]):
+            for i in range(24):
+                bm.faces.new((upper[i], upper[i+1], lower[i+1], lower[i]))
+        cloth = obj_from_bm(bm, 'gathered_linen', 'tex:quatrefoil_jacquard_fabric:0.55:#ac9981')
+        cloth.modifiers.new('hem', 'SOLIDIFY').thickness = 0.002
+        parts.append(cloth)
     # partition boarding off the sleeping corner (the curtain hangs in its doorway in the game)
     parts.append(box('partition', (2.2, 0.06, H), loc=(1.9, 1.0, FOUND + H / 2), material=inner))
     parts.append(rough_post('partition_post', 0.8, 1.0, FOUND, H, r=0.05, lean=0.0))
     # a shelf with a lip on the back wall, pegs by the door
-    parts.append(box('shelf', (1.2, 0.25, 0.03), loc=(-w * 0.15, d / 2 - 0.22, FOUND + 1.7), material='tex:rough_wood:1.5', bevel=0.004))
+    parts.append(box('shelf', (1.2, 0.25, 0.03), loc=(-ww / 2 - 0.86, d / 2 - 0.22, FOUND + 1.7), material='tex:rough_wood:1.5', bevel=0.004))
     for k in range(3):
         parts.append(cylinder(f'peg{k}', 0.015, 0.12, loc=(door_x + 0.7 + k * 0.18, -d / 2 + 0.16, FOUND + 1.6), material='tex:dark_wood:1.6', rot=(math.pi / 2, 0, 0), verts=8))
     return parts
