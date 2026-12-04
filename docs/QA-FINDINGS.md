@@ -92,3 +92,25 @@ Two commits since `7dd71dc`: crowd rig/material boundaries and a fallback still 
 | `claude/serene-fermi-bfpxnz` | `5c0cfdba32d0921af37b3a74f7e5d919f412f5a5` |
 | `codex/d12-notes` | `770babaff0732887570bd41979f87b8e9065110e` |
 | `codex/playtest-2` | `113b41d6127c4ac1e133cc241eb7f87fb3f4b34f` |
+
+
+## 4 December 2026 · Combined-branch smoke test `eca7da1`
+
+**Verdict: core input fix survives the merge; the flagship shot still fails.** Tested the exact production bundle of `claude/serene-fermi-bfpxnz` at `eca7da19d2b1a9040cb5a31e1371f9e1289f620b` (27 commits since the last observed tip of that branch, including the integration of both Codex branches). This is a targeted pass, not acceptance of all merged work. [Parade frames](qa/merged-eca7da1-parade.webp) · [Road drag hint](qa/merged-eca7da1-road.webp).
+
+| Check | Result and next step |
+|---|---|
+| **HG-01 · pointer-lock refusal** | **Pass for sampled recovery on merge branch; main unchanged.** In Chromium at 640×360/low, Begin → Chapter I Road jump, with the browser API set to reject lock. W moved the player about 1.48 m. A subsequent 90×5 px left-button drag changed camera yaw by about 13°. P opened pause and Resume dismissed it. With S held, a dispatched window blur cleared the held key without key-up; the player coasted about 9 cm over the next simulated second. This does not cover an actual tab switch, the first drag before any failed lock request, or physical devices. |
+| **HG-13 · P2 · working fallback, obstructive hint** | On the same route, after successful drag-look and pause/resume, the three-line pointer-lock warning still sat over the middle of the playable picture at (roughly) x=160–480, y=209–275. It hides most of the nearby characters' faces/upper bodies at this angle. `src/main.js` shows it whenever free control wants lock and cannot get it, regardless of whether the player is already using the fallback. Show a one-time explanation, then retire it after a successful drag; keep a small “Drag to look” control hint at the edge of the screen. Check that a new player still discovers drag-look and that the hint no longer obscures the protagonist or crosshair. |
+| **HG-06 / HG-10 · Chapter III Parade** | **Wide shot still reads; hero cut still fails.** From Begin → Chapter III Parade jump, the “stands twenty rows deep” shot shows the procession, both stands and the distant destination. Advance to “The flames catch”: the top edge cuts one rider's head heavily and crowds the other; the lower third hides much of the cart. There's no clean hero image in the sampled follow frame. Fix the follow camera to frame both heads and the rail together in the visible area; take the introducing lower third off before that cut. Judge the shot with broadcast UI on, not in a bare renderer. |
+
+**Scope:** `npm ci --ignore-scripts` and `npm run build` passed. Browser used the normal Begin button, keyboard and mouse events, the stepped QA clock, and two explicit QA scene jumps, with screenshots inspected at 640×360. No uncaught page errors on the two sampled routes; the three optional audio override requests returned 404 and an external resource request failed in the test environment. Audio and physical-device FPS were not assessed. No end-to-end home exit, crowd/LOD profiling, training, or mixed live-feed-to-recap acceptance. The uncaught startup HDR load and Quality button's route-reset behavior remain in source; no new fault-injection or toggle run for this commit. Do not read smoke coverage as approval to merge.
+
+### Branch tips observed
+
+| Branch | SHA |
+|---|---|
+| `main` | `ff8838db153b57287ecc1c6093f5580b7d35dacf` |
+| `claude/serene-fermi-bfpxnz` | `eca7da19d2b1a9040cb5a31e1371f9e1289f620b` |
+| `codex/d12-notes` | `770babaff0732887570bd41979f87b8e9065110e` |
+| `codex/playtest-2` | `113b41d6127c4ac1e133cc241eb7f87fb3f4b34f` |
